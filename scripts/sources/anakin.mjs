@@ -21,6 +21,19 @@ function errorMessage(body, fallback) {
   return body?.error?.message || body?.message || body?.error || fallback
 }
 
+function unwrapWireData(payload) {
+  if (!payload || typeof payload !== 'object' || Array.isArray(payload)) return payload
+  const inner = payload.data
+  if (
+    inner &&
+    typeof inner === 'object' &&
+    (payload.status === 'ok' || payload.meta || Array.isArray(payload.files))
+  ) {
+    return inner
+  }
+  return payload
+}
+
 async function pollJob(jobId, apiKey) {
   const deadline = Date.now() + 120_000
   while (Date.now() < deadline) {
@@ -31,7 +44,7 @@ async function pollJob(jobId, apiKey) {
     if (!response.ok) {
       throw new Error(errorMessage(body, `Anakin job poll failed with HTTP ${response.status}`))
     }
-    if (body.status === 'completed') return body.data ?? body
+    if (body.status === 'completed') return unwrapWireData(body.data ?? body)
     if (body.status === 'failed') {
       throw new Error(errorMessage(body, 'Anakin job failed'))
     }
@@ -52,9 +65,9 @@ export async function runWireAction({ actionId, params, apiKey }) {
       throw new Error(errorMessage(body, `Anakin task failed with HTTP ${response.status}`))
     }
     if (body.job_id) return pollJob(body.job_id, apiKey)
-    if (body.status === 'completed') return body.data ?? body
-    if (body.data) return body.data
-    return body
+    if (body.status === 'completed') return unwrapWireData(body.data ?? body)
+    if (body.data) return unwrapWireData(body.data)
+    return unwrapWireData(body)
   }
 
   const response = await fetch(`${BASE}/wire-run`, {
@@ -74,5 +87,5 @@ export async function runWireAction({ actionId, params, apiKey }) {
   if (body.status === 'failed') {
     throw new Error(errorMessage(body, 'Anakin wire-run failed'))
   }
-  return body.data ?? body
+  return unwrapWireData(body.data ?? body)
 }

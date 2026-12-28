@@ -216,6 +216,9 @@ async function main() {
   }
 
   const parks = [...parksById.values()]
+  if (!parks.length) {
+    throw new Error('Ingest stopped because no National Park records were returned.')
+  }
   const missingKnown = WELL_KNOWN.filter(
     (label) => !parks.some((park) => `${park.name} ${park.nameEnglish}`.toLowerCase().includes(label.toLowerCase())),
   )

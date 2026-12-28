@@ -5,10 +5,10 @@ function cacheKey(lat, lon) {
   return `${lat.toFixed(3)},${lon.toFixed(3)}`
 }
 
-export async function reverseGeocode({ lat, lon, cacheDir }) {
+export async function reverseGeocode({ lat, lon, cacheDir, language = '' }) {
   const path = join(cacheDir, 'nominatim.json')
   const cache = (await fileExists(path)) ? await readJson(path) : {}
-  const key = cacheKey(lat, lon)
+  const key = language ? `${cacheKey(lat, lon)}:${language}` : cacheKey(lat, lon)
   if (cache[key]) return cache[key]
 
   const url = new URL('https://nominatim.openstreetmap.org/reverse')
@@ -17,6 +17,7 @@ export async function reverseGeocode({ lat, lon, cacheDir }) {
   url.searchParams.set('format', 'jsonv2')
   url.searchParams.set('zoom', '10')
   url.searchParams.set('addressdetails', '1')
+  if (language) url.searchParams.set('accept-language', language)
 
   const response = await fetch(url, { headers: { 'User-Agent': WIKI_UA } })
   if (!response.ok) {

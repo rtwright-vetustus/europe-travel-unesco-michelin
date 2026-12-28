@@ -42,6 +42,7 @@ export type ParkImage = {
 
 export type FeatureCollection = {
   type: 'FeatureCollection'
+  clipped?: boolean
   features: Array<{
     type: 'Feature'
     properties: Record<string, unknown> | null
@@ -62,7 +63,12 @@ async function readOptional<T>(path: string): Promise<T | null> {
   const response = await fetch(path)
   if (response.status === 404) return null
   if (!response.ok) throw new Error(`Could not load ${path}.`)
-  return response.json() as Promise<T>
+  const text = await response.text()
+  try {
+    return JSON.parse(text) as T
+  } catch {
+    return null
+  }
 }
 
 export async function loadParks(): Promise<ParksData> {
