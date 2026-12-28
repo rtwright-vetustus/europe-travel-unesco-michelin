@@ -7,6 +7,9 @@
     "dev": "vite",
     "ingest": "node scripts/ingest.mjs",
     "ingest:parks": "node --env-file=.env scripts/ingest-parks.mjs",
+    "ingest:open-parks": "node scripts/ingest-open-parks.mjs",
+    "ingest:boundaries": "node scripts/ingest-boundaries.mjs",
+    "ingest:local-features": "node scripts/ingest-local-features.mjs",
     "build": "tsc -b && vite build",
     "lint": "oxlint",
     "preview": "vite preview"
