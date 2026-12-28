@@ -19,12 +19,37 @@ async function readSites() {
 export function michelinApiPlugin(apiKey) {
   async function handle(req, res, next) {
     const url = new URL(req.url || '', 'http://127.0.0.1')
-    if (url.pathname !== '/api/michelin/nearby') {
+    const cached = url.pathname === '/api/michelin/cached'
+    if (!cached && url.pathname !== '/api/michelin/nearby') {
       next()
       return
     }
     if (req.method !== 'GET') {
       send(res, 405, { error: 'Use GET.' })
+      return
+    }
+
+    const cacheDir = join(root, 'data', 'raw', 'michelin')
+    if (cached) {
+      // Never fan out paid Guide lookups while moving the map or changing radius.
+      const ids = [...new Set((url.searchParams.get('ids') || '').split(','))]
+      if (ids.length > 40 || ids.some((id) => !/^\d+$/.test(id))) {
+        send(res, 400, { error: 'Pass up to 40 numeric site IDs.' })
+        return
+      }
+      try {
+        const guides = await Promise.all(ids.map(async (id) => {
+          try {
+            return JSON.parse(await readFile(join(cacheDir, `${id}.json`), 'utf8'))
+          } catch (error) {
+            if (error.code === 'ENOENT') return null
+            throw error
+          }
+        }))
+        send(res, 200, guides.filter(Boolean))
+      } catch {
+        send(res, 500, { error: 'Could not read the local Guide listings.' })
+      }
       return
     }
 
@@ -44,7 +69,7 @@ export function michelinApiPlugin(apiKey) {
       const nearby = await loadNearbyMichelin({
         site,
         apiKey,
-        cacheDir: join(root, 'data', 'raw', 'michelin'),
+        cacheDir,
         refresh: url.searchParams.get('refresh') === '1',
       })
       send(res, 200, nearby)

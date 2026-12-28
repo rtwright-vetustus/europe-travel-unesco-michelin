@@ -1,4 +1,7 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
+import { Icon } from './Icon'
+import { parksInArea, sitesInArea, type Area } from './data/area'
+import { AreaPlanner } from './panels/AreaPlanner'
 import {
   activeDataset,
   applyFilters,
@@ -17,13 +20,18 @@ import type { Filters, Site } from './data/types'
 import { HeritageMap } from './map/HeritageMap'
 import { Insights } from './panels/Insights'
 import { ParkDetail } from './panels/ParkDetail'
-import { ParkFilters } from './panels/ParkFilters'
 import { ParkList } from './panels/ParkList'
 import { SearchFilters } from './panels/SearchFilters'
 import { SiteDetail } from './panels/SiteDetail'
 import { SiteList } from './panels/SiteList'
 
 const EMPTY: FeatureCollection = { type: 'FeatureCollection', features: [] }
+const smallScreen = window.matchMedia('(max-width: 820px), (max-width: 960px) and (max-height: 560px)')
+const views = [
+  ['europe', 'Europe'],
+  ['north-america', 'North America'],
+  ['all', 'All sites'],
+] as const
 
 function filterParkCollection(collection: FeatureCollection, ids: Set<string>): FeatureCollection {
   return {
@@ -49,11 +57,28 @@ export default function App() {
   const [trailsParkId, setTrailsParkId] = useState('')
   const [filters, setFilters] = useState<Filters>(() => filtersFromSearch(window.location.search))
   const [regionFitKey, setRegionFitKey] = useState(0)
+  const [planning, setPlanning] = useState(false)
+  const [picking, setPicking] = useState(false)
+  const [area, setArea] = useState<Area | null>(null)
+  const launch = useRef<HTMLButtonElement>(null)
+  const previousDataset = useRef(filters.dataset)
+  const [mobile, setMobile] = useState(smallScreen.matches)
+  const credits = useRef<HTMLDialogElement>(null)
+  const index = useRef<HTMLElement>(null)
+  const detail = useRef<HTMLElement>(null)
+  const results = useRef<HTMLDivElement>(null)
+  const listButton = useRef<HTMLButtonElement>(null)
+  const returnTo = useRef<HTMLElement | null>(null)
   const [sheet, setSheet] = useState<'map' | 'list' | 'detail'>(() => {
-    const initial = filtersFromSearch(window.location.search)
-    if (initial.site || initial.park) return 'detail'
-    return window.matchMedia('(max-width: 960px)').matches ? 'map' : 'list'
+    if (filters.site || filters.park) return 'detail'
+    return smallScreen.matches && !filters.insights ? 'map' : 'list'
   })
+
+  useEffect(() => {
+    const resize = () => setMobile(smallScreen.matches)
+    smallScreen.addEventListener('change', resize)
+    return () => smallScreen.removeEventListener('change', resize)
+  }, [])
 
   useEffect(() => {
     loadSites()
@@ -82,7 +107,14 @@ export default function App() {
   }, [filters])
 
   useEffect(() => {
-    const onPop = () => setFilters(filtersFromSearch(window.location.search))
+    const onPop = () => {
+      const next = filtersFromSearch(window.location.search)
+      setPlanning(false)
+      setPicking(false)
+      setArea(null)
+      setFilters(next)
+      setSheet(next.site || next.park ? 'detail' : next.insights || !smallScreen.matches ? 'list' : 'map')
+    }
     window.addEventListener('popstate', onPop)
     return () => window.removeEventListener('popstate', onPop)
   }, [])
@@ -113,10 +145,12 @@ export default function App() {
     return () => controller.abort()
   }, [filters.park])
 
-  const visible = useMemo(() => applyFilters(sites, filters), [sites, filters])
+  const matches = useMemo(() => area ? sitesInArea(sites, area) : [], [sites, area])
+  const nearbyParks = useMemo(() => area ? parksInArea(parks, area) : [], [parks, area])
+  const visible = useMemo(() => area ? matches : applyFilters(sites, filters), [area, matches, sites, filters])
   const visibleParks = useMemo(() => applyParkFilters(parks, filters), [parks, filters])
   const dataset = activeDataset(filters)
-  const mapParks = dataset === 'parks' ? visibleParks : parks
+  const mapParks = area ? nearbyParks : dataset === 'parks' ? visibleParks : parks
   const mapParkIds = useMemo(() => new Set(mapParks.map((park) => park.id)), [mapParks])
   const visibleParkPolygons = useMemo(() => filterParkCollection(parkPolygons, mapParkIds), [parkPolygons, mapParkIds])
   const visibleParkPoints = useMemo(() => filterParkCollection(parkPoints, mapParkIds), [parkPoints, mapParkIds])
@@ -137,16 +171,22 @@ export default function App() {
   }
 
   function selectSite(id: string) {
+    returnTo.current = document.activeElement as HTMLElement
     update({ site: id, park: '', dataset: 'sites' })
     setSheet('detail')
   }
 
   function selectPark(id: string) {
+    returnTo.current = document.activeElement as HTMLElement
     update({ park: id, site: '', dataset: 'parks' })
     setSheet('detail')
   }
 
   function changeView(view: Filters['view']) {
+    setArea(null)
+    setPlanning(false)
+    setPicking(false)
+    if (sheet === 'detail') setSheet(mobile ? 'map' : 'list')
     setRegionFitKey((current) => current + 1)
     if (view === 'north-america') {
       update({ view, site: '', park: '', dataset: 'sites' })
@@ -169,121 +209,183 @@ export default function App() {
         : selectedPark.geometrySource
     : ''
 
+  const isSites = dataset === 'sites'
+  const showDetail = sheet === 'detail'
+  const showList = !picking && !showDetail && (!mobile || sheet === 'list')
+  const showInsights = isSites && filters.insights && showList && !planning
+  const busy = isSites ? loading : parksLoading
+  const failure = isSites ? error : parkError || (parksMissing ? 'Park files are missing. Run npm run ingest:parks, then reload.' : '')
+  const total = isSites ? visible.length : visibleParks.length
+  const resultCount = `${total} ${isSites ? 'site' : 'park'}${total === 1 ? '' : 's'}`
+  const filtered = isSites
+    ? filters.q || filters.country || filters.category || filters.danger || filters.yearFrom || filters.yearTo
+    : filters.parkQ || filters.parkCountry
+
+  useEffect(() => {
+    if (showDetail) {
+      detail.current?.scrollTo(0, 0)
+      detail.current?.querySelector('button')?.focus({ preventScroll: true })
+    }
+  }, [showDetail, filters.site, filters.park, busy])
+
+  function openList() {
+    setPicking(false)
+    setSheet('list')
+    requestAnimationFrame(() => index.current?.focus({ preventScroll: true }))
+  }
+
+  function hideList() {
+    setSheet('map')
+    requestAnimationFrame(() => listButton.current?.focus())
+  }
+
+  function closeDetail() {
+    const fromList = returnTo.current && index.current?.contains(returnTo.current)
+    update({ site: '', park: '' })
+    setSheet(mobile && !fromList && !planning ? 'map' : 'list')
+    requestAnimationFrame(() => {
+      if (fromList) returnTo.current?.focus()
+      else if (planning) index.current?.focus()
+      else if (mobile) listButton.current?.focus()
+      else index.current?.focus()
+    })
+  }
+
+  function chooseArea(next: Area | null) {
+    setArea(next)
+    setPicking(false)
+    setSheet('list')
+    index.current?.scrollTo(0, 0)
+    requestAnimationFrame(() => index.current?.querySelector<HTMLElement>('.area-title h2, .base-actions button')?.focus({ preventScroll: true }))
+  }
+
+  function startPlanner() {
+    previousDataset.current = filters.dataset
+    const point = selected?.components.length === 1 ? selected.components[0] : selectedPark?.representative
+    if (point) {
+      setArea({ lat: point.lat, lon: point.lon, km: 50, name: selected?.name || selectedPark?.nameEnglish || selectedPark?.name || 'Map point' })
+    }
+    setPlanning(true)
+    update({ site: '', park: '' })
+    openList()
+    index.current?.scrollTo(0, 0)
+  }
+
+  function closePlanner() {
+    setPlanning(false)
+    setPicking(false)
+    setArea(null)
+    update({ site: '', park: '', dataset: previousDataset.current })
+    setSheet(mobile ? 'map' : 'list')
+    setRegionFitKey((key) => key + 1)
+    requestAnimationFrame(() => launch.current?.focus())
+  }
+
+  const notice = failure ? (
+    <div className="notice failure" role="alert">
+      <Icon name="warning" />
+      <div>{failure}<button type="button" onClick={() => window.location.reload()}>Reload</button></div>
+    </div>
+  ) : busy ? <p className="notice" role="status">{isSites ? 'Loading sites…' : 'Loading parks…'}</p> : null
+
   return (
     <div className="app">
-      <a
-        className="skip-link"
-        href="#site-list"
-        onClick={() => setSheet('list')}
-      >
-        Skip to list
-      </a>
-      <header className="header">
-        <div className="header-row">
-          <div className="brand">
-            <h1>Heritage sites and national parks</h1>
-            <p>Europe and North America</p>
-          </div>
-          <div className="view-row" role="group" aria-label="Map view">
-            <button type="button" className="btn" aria-pressed={filters.view === 'europe'} onClick={() => changeView('europe')}>Europe</button>
-            <button type="button" className="btn" aria-pressed={filters.view === 'north-america'} onClick={() => changeView('north-america')}>North America</button>
-            <button type="button" className="btn" aria-pressed={filters.view === 'all'} onClick={() => changeView('all')}>All sites</button>
-            {dataset === 'sites' ? (
-              <button type="button" className="btn" aria-pressed={filters.insights} onClick={() => update({ insights: !filters.insights })}>
-                {filters.insights ? 'Hide insights' : 'Show insights'}
-              </button>
-            ) : null}
-          </div>
-          <div className="view-row" role="group" aria-label="Map layers">
-            <button type="button" className="btn" aria-pressed={filters.whLayer} onClick={() => update({ whLayer: !filters.whLayer })}>
-              World Heritage
+      <a className="skip-link" href="#site-list" onClick={(event) => { event.preventDefault(); openList() }}>Skip to list</a>
+      <a className="skip-link" href="#map">Skip to map</a>
+      <header className="masthead">
+        <div className="brand">
+          <img src="/atlas.svg" width="42" height="42" alt="" />
+          <h1>Wright Travel Guide</h1>
+        </div>
+        <div className="regions" role="group" aria-label="Map view">
+          {views.map(([id, label]) => (
+            <button key={id} aria-pressed={filters.view === id} onClick={() => changeView(id)}>{label}</button>
+          ))}
+        </div>
+        <div className="actions">
+          {isSites && !planning && (
+            <button className="insight-toggle" aria-pressed={showInsights}
+              aria-label={showInsights ? 'Hide insights' : 'Show insights'}
+              onClick={() => {
+                update({ insights: !showInsights })
+                openList()
+                index.current?.scrollTo(0, 0)
+                results.current?.scrollTo(0, 0)
+              }}>
+              <Icon name="insights" size={18} />
+              <span>{showInsights ? 'Hide insights' : 'Show insights'}</span>
             </button>
-            {filters.view !== 'north-america' ? (
-              <button type="button" className="btn" aria-pressed={filters.parkLayer} onClick={() => update({ parkLayer: !filters.parkLayer })}>
-                National parks
-              </button>
-            ) : null}
-          </div>
+          )}
+          <button aria-label="About and sources" title="About and sources" onClick={() => credits.current?.showModal()}>
+            <Icon name="info" size={22} />
+          </button>
         </div>
       </header>
 
-      <div className="summary" aria-live="polite">
-        {loading ? <p className="status">Loading sites…</p> : null}
-        {error ? <p className="status">{error}</p> : null}
-        {dataset === 'parks' && parksLoading ? <p className="status">Loading parks…</p> : null}
-        {dataset === 'parks' && parkError ? <p className="status">{parkError}</p> : null}
-        {dataset === 'parks' && parksMissing && !parksLoading ? (
-          <p className="status">Park files are missing. Run npm run ingest:parks, then reload.</p>
-        ) : null}
-        {!loading && !error && dataset === 'sites' ? (
-          <p className="status">
-            {visible.length} {visible.length === 1 ? 'site' : 'sites'} · {cultural} cultural · {natural} natural · {mixed} mixed · {danger} in danger
-            {unmapped ? ` · ${unmapped} without a map location` : ''}
-          </p>
-        ) : null}
-        {dataset === 'parks' && !parksLoading && !parksMissing ? (
-          <p className="status">
-            {visibleParks.length} {visibleParks.length === 1 ? 'park' : 'parks'}
-            {parksReport ? ` · ${parksReport.polygonCount} with a boundary` : ''}
-          </p>
-        ) : null}
-        {filters.park && visibleTrailsStatus ? <p className="status">{visibleTrailsStatus}</p> : null}
-        {filters.park && !visibleTrailsStatus ? <p className="status">Loading trails…</p> : null}
-      </div>
-
-      {filters.insights && dataset === 'sites' ? <Insights sites={visible} /> : null}
-
-      <div className="workspace">
-        <aside id="site-list" className={`panel ${sheet === 'list' ? 'open' : ''}`}>
-          <div className="sheet-handle" aria-hidden="true" />
+      <main className={`workspace ${showList || showDetail ? 'with-panel' : ''} ${planning ? 'planning' : ''} ${picking ? 'picking' : ''}`}
+        onKeyDown={(event) => { if (picking && event.key === 'Escape') openList() }}>
+        <aside id="site-list" aria-label={planning ? 'Area guide' : 'Explore places'} ref={index} tabIndex={-1}
+          className={planning ? 'panel planner' : 'panel'} hidden={!showList}>
+          {planning ? <AreaPlanner active={showList} area={area} sites={sites} matches={matches} parks={nearbyParks}
+            siteStatus={loading ? 'Loading sites…' : error}
+            parkStatus={parksLoading ? 'Loading parks…' : parkError || (parksMissing ? 'European park files are unavailable.' : '')}
+            onArea={chooseArea} onPick={() => {
+              setPicking(true)
+              requestAnimationFrame(() => document.querySelector<HTMLElement>('.maplibregl-canvas')?.focus())
+            }}
+            onClose={closePlanner} onSite={selectSite} onPark={selectPark} /> : <>
           <div className="dataset-switch" role="group" aria-label="Dataset">
-            <button
-              type="button"
-              className="btn"
-              aria-pressed={dataset === 'sites'}
-              onClick={() => update({ dataset: 'sites', park: '' })}
-            >
-              World Heritage sites
+            <button aria-pressed={isSites} onClick={() => update({ dataset: 'sites', park: '' })}>
+              <Icon name="heritage" /> World Heritage sites
             </button>
-            {filters.view !== 'north-america' ? (
-              <button
-                type="button"
-                className="btn"
-                aria-pressed={dataset === 'parks'}
-                onClick={() => update({ dataset: 'parks', site: '' })}
-              >
-                National parks
+            {filters.view !== 'north-america' && (
+              <button aria-pressed={!isSites} onClick={() => update({ dataset: 'parks', site: '' })}>
+                <Icon name="park" /> National parks
               </button>
-            ) : null}
+            )}
+            {mobile && <button aria-label="Hide list" onClick={hideList}><Icon name="close" /></button>}
           </div>
-          {dataset === 'sites' ? (
-            <>
-              <SearchFilters
-                filters={filters}
-                countries={countries}
-                yearMin={years.min}
-                yearMax={years.max}
-                onChange={update}
-              />
-              <SiteList sites={visible} selectedId={filters.site} onSelect={selectSite} />
-            </>
-          ) : (
-            <>
-              <ParkFilters filters={filters} countries={parkCountries} onChange={update} />
-              <ParkList
-                parks={visibleParks}
-                selectedId={filters.park}
-                missing={parksMissing}
-                onSelect={selectPark}
-              />
-            </>
-          )}
+          <SearchFilters key={dataset} dataset={dataset} filters={filters} countries={isSites ? countries : parkCountries}
+            yearMin={years.min} yearMax={years.max} onChange={update} />
+          {notice ?? <>
+            <div className="summary" role="status">
+              <h2>{resultCount}</h2>
+              {isSites && unmapped > 0 && <span>{unmapped} without a map location</span>}
+              {!isSites && parksReport && <span>{parksReport.polygonCount} with a boundary</span>}
+              {filtered && <button onClick={() => update(isSites
+                ? { q: '', country: '', category: '', danger: false, yearFrom: '', yearTo: '' }
+                : { parkQ: '', parkCountry: '' })}>Clear filters</button>}
+            </div>
+            <div className="results" ref={results}>
+              {isSites && filters.insights && total > 0 && <Insights sites={visible} />}
+              {isSites
+                ? <SiteList sites={visible} selectedId={filters.site} onSelect={selectSite} />
+                : <ParkList parks={visibleParks} selectedId={filters.park} onSelect={selectPark} />}
+            </div>
+          </>}
+          </>}
         </aside>
+        {showDetail && (
+          <aside className="panel detail" ref={detail} aria-label="Place details">
+            {notice || !(isSites ? selected : selectedPark) ? <>
+              <button className="return" onClick={closeDetail}><Icon name="back" />{isSites ? 'Close site' : 'Close park'}</button>
+              {notice ?? <p className="notice">This {isSites ? 'site' : 'park'} is unavailable.</p>}
+            </> : isSites ? (
+              <SiteDetail key={selected?.id} site={selected} onClose={closeDetail} />
+            ) : (
+              <ParkDetail key={selectedPark?.id} park={selectedPark} report={parksReport}
+                trailsStatus={visibleTrailsStatus || 'Loading trails…'} geometrySource={parkGeometrySource} onClose={closeDetail} />
+            )}
+          </aside>
+        )}
 
-        <div className="map-wrap">
+        <div className="map-wrap" id="map" tabIndex={-1}>
           <HeritageMap
+            area={area}
+            onPick={picking ? (point) => chooseArea({ ...point, name: 'Map point', km: 50 }) : undefined}
+            cancelPick={openList}
             sites={visible}
-            fitSites={sites}
+            fitSites={area ? matches : sites}
             selectedId={filters.site}
             view={filters.view}
             regionFitKey={regionFitKey}
@@ -296,68 +398,91 @@ export default function App() {
             parkTrails={visibleTrails}
             selectedParkId={filters.park}
             showSites={showSiteLayers}
-            showParks={showParkLayers}
+            showParks={area ? filters.parkLayer : showParkLayers}
             onSelectPark={selectPark}
-            sheetOpen={sheet !== 'map'}
           />
-          <div className="legend" aria-label="Map legend">
-            <div><span className="swatch" style={{ background: 'var(--cultural)' }} />Cultural</div>
-            <div><span className="swatch" style={{ background: '#2f6b4f' }} />Natural</div>
-            <div><span className="swatch" style={{ background: '#1f6f78' }} />Mixed</div>
-            <div><span className="swatch" style={{ background: '#fff', border: '2px solid #9b2c2c' }} />In danger</div>
-            {filters.view !== 'north-america' ? (
-              <div><span className="swatch park-swatch" />National park</div>
-            ) : null}
+          {!picking && <details className="layers" onBlur={(event) => {
+            if (!event.currentTarget.contains(event.relatedTarget)) event.currentTarget.open = false
+          }} onKeyDown={(event) => {
+            if (event.key === 'Escape') {
+              event.currentTarget.open = false
+              event.currentTarget.querySelector('summary')?.focus()
+            }
+          }}>
+            <summary aria-label="Map layers"><Icon name="layers" /><span>Map layers</span><Icon name="down" size={16} /></summary>
+            <div className="layer-options" role="group" aria-label="Map layers">
+              <button aria-pressed={filters.whLayer} onClick={() => update({ whLayer: !filters.whLayer })}>
+                <Icon name="heritage" />World Heritage
+              </button>
+              {(area || filters.view !== 'north-america') && (
+                <button aria-pressed={filters.parkLayer} onClick={() => update({ parkLayer: !filters.parkLayer })}>
+                  <Icon name="park" />National parks
+                </button>
+              )}
+              {(area || filters.view !== 'north-america') && (parksMissing || parkError) && (
+                <p className="meta">Park data unavailable</p>
+              )}
+            </div>
+          </details>}
+          {!planning && <button className="area-launch" ref={launch} onClick={startPlanner}>
+            <Icon name="area" size={19} />Explore area
+          </button>}
+          {planning && mobile && !picking && !showDetail &&
+            <button className="area-launch" onClick={showList ? hideList : openList} ref={listButton}>
+              <Icon name={showList ? 'area' : 'list'} size={18} />{showList ? 'Full map' : 'Area guide'}
+            </button>}
+          <button className="compass" aria-label="Reset map view" title="Reset map view" onClick={() => {
+            if (planning) setRegionFitKey((key) => key + 1)
+            else changeView(filters.view)
+          }}>
+            <svg width="40" height="40" viewBox="0 0 40 40" aria-hidden="true" fill="none" stroke="currentColor">
+              <circle cx="20" cy="20" r="17" strokeDasharray="1 3.45" />
+              <path d="m20 6 6 15-6-3-6 3z" fill="#c35b39" stroke="#c35b39" />
+              <path d="m20 34 6-12-6 3-6-3z" fill="currentColor" />
+            </svg>
+          </button>
+          <div className="legend" role="group" aria-label="Map legend" hidden={picking}>
+            {showSiteLayers && <>
+              <span><i className="swatch cultural" />Cultural <b>{cultural}</b></span>
+              <span><i className="swatch natural" />Natural <b>{natural}</b></span>
+              <span><i className="swatch mixed" />Mixed <b>{mixed}</b></span>
+              <span><i className="swatch danger" />In danger <b>{danger}</b></span>
+            </>}
+            {showParkLayers && !parksMissing && !parkError && <span><i className="swatch park" />National park</span>}
+            {!showSiteLayers && (!showParkLayers || parksMissing || parkError) && <span>No layers visible</span>}
           </div>
-          <div className="sheet-toggle">
-            <button
-              type="button"
-              className="btn"
-              aria-pressed={sheet === 'list'}
-              onClick={() => setSheet(sheet === 'list' ? 'map' : 'list')}
-            >
-              {sheet === 'list' ? 'Hide list' : 'Show list'}
-            </button>
-            <button
-              type="button"
-              className="btn"
-              aria-pressed={sheet === 'detail'}
-              onClick={() => setSheet(sheet === 'detail' ? 'map' : 'detail')}
-            >
-              {sheet === 'detail' ? 'Hide details' : 'Show details'}
-            </button>
-          </div>
-        </div>
-
-        <aside className={`panel detail ${sheet === 'detail' ? 'open' : ''}`}>
-          <div className="sheet-handle" aria-hidden="true" />
-          {dataset === 'parks' ? (
-            <ParkDetail
-              key={selectedPark?.id ?? 'none'}
-              park={selectedPark}
-              report={parksReport}
-              trailsStatus={visibleTrailsStatus || (filters.park ? 'Loading trails…' : '')}
-              geometrySource={parkGeometrySource}
-              onClose={() => { update({ park: '' }); setSheet(window.matchMedia('(max-width: 960px)').matches ? 'map' : 'list') }}
-            />
-          ) : (
-            <SiteDetail site={selected} onClose={() => { update({ site: '' }); setSheet(window.matchMedia('(max-width: 960px)').matches ? 'map' : 'list') }} />
+          {mobile && !showList && !planning && (
+            <div className="mobile-tools">
+              {!showDetail && notice}
+              <button ref={listButton} onClick={openList}><Icon name="list" />Show list{!notice && <span>{resultCount}</span>}</button>
+              {(selected || selectedPark) && <button onClick={() => setSheet(showDetail ? 'map' : 'detail')}>
+                {showDetail ? 'Hide details' : 'Show details'}
+              </button>}
+            </div>
           )}
-        </aside>
-      </div>
-
-      <footer className="footer">
+        </div>
+      </main>
+      <dialog ref={credits} aria-labelledby="credits-title">
+        <header>
+          <h2 id="credits-title">Wright Travel Guide</h2>
+          <button aria-label="Close sources" onClick={() => credits.current?.close()}>
+            <Icon name="close" />
+          </button>
+        </header>
+        <p>Heritage sites and national parks in Europe and North America</p>
+        <p>
         Site facts from the UNESCO World Heritage Centre list.
         {' '}
         <a href="https://whc.unesco.org">whc.unesco.org</a>.
         {' '}
         Copyright © 1992 - 2026 UNESCO/World Heritage Centre. All rights reserved.
-        Pictures from Wikimedia Commons. Extracts from Wikipedia.
+        </p>
+        <p>Pictures from Wikimedia Commons. Extracts from Wikipedia.
         Nearby restaurants and hotels from the MICHELIN Guide, for personal use.
-        {citation ? ` ${citation}` : ''}
-        {' '}
-        Map data © <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a>, © OpenMapTiles, OpenFreeMap.
-      </footer>
+        </p>
+        {citation && <p>{citation}</p>}
+        <p>Map data © <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a>, © OpenMapTiles, OpenFreeMap.</p>
+      </dialog>
     </div>
   )
 }

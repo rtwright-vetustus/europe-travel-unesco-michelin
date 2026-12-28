@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { Icon } from '../Icon'
 import { loadNearbyMichelin, type NearbyMichelin } from '../data/loadMichelin'
 import type { Site } from '../data/types'
 
@@ -88,6 +89,7 @@ function NearbyGuide({ siteId }: { siteId: string }) {
 }
 
 export function SiteDetail({ site, onClose }: Props) {
+  const [photoFailed, setPhotoFailed] = useState(false)
   if (!site) {
     return (
       <div className="detail-body">
@@ -100,17 +102,18 @@ export function SiteDetail({ site, onClose }: Props) {
 
   return (
     <article className="detail-body">
-      <button type="button" className="btn" onClick={onClose}>Close site</button>
-      {site.image ? (
+      <button type="button" onClick={onClose}><Icon name="back" />Close site</button>
+      {site.image && !photoFailed ? (
         <img
           className="hero-photo"
           src={site.image.value.thumbUrl}
+          onError={() => setPhotoFailed(true)}
           alt={site.name}
           width={640}
           height={180}
         />
       ) : (
-        <p className="empty">No public picture is available for this site.</p>
+        <p className="empty">{photoFailed ? 'The site picture could not load.' : 'No public picture is available for this site.'}</p>
       )}
       <h2>{site.name}</h2>
       <p className="meta">

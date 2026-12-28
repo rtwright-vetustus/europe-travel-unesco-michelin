@@ -1,4 +1,4 @@
-# Heritage sites and national parks
+# Wright Travel Guide
 
 This local app maps UNESCO World Heritage sites in Europe and North America, and European national parks.
 
