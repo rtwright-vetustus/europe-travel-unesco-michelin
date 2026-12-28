@@ -349,20 +349,22 @@ test('progressive Atlas style enforces scale hierarchy and base style registry s
   assert.equal(byId.get('label_city').layout['text-allow-overlap'], false)
   assert.equal(byId.get('poi_r1').layout['text-allow-overlap'], false)
 
-  // Stage 2 base style registry
+  // Stage 2 base style registry: 4 built-in styles + safe fallback for unknown IDs
   assert.equal(getBaseStyle('atlas').id, 'atlas')
-  assert.equal(getBaseStyle('satellite').id, 'atlas') // falls back cleanly until registered
-  registerBaseStyle({
-    id: 'terrain',
-    label: 'Terrain',
-    description: 'Shaded relief and contours',
-    styleUrl: 'https://example.invalid/terrain.json',
-    attribution: 'Example',
-    supports3D: true,
-    transformStyle: (_prev, next) => next,
-  })
+  assert.equal(getBaseStyle('satellite').id, 'satellite')
   assert.equal(getBaseStyle('terrain').id, 'terrain')
-  assert.ok(listBaseStyles().some((entry) => entry.id === 'terrain'))
+  assert.equal(getBaseStyle('historical').id, 'historical')
+  assert.equal(getBaseStyle('nonexistent-style').id, 'atlas')
+  const registeredIds = listBaseStyles().map((entry) => entry.id)
+  assert.deepEqual(registeredIds, ['atlas', 'satellite', 'terrain', 'historical'])
+  // registerBaseStyle updates an entry cleanly and restores it
+  const originalTerrain = getBaseStyle('terrain')
+  registerBaseStyle({
+    ...originalTerrain,
+    description: 'Custom terrain override test',
+  })
+  assert.equal(getBaseStyle('terrain').description, 'Custom terrain override test')
+  registerBaseStyle(originalTerrain)
 })
 
 test('fullscreen helper uses native Fullscreen API when available and expanded-map fallback on phones', () => {
