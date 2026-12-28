@@ -1,5 +1,5 @@
 import type { GeoJSONSource, Map as MapLibreMap } from 'maplibre-gl'
-import { circle, type Area } from '../data/area.ts'
+import { anchorComponent, circle, type Area } from '../data/area.ts'
 import type { FeatureCollection, Park } from '../data/loadParks'
 import type { Site } from '../data/types'
 import type { VerifiedPropertyGeometry } from './framing'
@@ -37,15 +37,16 @@ export function siteCollection(sites: Site[], selectedId: string): FeatureCollec
   return {
     type: 'FeatureCollection',
     features: sites
-      .filter((site) => site.representative)
-      .map((site) => {
+      .flatMap((site) => {
+        const pin = anchorComponent(site.components) ?? site.representative
+        if (!pin) return []
         const selected = site.id === selectedId
         const symbolKind = classifySiteSymbol(site)
-        return {
+        return [{
           type: 'Feature' as const,
           geometry: {
             type: 'Point' as const,
-            coordinates: [site.representative!.lon, site.representative!.lat],
+            coordinates: [pin.lon, pin.lat],
           },
           properties: {
             id: site.id,
@@ -56,7 +57,7 @@ export function siteCollection(sites: Site[], selectedId: string): FeatureCollec
             danger: site.danger ? 1 : 0,
             selected: selected ? 1 : 0,
           },
-        }
+        }]
       }),
   }
 }
@@ -124,14 +125,15 @@ export function selectedLabelCollection(
           properties: { label, kind: 'site', id: site.id },
         })
       } else if (site.components.length > 1) {
-        // For multi-component sites, label each in-region component (or representative)
+        // For multi-component sites, label active-view components (anchored to real components)
         const points = site.components.filter((point) => point.inRegion)
         const target = points.length ? points : site.components
-        // Avoid overwhelming map when serial site has dozens of components; label representative or up to 8
+        // Avoid overwhelming map when serial site has dozens of components; label anchored component or up to 8
+        const anchor = anchorComponent(target)
         const labeled = target.length <= 8
           ? target
-          : site.representative
-            ? [{ name: null, lat: site.representative.lat, lon: site.representative.lon }]
+          : anchor
+            ? [anchor]
             : [target[0]]
         for (const point of labeled) {
           const label = point.name && point.name !== site.name ? point.name : site.name
@@ -141,12 +143,15 @@ export function selectedLabelCollection(
             properties: { label, kind: 'site', id: site.id },
           })
         }
-      } else if (site.representative) {
-        features.push({
-          type: 'Feature',
-          geometry: { type: 'Point', coordinates: [site.representative.lon, site.representative.lat] },
-          properties: { label: site.name, kind: 'site', id: site.id },
-        })
+      } else {
+        const pin = anchorComponent(site.components) ?? site.representative
+        if (pin) {
+          features.push({
+            type: 'Feature',
+            geometry: { type: 'Point', coordinates: [pin.lon, pin.lat] },
+            properties: { label: site.name, kind: 'site', id: site.id },
+          })
+        }
       }
     }
   }

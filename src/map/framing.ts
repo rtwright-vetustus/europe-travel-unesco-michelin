@@ -1,6 +1,7 @@
-import { distance, type Area, type Point } from '../data/area.ts'
+import { anchorComponent, distance, type Area, type Point } from '../data/area.ts'
+import { componentsForView } from '../data/geography.ts'
 import type { FeatureCollection, Park } from '../data/loadParks'
-import type { ComponentPoint, Site } from '../data/types'
+import type { ComponentPoint, MapView, Site } from '../data/types'
 
 export type LngLatBoundsBox = {
   west: number
@@ -194,12 +195,18 @@ function lookupVerifiedGeometry(
 function selectRelevantComponents(
   site: Site,
   activeArea?: Area | null,
+  view?: MapView,
 ): ComponentPoint[] {
   if (!site.components.length) return []
 
   if (activeArea) {
     const inArea = site.components.filter((point) => distance(activeArea, point) <= activeArea.km)
     if (inArea.length) return inArea
+  }
+
+  if (view && view !== 'all') {
+    const inView = componentsForView(site.components, view)
+    if (inView.length) return inView
   }
 
   const inRegion = site.components.filter((point) => point.inRegion)
@@ -210,19 +217,20 @@ export type SiteFramingOptions = {
   verifiedGeometries?: VerifiedGeometryInput
   selectedComponentIndex?: number | null
   activeArea?: Area | null
+  view?: MapView
 }
 
 /**
  * Destination framing priority:
  * 1. Verified property / component geometry (Stage 2 polygon hook)
- * 2. Relevant component bounds (multi-component properties)
- * 3. Place-specific fallback box around the destination point (removes universal zoom-8 ceiling)
+ * 2. Relevant component bounds (multi-component properties, scoped by active area or region view)
+ * 3. Place-specific fallback box around the anchored component point (removes universal zoom-8 ceiling)
  */
 export function computeSiteFraming(
   site: Site,
   options: SiteFramingOptions = {},
 ): CameraTarget | null {
-  const { verifiedGeometries, selectedComponentIndex = null, activeArea = null } = options
+  const { verifiedGeometries, selectedComponentIndex = null, activeArea = null, view } = options
 
   // Tier 1: Verified property/component geometry
   const verified = lookupVerifiedGeometry(verifiedGeometries, site.id, selectedComponentIndex)
@@ -258,7 +266,7 @@ export function computeSiteFraming(
   }
 
   // Tier 2: Relevant component bounds
-  const relevant = selectRelevantComponents(site, activeArea)
+  const relevant = selectRelevantComponents(site, activeArea, view)
   if (relevant.length > 1) {
     const componentBounds = boundsFromPoints(relevant)
     if (isNonDegenerateBounds(componentBounds)) {
@@ -277,8 +285,8 @@ export function computeSiteFraming(
     }
   }
 
-  // Tier 3: Place-specific fallback
-  const anchor = relevant[0] ?? site.representative
+  // Tier 3: Place-specific fallback anchored to a real component
+  const anchor = anchorComponent(relevant) ?? site.representative
   if (!anchor) return null
   return {
     bounds: boundsAroundPoint(anchor, fallback.radiusKm),

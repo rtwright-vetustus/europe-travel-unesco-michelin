@@ -749,6 +749,7 @@ export function HeritageMap({
           verifiedGeometries: verifiedGeometriesRef.current,
           selectedComponentIndex,
           activeArea: area,
+          view,
         })
         if (target) {
           fittedViewRef.current = view

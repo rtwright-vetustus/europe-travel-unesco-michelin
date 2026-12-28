@@ -141,6 +141,15 @@ test('destination framing prioritizes verified property geometry, then component
   })
   assert.equal(areaFramed.source, 'place-fallback')
   assert.ok(first.lon > areaFramed.bounds.west && first.lon < areaFramed.bounds.east)
+
+  // Transcontinental serial site (Moravian Church Settlements) scopes framing to the active region view
+  const moravian = findSite(/Moravian Church Settlements/i)
+  const moravianEu = computeSiteFraming(moravian, { view: 'europe' })
+  const moravianNa = computeSiteFraming(moravian, { view: 'north-america' })
+  assert.equal(moravianEu.source, 'component-bounds')
+  assert.ok(moravianEu.bounds.west > -10 && moravianEu.bounds.east < 20, 'Europe view frames only European settlements')
+  assert.equal(moravianNa.source, 'place-fallback')
+  assert.ok(moravianNa.bounds.west < -70 && moravianNa.bounds.east < -70, 'North America view frames Bethlehem, PA')
 })
 
 test('place-specific fallback scales appropriately by monument, estate, landscape, and natural park', () => {
