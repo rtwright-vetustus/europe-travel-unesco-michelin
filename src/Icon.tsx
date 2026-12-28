@@ -20,6 +20,10 @@ const paths = {
   list: 'M8 6h13M8 12h13M8 18h13M3 6h.4M3 12h.4M3 18h.4',
   info: 'M22 12a10 10 0 1 1-20 0 10 10 0 1 1 20 0ZM12 11v6m0-10v.5',
   warning: 'M10.25 4a2 2 0 0 1 3.5 0l8 14a2 2 0 0 1-1.75 3H4a2 2 0 0 1-1.75-3zM12 10v4m0 3v.1',
+  ruler: 'M21.3 8.7 15.3 2.7a1 1 0 0 0-1.4 0L2.7 13.9a1 1 0 0 0 0 1.4l6 6a1 1 0 0 0 1.4 0l11.2-11.2a1 1 0 0 0 0-1.4ZM7.5 10.5l2 2m1.5-5.5 2 2m1.5-5.5 2 2',
+  expand: 'M15 3h6v6M9 21H3v-6M21 3l-7 7M3 21l7-7',
+  compress: 'M4 14h6v6M20 10h-6V4M14 10l7-7M10 14l-7 7',
+  undo: 'M3 7v6h6M3 13a9 9 0 1 0 3-6.7L3 9',
 }
 
 export function Icon({ name, size = 20 }: { name: keyof typeof paths; size?: number }) {

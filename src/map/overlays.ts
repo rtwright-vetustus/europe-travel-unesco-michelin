@@ -1,0 +1,673 @@
+import type { GeoJSONSource, Map as MapLibreMap } from 'maplibre-gl'
+import { circle, type Area } from '../data/area.ts'
+import type { FeatureCollection, Park } from '../data/loadParks'
+import type { Site } from '../data/types'
+import type { VerifiedPropertyGeometry } from './framing'
+import {
+  CATEGORY_COLOR,
+  CLUSTER_COLOR,
+  DANGER_COLOR,
+  PARK_COLOR,
+  classifySiteSymbol,
+  symbolIconId,
+} from './symbols'
+import { PARK_ICON_BASE, PARK_ICON_SELECTED } from './symbolIcons'
+
+export const EMPTY_COLLECTION: FeatureCollection = {
+  type: 'FeatureCollection',
+  features: [],
+}
+
+export const SITE_HIT_LAYERS = ['site-points', 'component-points', 'site-clusters'] as const
+export const PARK_POINT_HIT_LAYERS = ['park-points', 'park-clusters'] as const
+export const PARK_AREA_HIT_LAYERS = [
+  'park-fill',
+  'park-outline',
+  'park-osm-fill',
+  'park-osm-outline',
+] as const
+
+export const INTERACTIVE_LAYERS = [
+  ...SITE_HIT_LAYERS,
+  ...PARK_POINT_HIT_LAYERS,
+  ...PARK_AREA_HIT_LAYERS,
+] as const
+
+export function siteCollection(sites: Site[], selectedId: string): FeatureCollection {
+  return {
+    type: 'FeatureCollection',
+    features: sites
+      .filter((site) => site.representative)
+      .map((site) => {
+        const selected = site.id === selectedId
+        const symbolKind = classifySiteSymbol(site)
+        return {
+          type: 'Feature' as const,
+          geometry: {
+            type: 'Point' as const,
+            coordinates: [site.representative!.lon, site.representative!.lat],
+          },
+          properties: {
+            id: site.id,
+            name: site.name,
+            category: site.category,
+            symbolKind,
+            iconId: symbolIconId(symbolKind, site.category, site.danger, selected),
+            danger: site.danger ? 1 : 0,
+            selected: selected ? 1 : 0,
+          },
+        }
+      }),
+  }
+}
+
+export function componentCollection(
+  sites: Site[],
+  selectedId: string,
+  selectedComponentIndex: number | null,
+  zoom: number,
+): FeatureCollection {
+  if (zoom < 6.5) return EMPTY_COLLECTION
+  const features = sites.flatMap((site) => {
+    const symbolKind = classifySiteSymbol(site)
+    return site.components.map((point, index) => {
+      const isSelectedSite = site.id === selectedId
+      const isSelectedComponent =
+        isSelectedSite &&
+        (selectedComponentIndex == null || selectedComponentIndex === index)
+      return {
+        type: 'Feature' as const,
+        geometry: { type: 'Point' as const, coordinates: [point.lon, point.lat] },
+        properties: {
+          id: site.id,
+          name: site.name,
+          componentIndex: index,
+          componentName: point.name ?? '',
+          category: site.category,
+          symbolKind,
+          iconId: symbolIconId(symbolKind, site.category, site.danger, isSelectedComponent),
+          danger: site.danger ? 1 : 0,
+          selected: isSelectedComponent ? 1 : 0,
+        },
+      }
+    })
+  })
+  return { type: 'FeatureCollection', features }
+}
+
+export function selectedLabelCollection(
+  sites: Site[],
+  selectedId: string,
+  selectedComponentIndex: number | null,
+  parks: Park[],
+  selectedParkId: string,
+): FeatureCollection {
+  const features: FeatureCollection['features'] = []
+
+  if (selectedId) {
+    const site = sites.find((item) => item.id === selectedId)
+    if (site) {
+      const focused =
+        selectedComponentIndex != null &&
+        selectedComponentIndex >= 0 &&
+        selectedComponentIndex < site.components.length
+          ? site.components[selectedComponentIndex]
+          : null
+
+      if (focused) {
+        const label = focused.name && focused.name !== site.name
+          ? `${site.name}\n${focused.name}`
+          : site.name
+        features.push({
+          type: 'Feature',
+          geometry: { type: 'Point', coordinates: [focused.lon, focused.lat] },
+          properties: { label, kind: 'site', id: site.id },
+        })
+      } else if (site.components.length > 1) {
+        // For multi-component sites, label each in-region component (or representative)
+        const points = site.components.filter((point) => point.inRegion)
+        const target = points.length ? points : site.components
+        // Avoid overwhelming map when serial site has dozens of components; label representative or up to 8
+        const labeled = target.length <= 8
+          ? target
+          : site.representative
+            ? [{ name: null, lat: site.representative.lat, lon: site.representative.lon }]
+            : [target[0]]
+        for (const point of labeled) {
+          const label = point.name && point.name !== site.name ? point.name : site.name
+          features.push({
+            type: 'Feature',
+            geometry: { type: 'Point', coordinates: [point.lon, point.lat] },
+            properties: { label, kind: 'site', id: site.id },
+          })
+        }
+      } else if (site.representative) {
+        features.push({
+          type: 'Feature',
+          geometry: { type: 'Point', coordinates: [site.representative.lon, site.representative.lat] },
+          properties: { label: site.name, kind: 'site', id: site.id },
+        })
+      }
+    }
+  }
+
+  if (selectedParkId) {
+    const park = parks.find((item) => item.id === selectedParkId)
+    if (park?.representative) {
+      features.push({
+        type: 'Feature',
+        geometry: { type: 'Point', coordinates: [park.representative.lon, park.representative.lat] },
+        properties: { label: park.nameEnglish || park.name, kind: 'park', id: park.id },
+      })
+    }
+  }
+
+  return { type: 'FeatureCollection', features }
+}
+
+export function areaCollection(area: Area | null): FeatureCollection {
+  if (!area) return EMPTY_COLLECTION
+  return {
+    type: 'FeatureCollection',
+    features: [
+      {
+        type: 'Feature',
+        properties: { kind: 'ring' },
+        geometry: { type: 'Polygon', coordinates: [circle(area)] },
+      },
+      {
+        type: 'Feature',
+        properties: { kind: 'origin' },
+        geometry: { type: 'Point', coordinates: [area.lon, area.lat] },
+      },
+    ],
+  }
+}
+
+export function verifiedBoundariesCollection(
+  geometries: VerifiedPropertyGeometry[],
+  selectedSiteId: string,
+): FeatureCollection {
+  if (!geometries.length) return EMPTY_COLLECTION
+  const features: FeatureCollection['features'] = []
+  for (const item of geometries) {
+    if (!item.geometry || item.precision === 'locator-point') continue
+    features.push({
+      type: 'Feature',
+      properties: {
+        siteId: item.siteId,
+        precision: item.precision,
+        selected: item.siteId === selectedSiteId ? 1 : 0,
+      },
+      geometry: item.geometry,
+    })
+  }
+  return { type: 'FeatureCollection', features }
+}
+
+function addSourceIfMissing(map: MapLibreMap, id: string, spec: Parameters<MapLibreMap['addSource']>[1]) {
+  if (!map.getSource(id)) map.addSource(id, spec)
+}
+
+function addLayerIfMissing(map: MapLibreMap, spec: Parameters<MapLibreMap['addLayer']>[0]) {
+  if (!map.getLayer(spec.id)) map.addLayer(spec)
+}
+
+/**
+ * Mounts all heritage, park, area, verified-boundary, label, and measurement overlays.
+ * Designed to be idempotent so Stage 2 base style switches can call it on every `style.load`
+ * without altering camera state or app filters.
+ */
+export function mountOverlays(map: MapLibreMap): void {
+  // Sources
+  addSourceIfMissing(map, 'search-area', { type: 'geojson', data: EMPTY_COLLECTION })
+  addSourceIfMissing(map, 'verified-boundaries', { type: 'geojson', data: EMPTY_COLLECTION })
+  addSourceIfMissing(map, 'parks', { type: 'geojson', data: EMPTY_COLLECTION })
+  addSourceIfMissing(map, 'park-osm-outlines', { type: 'geojson', data: EMPTY_COLLECTION })
+  addSourceIfMissing(map, 'park-trails', { type: 'geojson', data: EMPTY_COLLECTION })
+  addSourceIfMissing(map, 'park-points', {
+    type: 'geojson',
+    data: EMPTY_COLLECTION,
+    cluster: true,
+    clusterRadius: 46,
+    clusterMaxZoom: 5,
+  })
+  addSourceIfMissing(map, 'sites', {
+    type: 'geojson',
+    data: EMPTY_COLLECTION,
+    cluster: true,
+    clusterRadius: 38,
+    clusterMaxZoom: 7.5,
+    clusterProperties: {
+      culturalCount: ['+', ['case', ['==', ['get', 'category'], 'Cultural'], 1, 0]],
+      naturalCount: ['+', ['case', ['==', ['get', 'category'], 'Natural'], 1, 0]],
+      mixedCount: ['+', ['case', ['==', ['get', 'category'], 'Mixed'], 1, 0]],
+      dangerCount: ['+', ['get', 'danger']],
+    },
+  })
+  addSourceIfMissing(map, 'components', { type: 'geojson', data: EMPTY_COLLECTION })
+  addSourceIfMissing(map, 'selected-labels', { type: 'geojson', data: EMPTY_COLLECTION })
+  addSourceIfMissing(map, 'measurement', { type: 'geojson', data: EMPTY_COLLECTION })
+
+  // 1. Search area overlay
+  addLayerIfMissing(map, {
+    id: 'search-tint',
+    type: 'fill',
+    source: 'search-area',
+    filter: ['==', ['geometry-type'], 'Polygon'],
+    paint: { 'fill-color': '#287795', 'fill-opacity': 0.09 },
+  })
+  addLayerIfMissing(map, {
+    id: 'search-ring',
+    type: 'line',
+    source: 'search-area',
+    filter: ['==', ['geometry-type'], 'Polygon'],
+    paint: { 'line-color': CLUSTER_COLOR, 'line-width': 2, 'line-dasharray': [4, 2] },
+  })
+  addLayerIfMissing(map, {
+    id: 'search-origin',
+    type: 'circle',
+    source: 'search-area',
+    filter: ['==', ['geometry-type'], 'Point'],
+    paint: {
+      'circle-color': '#f4ce85',
+      'circle-radius': 8,
+      'circle-stroke-color': CLUSTER_COLOR,
+      'circle-stroke-width': 2.2,
+    },
+  })
+
+  // 2. Verified UNESCO boundaries (Stage 2 polygon hook)
+  addLayerIfMissing(map, {
+    id: 'verified-boundary-buffer',
+    type: 'line',
+    source: 'verified-boundaries',
+    filter: ['==', ['get', 'precision'], 'buffer-zone'],
+    paint: {
+      'line-color': '#7661aa',
+      'line-width': 1.5,
+      'line-dasharray': [3, 2],
+      'line-opacity': 0.8,
+    },
+  })
+  addLayerIfMissing(map, {
+    id: 'verified-boundary-fill',
+    type: 'fill',
+    source: 'verified-boundaries',
+    filter: ['!=', ['get', 'precision'], 'buffer-zone'],
+    paint: {
+      'fill-color': '#c46632',
+      'fill-opacity': ['case', ['==', ['get', 'selected'], 1], 0.22, 0.12],
+    },
+  })
+  addLayerIfMissing(map, {
+    id: 'verified-boundary-outline',
+    type: 'line',
+    source: 'verified-boundaries',
+    filter: ['!=', ['get', 'precision'], 'buffer-zone'],
+    paint: {
+      'line-color': '#9b4a20',
+      'line-width': ['case', ['==', ['get', 'selected'], 1], 2.4, 1.4],
+    },
+  })
+
+  // 3. National parks
+  addLayerIfMissing(map, {
+    id: 'park-fill',
+    type: 'fill',
+    source: 'parks',
+    paint: { 'fill-color': PARK_COLOR, 'fill-opacity': 0.28 },
+  })
+  addLayerIfMissing(map, {
+    id: 'park-outline',
+    type: 'line',
+    source: 'parks',
+    paint: {
+      'line-color': PARK_COLOR,
+      'line-width': ['interpolate', ['linear'], ['zoom'], 6, 1.2, 10, 2.2],
+    },
+  })
+  addLayerIfMissing(map, {
+    id: 'park-osm-fill',
+    type: 'fill',
+    source: 'park-osm-outlines',
+    paint: { 'fill-color': PARK_COLOR, 'fill-opacity': 0.16 },
+  })
+  addLayerIfMissing(map, {
+    id: 'park-osm-outline',
+    type: 'line',
+    source: 'park-osm-outlines',
+    paint: {
+      'line-color': PARK_COLOR,
+      'line-width': ['interpolate', ['linear'], ['zoom'], 6, 1.2, 10, 2.2],
+      'line-dasharray': [2, 1],
+    },
+  })
+  addLayerIfMissing(map, {
+    id: 'park-trails',
+    type: 'line',
+    source: 'park-trails',
+    paint: {
+      'line-color': '#3f4a32',
+      'line-width': ['interpolate', ['linear'], ['zoom'], 8, 1.2, 12, 2.4],
+    },
+  })
+  addLayerIfMissing(map, {
+    id: 'park-clusters',
+    type: 'circle',
+    source: 'park-points',
+    filter: ['has', 'point_count'],
+    paint: {
+      'circle-color': PARK_COLOR,
+      'circle-radius': ['step', ['get', 'point_count'], 15, 25, 19, 80, 24],
+      'circle-stroke-width': 2,
+      'circle-stroke-color': '#f7fbfb',
+    },
+  })
+  addLayerIfMissing(map, {
+    id: 'park-cluster-count',
+    type: 'symbol',
+    source: 'park-points',
+    filter: ['has', 'point_count'],
+    layout: {
+      'text-field': '{point_count_abbreviated}',
+      'text-font': ['Noto Sans Bold'],
+      'text-size': 12,
+      'text-allow-overlap': true,
+    },
+    paint: { 'text-color': '#f7fbfb' },
+  })
+  addLayerIfMissing(map, {
+    id: 'park-points',
+    type: 'symbol',
+    source: 'park-points',
+    filter: ['!', ['has', 'point_count']],
+    layout: {
+      'icon-image': PARK_ICON_BASE,
+      'icon-size': ['interpolate', ['linear'], ['zoom'], 3, 0.7, 8, 0.9, 13, 1.05],
+      'icon-allow-overlap': true,
+    },
+  })
+
+  // 4. Category-aware site clusters (continental & regional overview)
+  const clusterFillExpression = [
+    'case',
+    ['>=', ['/', ['get', 'naturalCount'], ['get', 'point_count']], 0.75],
+    CATEGORY_COLOR.Natural,
+    ['>=', ['/', ['get', 'culturalCount'], ['get', 'point_count']], 0.75],
+    CATEGORY_COLOR.Cultural,
+    ['>=', ['/', ['get', 'mixedCount'], ['get', 'point_count']], 0.75],
+    CATEGORY_COLOR.Mixed,
+    CLUSTER_COLOR,
+  ] as unknown as string
+
+  addLayerIfMissing(map, {
+    id: 'site-halo',
+    type: 'circle',
+    source: 'sites',
+    filter: ['has', 'point_count'],
+    paint: {
+      'circle-color': clusterFillExpression,
+      'circle-opacity': 0.2,
+      'circle-radius': ['step', ['get', 'point_count'], 20, 10, 24, 40, 29, 100, 34],
+    },
+  })
+  addLayerIfMissing(map, {
+    id: 'site-clusters',
+    type: 'circle',
+    source: 'sites',
+    filter: ['has', 'point_count'],
+    paint: {
+      'circle-color': clusterFillExpression,
+      'circle-radius': ['step', ['get', 'point_count'], 14, 10, 18, 40, 23, 100, 27],
+      'circle-stroke-width': ['case', ['>', ['get', 'dangerCount'], 0], 2.5, 2],
+      'circle-stroke-color': ['case', ['>', ['get', 'dangerCount'], 0], '#f9d6d8', '#fffefa'],
+    },
+  })
+  addLayerIfMissing(map, {
+    id: 'site-cluster-count',
+    type: 'symbol',
+    source: 'sites',
+    filter: ['has', 'point_count'],
+    layout: {
+      'text-field': '{point_count_abbreviated}',
+      'text-font': ['Noto Sans Bold'],
+      'text-size': 12.5,
+      'text-allow-overlap': true,
+    },
+    paint: { 'text-color': '#fffefa' },
+  })
+
+  // 5. Rich architectural / archaeological / natural / neutral symbol markers
+  addLayerIfMissing(map, {
+    id: 'site-points',
+    type: 'symbol',
+    source: 'sites',
+    filter: ['!', ['has', 'point_count']],
+    layout: {
+      'icon-image': ['get', 'iconId'],
+      'icon-size': [
+        'interpolate',
+        ['linear'],
+        ['zoom'],
+        2.5,
+        ['case', ['==', ['get', 'selected'], 1], 0.96, 0.72],
+        6.5,
+        ['case', ['==', ['get', 'selected'], 1], 1.1, 0.88],
+      ],
+      'icon-allow-overlap': true,
+      'icon-ignore-placement': false,
+      'symbol-sort-key': ['case', ['==', ['get', 'selected'], 1], 100, 10],
+    },
+  })
+
+  addLayerIfMissing(map, {
+    id: 'component-points',
+    type: 'symbol',
+    source: 'components',
+    layout: {
+      'icon-image': ['get', 'iconId'],
+      'icon-size': [
+        'interpolate',
+        ['linear'],
+        ['zoom'],
+        6.5,
+        ['case', ['==', ['get', 'selected'], 1], 1.08, 0.82],
+        11,
+        ['case', ['==', ['get', 'selected'], 1], 1.18, 0.95],
+        15,
+        ['case', ['==', ['get', 'selected'], 1], 1.24, 1.05],
+      ],
+      'icon-allow-overlap': true,
+      'symbol-sort-key': ['case', ['==', ['get', 'selected'], 1], 100, 10],
+    },
+  })
+
+  // 6. Selected destination cartographic label
+  addLayerIfMissing(map, {
+    id: 'selected-destination-label',
+    type: 'symbol',
+    source: 'selected-labels',
+    layout: {
+      'text-field': ['get', 'label'],
+      'text-font': ['Noto Sans Bold'],
+      'text-size': ['interpolate', ['linear'], ['zoom'], 4, 12, 10, 13.5, 14, 14.5],
+      'text-anchor': 'top',
+      'text-offset': [0, 1.4],
+      'text-max-width': 16,
+      'text-padding': 4,
+      'text-allow-overlap': true,
+      'text-optional': false,
+    },
+    paint: {
+      'text-color': '#112e43',
+      'text-halo-color': '#fffefa',
+      'text-halo-width': 2.2,
+      'text-halo-blur': 0.4,
+    },
+  })
+
+  // 7. Distance measurement overlay
+  addLayerIfMissing(map, {
+    id: 'measure-line-casing',
+    type: 'line',
+    source: 'measurement',
+    filter: ['==', ['get', 'kind'], 'line'],
+    layout: { 'line-cap': 'round', 'line-join': 'round' },
+    paint: { 'line-color': '#fffefa', 'line-width': 5.5, 'line-opacity': 0.92 },
+  })
+  addLayerIfMissing(map, {
+    id: 'measure-line',
+    type: 'line',
+    source: 'measurement',
+    filter: ['==', ['get', 'kind'], 'line'],
+    layout: { 'line-cap': 'round', 'line-join': 'round' },
+    paint: { 'line-color': '#112e43', 'line-width': 2.8, 'line-dasharray': [2.2, 1.5] },
+  })
+  addLayerIfMissing(map, {
+    id: 'measure-vertices',
+    type: 'circle',
+    source: 'measurement',
+    filter: ['==', ['get', 'kind'], 'vertex'],
+    paint: {
+      'circle-color': ['case', ['==', ['get', 'isEnd'], 1], '#f4ce85', '#fffefa'],
+      'circle-radius': ['case', ['==', ['get', 'isEnd'], 1], 6.5, 5],
+      'circle-stroke-color': '#112e43',
+      'circle-stroke-width': 2.2,
+    },
+  })
+  addLayerIfMissing(map, {
+    id: 'measure-segment-labels',
+    type: 'symbol',
+    source: 'measurement',
+    filter: ['==', ['get', 'kind'], 'segment-label'],
+    layout: {
+      'text-field': ['get', 'label'],
+      'text-font': ['Noto Sans Bold'],
+      'text-size': 12,
+      'text-offset': [0, -1],
+      'text-allow-overlap': true,
+    },
+    paint: {
+      'text-color': '#112e43',
+      'text-halo-color': '#fffefa',
+      'text-halo-width': 2.2,
+    },
+  })
+}
+
+export type OverlayDataPayload = {
+  sites: Site[]
+  selectedId: string
+  selectedComponentIndex: number | null
+  parks: Park[]
+  parkPolygons: FeatureCollection
+  parkPoints: FeatureCollection
+  parkOutlines: FeatureCollection
+  parkTrails: FeatureCollection
+  selectedParkId: string
+  area: Area | null
+  measurementData: FeatureCollection
+  verifiedGeometries: VerifiedPropertyGeometry[]
+  zoom: number
+}
+
+function setSourceData(map: MapLibreMap, name: string, data: FeatureCollection) {
+  const source = map.getSource(name) as GeoJSONSource | undefined
+  source?.setData(data)
+}
+
+export function syncOverlayData(map: MapLibreMap, payload: OverlayDataPayload): void {
+  setSourceData(map, 'sites', siteCollection(payload.sites, payload.selectedId))
+  setSourceData(
+    map,
+    'components',
+    componentCollection(
+      payload.sites,
+      payload.selectedId,
+      payload.selectedComponentIndex,
+      payload.zoom,
+    ),
+  )
+  setSourceData(
+    map,
+    'selected-labels',
+    selectedLabelCollection(
+      payload.sites,
+      payload.selectedId,
+      payload.selectedComponentIndex,
+      payload.parks,
+      payload.selectedParkId,
+    ),
+  )
+  setSourceData(map, 'parks', payload.parkPolygons)
+  setSourceData(map, 'park-points', payload.parkPoints)
+  setSourceData(map, 'park-osm-outlines', payload.parkOutlines)
+  setSourceData(map, 'park-trails', payload.selectedParkId ? payload.parkTrails : EMPTY_COLLECTION)
+  setSourceData(map, 'search-area', areaCollection(payload.area))
+  setSourceData(map, 'measurement', payload.measurementData)
+  setSourceData(
+    map,
+    'verified-boundaries',
+    verifiedBoundariesCollection(payload.verifiedGeometries, payload.selectedId),
+  )
+
+  if (map.getLayer('park-points')) {
+    map.setLayoutProperty('park-points', 'icon-image', [
+      'case',
+      ['==', ['to-string', ['get', 'id']], payload.selectedParkId || '__none__'],
+      PARK_ICON_SELECTED,
+      PARK_ICON_BASE,
+    ])
+  }
+}
+
+export type OverlayVisibilityState = {
+  zoom: number
+  showSites: boolean
+  showParks: boolean
+  selectedParkId: string
+}
+
+function setVisible(map: MapLibreMap, layerId: string, visible: boolean) {
+  if (map.getLayer(layerId)) {
+    map.setLayoutProperty(layerId, 'visibility', visible ? 'visible' : 'none')
+  }
+}
+
+export function syncOverlayVisibility(map: MapLibreMap, state: OverlayVisibilityState): void {
+  const { zoom, showSites, showParks, selectedParkId } = state
+  const showSiteOverview = showSites && zoom < 6.5
+  const showSiteComponents = showSites && zoom >= 6.5
+  const showParkClusters = showParks && zoom < 6
+  const showParkPolygons = showParks && zoom >= 6
+
+  setVisible(map, 'site-halo', showSiteOverview)
+  setVisible(map, 'site-clusters', showSiteOverview)
+  setVisible(map, 'site-cluster-count', showSiteOverview)
+  setVisible(map, 'site-points', showSiteOverview)
+  setVisible(map, 'component-points', showSiteComponents)
+
+  setVisible(map, 'park-clusters', showParkClusters)
+  setVisible(map, 'park-cluster-count', showParkClusters)
+  setVisible(map, 'park-points', showParks)
+  if (map.getLayer('park-points')) {
+    map.setFilter(
+      'park-points',
+      zoom < 6
+        ? ['!', ['has', 'point_count']]
+        : ['all', ['!', ['has', 'point_count']], ['==', ['get', 'hasPolygon'], 0]],
+    )
+  }
+  setVisible(map, 'park-fill', showParkPolygons)
+  setVisible(map, 'park-outline', showParkPolygons)
+  setVisible(map, 'park-osm-fill', showParkPolygons)
+  setVisible(map, 'park-osm-outline', showParkPolygons)
+  setVisible(map, 'park-trails', showParks && Boolean(selectedParkId))
+  setVisible(map, 'verified-boundary-buffer', showSites)
+  setVisible(map, 'verified-boundary-fill', showSites)
+  setVisible(map, 'verified-boundary-outline', showSites)
+  setVisible(map, 'selected-destination-label', showSites || showParks)
+}
+
+export { DANGER_COLOR }

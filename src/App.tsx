@@ -64,6 +64,8 @@ export default function App() {
   const [picking, setPicking] = useState(false)
   const [area, setArea] = useState<Area | null>(null)
   const launch = useRef<HTMLButtonElement>(null)
+  const mapWrapRef = useRef<HTMLDivElement>(null)
+  const [mapExpanded, setMapExpanded] = useState(false)
   const previousDataset = useRef(filters.dataset)
   const [mobile, setMobile] = useState(smallScreen.matches)
   const credits = useRef<HTMLDialogElement>(null)
@@ -302,7 +304,7 @@ export default function App() {
   ) : busy ? <p className="notice" role="status">{isSites ? 'Loading sites…' : 'Loading parks…'}</p> : null
 
   return (
-    <div className="app">
+    <div className={`app ${mapExpanded ? 'map-expanded' : ''}`}>
       <a className="skip-link" href="#site-list" onClick={(event) => { event.preventDefault(); openList() }}>Skip to list</a>
       <a className="skip-link" href="#map">Skip to map</a>
       <header className="masthead">
@@ -399,7 +401,7 @@ export default function App() {
           </aside>
         )}
 
-        <div className="map-wrap" id="map" tabIndex={-1}>
+        <div className="map-wrap" id="map" tabIndex={-1} ref={mapWrapRef}>
           <HeritageMap
             area={area}
             onPick={picking ? (point) => chooseArea({ ...point, name: 'Map point', km: 50 }) : undefined}
@@ -420,6 +422,10 @@ export default function App() {
             showSites={showSiteLayers}
             showParks={area ? filters.parkLayer : showParkLayers}
             onSelectPark={selectPark}
+            hasPanel={showList || showDetail}
+            isMobile={mobile}
+            mapShellRef={mapWrapRef}
+            onExpandedChange={setMapExpanded}
           />
           {!picking && <details className="layers" onBlur={(event) => {
             if (!event.currentTarget.contains(event.relatedTarget)) event.currentTarget.open = false
