@@ -5,6 +5,7 @@ import workerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?worker&url'
 import 'maplibre-gl/dist/maplibre-gl.css'
 import './map.css'
 import type { FeatureCollection, Park } from '../data/loadParks'
+import type { LocalFeature } from '../data/localFeatures'
 import type { MapView, Site } from '../data/types'
 import { viewBounds } from '../data/filters'
 import { circle, type Area, type Point } from '../data/area'
@@ -38,11 +39,29 @@ import {
   syncOverlayData,
   syncOverlayVisibility,
 } from './overlays'
-import { DEFAULT_BASE_STYLE, getBaseStyle, type BaseStyleId } from './styles'
+import {
+  DEFAULT_BASE_STYLE,
+  MAPTERHORN_HILLSHADE_SOURCE_ID,
+  SATELLITE_SOURCE_ID,
+  getBaseStyle,
+  type BaseStyleId,
+} from './styles'
 import { registerMapSymbols } from './symbolIcons'
 import { summarizeCluster } from './symbols'
+import {
+  MAPTERHORN_TERRAIN_SOURCE_ID,
+  apply3DViewState,
+  type Effective3DState,
+} from './terrain3d'
 
 setWorkerUrl(workerUrl)
+
+const DEFAULT_3D_STATE: Effective3DState = {
+  terrain: false,
+  buildings: false,
+  fallbackActive: false,
+  reason: null,
+}
 
 type Props = {
   sites: Site[]
@@ -69,9 +88,13 @@ type Props = {
   isMobile?: boolean
   mapShellRef?: RefObject<HTMLDivElement | null>
   onExpandedChange?: (expanded: boolean) => void
-  /** Stage 2 plugin hooks */
+  /** Stage 2 map styles, boundaries, local features & optional 3D */
   baseStyle?: BaseStyleId
   verifiedGeometries?: VerifiedGeometryInput
+  localFeatures?: LocalFeature[]
+  showLocalFeatures?: boolean
+  effective3D?: Effective3DState
+  on3DRuntimeFallback?: (reason: string) => void
 }
 
 function areaSignature(area: Area | null): string {
@@ -84,6 +107,11 @@ function resolveVerifiedList(
   sites: Site[],
 ): VerifiedPropertyGeometry[] {
   if (!input) return []
+  const visibleIds = new Set(sites.map((site) => site.id))
+  if (typeof (input as { getAllGeometries?: unknown }).getAllGeometries === 'function') {
+    const provider = input as unknown as { getAllGeometries: () => VerifiedPropertyGeometry[] }
+    return provider.getAllGeometries().filter((item) => visibleIds.has(item.siteId))
+  }
   if (typeof (input as { getSiteGeometry?: unknown }).getSiteGeometry === 'function') {
     const provider = input as { getSiteGeometry: (id: string) => VerifiedPropertyGeometry | null }
     const results: VerifiedPropertyGeometry[] = []
@@ -93,7 +121,9 @@ function resolveVerifiedList(
     }
     return results
   }
-  return Object.values(input as Record<string, VerifiedPropertyGeometry>)
+  return Object.values(input as Record<string, VerifiedPropertyGeometry>).filter((item) =>
+    visibleIds.has(item.siteId),
+  )
 }
 
 function prefersReducedMotion(): boolean {
@@ -126,9 +156,14 @@ export function HeritageMap({
   onExpandedChange,
   baseStyle = DEFAULT_BASE_STYLE,
   verifiedGeometries = null,
+  localFeatures = [],
+  showLocalFeatures = true,
+  effective3D = DEFAULT_3D_STATE,
+  on3DRuntimeFallback,
 }: Props) {
   const containerRef = useRef<HTMLDivElement | null>(null)
   const mapRef = useRef<MapLibreMap | null>(null)
+  const [providerNotice, setProviderNotice] = useState('')
 
   // Selected component tracking (preserved across return/sheet toggles for serial sites)
   const [selectedComponent, setSelectedComponent] = useState<{
@@ -182,6 +217,8 @@ export function HeritageMap({
   const parksRef = useRef(parks)
   const parkFitOutlinesRef = useRef(parkFitOutlines)
   const verifiedGeometriesRef = useRef(verifiedGeometries)
+  const effective3DRef = useRef(effective3D)
+  const on3DRuntimeFallbackRef = useRef(on3DRuntimeFallback)
   const overlayPayloadRef = useRef({
     sites,
     selectedId,
@@ -195,8 +232,9 @@ export function HeritageMap({
     area,
     measurementData: measurementGeoJSON,
     verifiedGeometries: verifiedList,
+    localFeatures,
   })
-  const visibilityRef = useRef({ showSites, showParks, selectedParkId })
+  const visibilityRef = useRef({ showSites, showParks, showLocalFeatures, selectedParkId })
 
   // Camera lifecycle refs
   const cameraHoldRef = useRef(false)
@@ -222,6 +260,8 @@ export function HeritageMap({
     parksRef.current = parks
     parkFitOutlinesRef.current = parkFitOutlines
     verifiedGeometriesRef.current = verifiedGeometries
+    effective3DRef.current = effective3D
+    on3DRuntimeFallbackRef.current = on3DRuntimeFallback
     overlayPayloadRef.current = {
       sites,
       selectedId,
@@ -235,8 +275,9 @@ export function HeritageMap({
       area,
       measurementData: measurementGeoJSON,
       verifiedGeometries: verifiedList,
+      localFeatures,
     }
-    visibilityRef.current = { showSites, showParks, selectedParkId }
+    visibilityRef.current = { showSites, showParks, showLocalFeatures, selectedParkId }
   }, [
     onSelect,
     onSelectPark,
@@ -245,6 +286,7 @@ export function HeritageMap({
     isExpanded,
     showParks,
     showSites,
+    showLocalFeatures,
     sites,
     sitesById,
     fitSites,
@@ -261,6 +303,9 @@ export function HeritageMap({
     measurementGeoJSON,
     verifiedList,
     verifiedGeometries,
+    localFeatures,
+    effective3D,
+    on3DRuntimeFallback,
   ])
 
   // Notify parent when expanded fallback changes
@@ -438,9 +483,38 @@ export function HeritageMap({
       const zoom = map.getZoom()
       syncOverlayData(map, { ...overlayPayloadRef.current, zoom })
       syncOverlayVisibility(map, { ...visibilityRef.current, zoom })
+      apply3DViewState(map, effective3DRef.current, {
+        reducedMotion: prefersReducedMotion(),
+        onError: (reason) => on3DRuntimeFallbackRef.current?.(reason),
+      })
     }
 
     map.on('style.load', syncStyleOverlays)
+
+    // Graceful degradation on tile/provider outages without disrupting markers or boundaries
+    let tileFailureCount = 0
+    map.on('error', (event) => {
+      const sourceId = 'sourceId' in event ? String(event.sourceId ?? '') : ''
+      if (sourceId === MAPTERHORN_TERRAIN_SOURCE_ID && effective3DRef.current.terrain) {
+        on3DRuntimeFallbackRef.current?.(
+          '3D elevation tiles are temporarily unavailable; switched to 2D view.',
+        )
+        return
+      }
+      if (
+        sourceId === SATELLITE_SOURCE_ID ||
+        sourceId === MAPTERHORN_HILLSHADE_SOURCE_ID ||
+        sourceId === 'openmaptiles'
+      ) {
+        tileFailureCount += 1
+        if (tileFailureCount >= 3) {
+          const styleLabel = getBaseStyle(currentStyleRef.current).label
+          setProviderNotice(
+            `${styleLabel} map tiles are temporarily unavailable. Heritage markers and boundaries remain active — switch styles or retry later.`,
+          )
+        }
+      }
+    })
 
     map.on('load', () => {
       syncStyleOverlays()
@@ -636,17 +710,28 @@ export function HeritageMap({
     }
   }, [])
 
-  // Stage 2 base style switcher — preserves camera, selection, filters, area & overlays
+  // Stage 2 base style switcher — preserves camera, selection, filters, area, overlays & 3D
   useEffect(() => {
     const map = mapRef.current
     if (!map || currentStyleRef.current === baseStyle) return
     currentStyleRef.current = baseStyle
     const nextStyle = getBaseStyle(baseStyle)
+    setProviderNotice('')
     cameraHoldRef.current = true
     map.setStyle(nextStyle.styleUrl, {
       transformStyle: (prev, next) => nextStyle.transformStyle(prev, next),
     })
   }, [baseStyle])
+
+  // Apply optional 3D terrain & 3D buildings with safe 2D fallback
+  useEffect(() => {
+    const map = mapRef.current
+    if (!map || !map.isStyleLoaded()) return
+    apply3DViewState(map, effective3D, {
+      reducedMotion: prefersReducedMotion(),
+      onError: (reason) => on3DRuntimeFallbackRef.current?.(reason),
+    })
+  }, [effective3D])
 
   // Sync GeoJSON data into mounted overlay sources
   useEffect(() => {
@@ -679,6 +764,7 @@ export function HeritageMap({
     area,
     measurementGeoJSON,
     verifiedList,
+    localFeatures,
   ])
 
   // Zoom-band overlay visibility & component source updates
@@ -694,17 +780,27 @@ export function HeritageMap({
       if (band === currentBand) return
       currentBand = band
       syncOverlayData(map, { ...overlayPayloadRef.current, zoom })
-      syncOverlayVisibility(map, { zoom, showSites, showParks, selectedParkId })
+      syncOverlayVisibility(map, { zoom, showSites, showParks, showLocalFeatures, selectedParkId })
     }
 
-    if (map.getSource('sites')) update()
-    else map.once('load', update)
+    if (map.getSource('sites')) {
+      syncOverlayVisibility(map, {
+        zoom: map.getZoom(),
+        showSites,
+        showParks,
+        showLocalFeatures,
+        selectedParkId,
+      })
+      update()
+    } else {
+      map.once('load', update)
+    }
     map.on('zoomend', update)
     return () => {
       map.off('load', update)
       map.off('zoomend', update)
     }
-  }, [sites, selectedId, selectedComponentIndex, selectedParkId, showSites, showParks])
+  }, [sites, selectedId, selectedComponentIndex, selectedParkId, showSites, showParks, showLocalFeatures])
 
   // Destination framing & responsive padding
   useEffect(() => {
@@ -900,6 +996,20 @@ export function HeritageMap({
         role="application"
         aria-label="Heritage and national parks atlas map"
       />
+
+      {providerNotice && !onPick && (
+        <div className="map-provider-notice" role="status" aria-live="polite">
+          <Icon name="warning" size={17} />
+          <span>{providerNotice}</span>
+          <button
+            type="button"
+            aria-label="Dismiss map notice"
+            onClick={() => setProviderNotice('')}
+          >
+            <Icon name="close" size={16} />
+          </button>
+        </div>
+      )}
 
       {!onPick && (
         <div className="map-atlas-tools" role="toolbar" aria-label="Map tools">

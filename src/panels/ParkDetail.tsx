@@ -45,11 +45,12 @@ export function ParkDetail({ park, report, trailsStatus, geometrySource, onClose
   }
 
   const citation = citationFromReport(report)
+  const isPublicOsmPark = Boolean(park.osmId || park.id.startsWith('osm-'))
 
   return (
     <article className="detail-body">
       <button type="button" onClick={onClose}><Icon name="back" />Close park</button>
-      {imageLoading ? <p className="status">Loading picture…</p> : null}
+      {!isPublicOsmPark && imageLoading ? <p className="status">Loading picture…</p> : null}
       {image && !imageError ? (
         <img
           className="hero-photo"
@@ -60,7 +61,7 @@ export function ParkDetail({ park, report, trailsStatus, geometrySource, onClose
           height={180}
         />
       ) : null}
-      {!imageLoading && !image && !imageError ? (
+      {!isPublicOsmPark && !imageLoading && !image && !imageError ? (
         <p className="empty">No reusable Europeana picture is available for this park.</p>
       ) : null}
       {imageError ? <p className="empty">{imageError}</p> : null}
@@ -72,13 +73,27 @@ export function ParkDetail({ park, report, trailsStatus, geometrySource, onClose
         <p>Legal status: {park.legalStatus || 'Not listed'}</p>
         <p>Reported area: {park.reportedArea != null ? `${park.reportedArea} km²` : 'Not listed'}</p>
         <p>Geometry source: {geometrySource}</p>
-        {!park.boundaryAvailable ? <p className="meta">The official boundary is unavailable.</p> : null}
-        <p className="meta" role="status">{trailsStatus}</p>
+        {isPublicOsmPark ? (
+          <p className="meta">
+            Public OpenStreetMap national park boundary (ODbL 1.0), cleared for public viewing and offline packs.
+          </p>
+        ) : !park.boundaryAvailable ? (
+          <p className="meta">The official boundary is unavailable.</p>
+        ) : null}
+        {!isPublicOsmPark ? <p className="meta" role="status">{trailsStatus}</p> : null}
       </section>
       <section>
         <h3>Sources</h3>
         <p>
-          <a href={park.protectedPlanetUrl}>Protected Planet page</a>
+          {isPublicOsmPark ? (
+            <a href={park.osmUrl || park.protectedPlanetUrl} target="_blank" rel="noreferrer">
+              OpenStreetMap relation page
+            </a>
+          ) : (
+            <a href={park.protectedPlanetUrl} target="_blank" rel="noreferrer">
+              Protected Planet page
+            </a>
+          )}
         </p>
         {image ? (
           <p className="meta">
@@ -88,7 +103,10 @@ export function ParkDetail({ park, report, trailsStatus, geometrySource, onClose
         ) : null}
         {citation ? <p className="meta">{citation}</p> : null}
         <p className="meta">
-          Trails and fallback outlines © <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a>
+          {isPublicOsmPark
+            ? 'National park boundaries © '
+            : 'Trails and fallback outlines © '}
+          <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a> (ODbL 1.0)
         </p>
       </section>
     </article>

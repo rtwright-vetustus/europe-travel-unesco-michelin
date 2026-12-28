@@ -1,5 +1,6 @@
 import type { GeoJSONSource, Map as MapLibreMap } from 'maplibre-gl'
 import { anchorComponent, circle, type Area } from '../data/area.ts'
+import { localFeaturesToGeoJSON, type LocalFeature } from '../data/localFeatures.ts'
 import type { FeatureCollection, Park } from '../data/loadParks'
 import type { Site } from '../data/types'
 import type { VerifiedPropertyGeometry } from './framing'
@@ -10,8 +11,8 @@ import {
   PARK_COLOR,
   classifySiteSymbol,
   symbolIconId,
-} from './symbols'
-import { PARK_ICON_BASE, PARK_ICON_SELECTED } from './symbolIcons'
+} from './symbols.ts'
+import { PARK_ICON_BASE, PARK_ICON_SELECTED } from './symbolIcons.ts'
 
 export const EMPTY_COLLECTION: FeatureCollection = {
   type: 'FeatureCollection',
@@ -36,13 +37,13 @@ export const INTERACTIVE_LAYERS = [
 export function siteCollection(sites: Site[], selectedId: string): FeatureCollection {
   return {
     type: 'FeatureCollection',
-    features: sites
-      .flatMap((site) => {
-        const pin = anchorComponent(site.components) ?? site.representative
-        if (!pin) return []
-        const selected = site.id === selectedId
-        const symbolKind = classifySiteSymbol(site)
-        return [{
+    features: sites.flatMap((site) => {
+      const pin = anchorComponent(site.components) ?? site.representative
+      if (!pin) return []
+      const selected = site.id === selectedId
+      const symbolKind = classifySiteSymbol(site)
+      return [
+        {
           type: 'Feature' as const,
           geometry: {
             type: 'Point' as const,
@@ -57,8 +58,9 @@ export function siteCollection(sites: Site[], selectedId: string): FeatureCollec
             danger: site.danger ? 1 : 0,
             selected: selected ? 1 : 0,
           },
-        }]
-      }),
+        },
+      ]
+    }),
   }
 }
 
@@ -116,25 +118,21 @@ export function selectedLabelCollection(
           : null
 
       if (focused) {
-        const label = focused.name && focused.name !== site.name
-          ? `${site.name}\n${focused.name}`
-          : site.name
+        const label =
+          focused.name && focused.name !== site.name
+            ? `${site.name}\n${focused.name}`
+            : site.name
         features.push({
           type: 'Feature',
           geometry: { type: 'Point', coordinates: [focused.lon, focused.lat] },
           properties: { label, kind: 'site', id: site.id },
         })
       } else if (site.components.length > 1) {
-        // For multi-component sites, label active-view components (anchored to real components)
         const points = site.components.filter((point) => point.inRegion)
         const target = points.length ? points : site.components
-        // Avoid overwhelming map when serial site has dozens of components; label anchored component or up to 8
         const anchor = anchorComponent(target)
-        const labeled = target.length <= 8
-          ? target
-          : anchor
-            ? [anchor]
-            : [target[0]]
+        const labeled =
+          target.length <= 8 ? target : anchor ? [anchor] : [target[0]]
         for (const point of labeled) {
           const label = point.name && point.name !== site.name ? point.name : site.name
           features.push({
@@ -161,7 +159,10 @@ export function selectedLabelCollection(
     if (park?.representative) {
       features.push({
         type: 'Feature',
-        geometry: { type: 'Point', coordinates: [park.representative.lon, park.representative.lat] },
+        geometry: {
+          type: 'Point',
+          coordinates: [park.representative.lon, park.representative.lat],
+        },
         properties: { label: park.nameEnglish || park.name, kind: 'park', id: park.id },
       })
     }
@@ -189,6 +190,10 @@ export function areaCollection(area: Area | null): FeatureCollection {
   }
 }
 
+/**
+ * Strictly excludes `locator-point` and non-polygon geometries so a marker is never
+ * rendered or misrepresented as an official heritage boundary.
+ */
 export function verifiedBoundariesCollection(
   geometries: VerifiedPropertyGeometry[],
   selectedSiteId: string,
@@ -197,11 +202,13 @@ export function verifiedBoundariesCollection(
   const features: FeatureCollection['features'] = []
   for (const item of geometries) {
     if (!item.geometry || item.precision === 'locator-point') continue
+    if (item.geometry.type !== 'Polygon' && item.geometry.type !== 'MultiPolygon') continue
     features.push({
       type: 'Feature',
       properties: {
         siteId: item.siteId,
         precision: item.precision,
+        source: item.source ?? '',
         selected: item.siteId === selectedSiteId ? 1 : 0,
       },
       geometry: item.geometry,
@@ -210,7 +217,11 @@ export function verifiedBoundariesCollection(
   return { type: 'FeatureCollection', features }
 }
 
-function addSourceIfMissing(map: MapLibreMap, id: string, spec: Parameters<MapLibreMap['addSource']>[1]) {
+function addSourceIfMissing(
+  map: MapLibreMap,
+  id: string,
+  spec: Parameters<MapLibreMap['addSource']>[1],
+) {
   if (!map.getSource(id)) map.addSource(id, spec)
 }
 
@@ -219,14 +230,14 @@ function addLayerIfMissing(map: MapLibreMap, spec: Parameters<MapLibreMap['addLa
 }
 
 /**
- * Mounts all heritage, park, area, verified-boundary, label, and measurement overlays.
- * Designed to be idempotent so Stage 2 base style switches can call it on every `style.load`
- * without altering camera state or app filters.
+ * Mounts all heritage, park, area, verified-boundary, local-feature, label, and measurement overlays.
+ * Idempotent so every base style switch (`Atlas`, `Satellite`, `Terrain`, `Historical`) preserves
+ * all overlays and camera state cleanly.
  */
 export function mountOverlays(map: MapLibreMap): void {
-  // Sources
   addSourceIfMissing(map, 'search-area', { type: 'geojson', data: EMPTY_COLLECTION })
   addSourceIfMissing(map, 'verified-boundaries', { type: 'geojson', data: EMPTY_COLLECTION })
+  addSourceIfMissing(map, 'local-features', { type: 'geojson', data: EMPTY_COLLECTION })
   addSourceIfMissing(map, 'parks', { type: 'geojson', data: EMPTY_COLLECTION })
   addSourceIfMissing(map, 'park-osm-outlines', { type: 'geojson', data: EMPTY_COLLECTION })
   addSourceIfMissing(map, 'park-trails', { type: 'geojson', data: EMPTY_COLLECTION })
@@ -282,7 +293,17 @@ export function mountOverlays(map: MapLibreMap): void {
     },
   })
 
-  // 2. Verified UNESCO boundaries (Stage 2 polygon hook)
+  // 2. Verified UNESCO boundaries — strictly separated by precision type
+  addLayerIfMissing(map, {
+    id: 'verified-boundary-buffer-fill',
+    type: 'fill',
+    source: 'verified-boundaries',
+    filter: ['==', ['get', 'precision'], 'buffer-zone'],
+    paint: {
+      'fill-color': '#7661aa',
+      'fill-opacity': ['case', ['==', ['get', 'selected'], 1], 0.1, 0.05],
+    },
+  })
   addLayerIfMissing(map, {
     id: 'verified-boundary-buffer',
     type: 'line',
@@ -290,33 +311,55 @@ export function mountOverlays(map: MapLibreMap): void {
     filter: ['==', ['get', 'precision'], 'buffer-zone'],
     paint: {
       'line-color': '#7661aa',
-      'line-width': 1.5,
-      'line-dasharray': [3, 2],
-      'line-opacity': 0.8,
+      'line-width': ['case', ['==', ['get', 'selected'], 1], 2.0, 1.4],
+      'line-dasharray': [4, 2.5],
+      'line-opacity': 0.85,
+    },
+  })
+  addLayerIfMissing(map, {
+    id: 'verified-boundary-approx-fill',
+    type: 'fill',
+    source: 'verified-boundaries',
+    filter: ['==', ['get', 'precision'], 'approximate-outline'],
+    paint: {
+      'fill-color': '#c78c2e',
+      'fill-opacity': ['case', ['==', ['get', 'selected'], 1], 0.15, 0.08],
+    },
+  })
+  addLayerIfMissing(map, {
+    id: 'verified-boundary-approx-outline',
+    type: 'line',
+    source: 'verified-boundaries',
+    filter: ['==', ['get', 'precision'], 'approximate-outline'],
+    paint: {
+      'line-color': '#9b6b1e',
+      'line-width': ['case', ['==', ['get', 'selected'], 1], 2.2, 1.3],
+      'line-dasharray': [2.6, 1.8],
+      'line-opacity': 0.9,
     },
   })
   addLayerIfMissing(map, {
     id: 'verified-boundary-fill',
     type: 'fill',
     source: 'verified-boundaries',
-    filter: ['!=', ['get', 'precision'], 'buffer-zone'],
+    filter: ['==', ['get', 'precision'], 'property-boundary'],
     paint: {
       'fill-color': '#c46632',
-      'fill-opacity': ['case', ['==', ['get', 'selected'], 1], 0.22, 0.12],
+      'fill-opacity': ['case', ['==', ['get', 'selected'], 1], 0.24, 0.12],
     },
   })
   addLayerIfMissing(map, {
     id: 'verified-boundary-outline',
     type: 'line',
     source: 'verified-boundaries',
-    filter: ['!=', ['get', 'precision'], 'buffer-zone'],
+    filter: ['==', ['get', 'precision'], 'property-boundary'],
     paint: {
       'line-color': '#9b4a20',
-      'line-width': ['case', ['==', ['get', 'selected'], 1], 2.4, 1.4],
+      'line-width': ['case', ['==', ['get', 'selected'], 1], 2.6, 1.5],
     },
   })
 
-  // 3. National parks
+  // 3. National parks (private Protected Planet when authorised, or public OSM ODbL 1.0)
   addLayerIfMissing(map, {
     id: 'park-fill',
     type: 'fill',
@@ -336,7 +379,7 @@ export function mountOverlays(map: MapLibreMap): void {
     id: 'park-osm-fill',
     type: 'fill',
     source: 'park-osm-outlines',
-    paint: { 'fill-color': PARK_COLOR, 'fill-opacity': 0.16 },
+    paint: { 'fill-color': PARK_COLOR, 'fill-opacity': 0.18 },
   })
   addLayerIfMissing(map, {
     id: 'park-osm-outline',
@@ -394,7 +437,69 @@ export function mountOverlays(map: MapLibreMap): void {
     },
   })
 
-  // 4. Category-aware site clusters (continental & regional overview)
+  // 4. Zoom-gated local features: accessible paths, confirmed entrances, parking, viewpoints & landmarks
+  addLayerIfMissing(map, {
+    id: 'local-accessible-paths',
+    type: 'line',
+    source: 'local-features',
+    minzoom: 13.5,
+    filter: ['==', ['get', 'kind'], 'accessible-path'],
+    layout: { 'line-cap': 'round', 'line-join': 'round' },
+    paint: {
+      'line-color': '#147d64',
+      'line-width': ['interpolate', ['linear'], ['zoom'], 13.5, 2, 16, 4],
+      'line-opacity': 0.88,
+    },
+  })
+  addLayerIfMissing(map, {
+    id: 'local-feature-points',
+    type: 'circle',
+    source: 'local-features',
+    minzoom: 13.5,
+    filter: ['!=', ['get', 'kind'], 'accessible-path'],
+    paint: {
+      'circle-color': [
+        'match',
+        ['get', 'kind'],
+        'entrance',
+        '#0d5c63',
+        'parking',
+        '#2563eb',
+        'viewpoint',
+        '#7c3aed',
+        'attraction',
+        '#b45309',
+        '#475569',
+      ],
+      'circle-radius': ['case', ['==', ['get', 'isPrimaryEntrance'], 1], 7, 5.5],
+      'circle-stroke-color': '#fffefa',
+      'circle-stroke-width': 2,
+    },
+  })
+  addLayerIfMissing(map, {
+    id: 'local-feature-labels',
+    type: 'symbol',
+    source: 'local-features',
+    minzoom: 14.2,
+    filter: ['!=', ['get', 'kind'], 'accessible-path'],
+    layout: {
+      'text-field': ['get', 'name'],
+      'text-font': ['Noto Sans Bold'],
+      'text-size': 11,
+      'text-anchor': 'top',
+      'text-offset': [0, 0.85],
+      'text-max-width': 12,
+      'text-padding': 4,
+      'text-allow-overlap': false,
+    },
+    paint: {
+      'text-color': '#163246',
+      'text-halo-color': '#fffefa',
+      'text-halo-width': 1.8,
+    },
+  })
+
+  // 5. Category-aware site clusters (continental & regional overview)
   const clusterFillExpression = [
     'case',
     ['>=', ['/', ['get', 'naturalCount'], ['get', 'point_count']], 0.75],
@@ -443,7 +548,7 @@ export function mountOverlays(map: MapLibreMap): void {
     paint: { 'text-color': '#fffefa' },
   })
 
-  // 5. Rich architectural / archaeological / natural / neutral symbol markers
+  // 6. Rich architectural / archaeological / natural / neutral symbol markers
   addLayerIfMissing(map, {
     id: 'site-points',
     type: 'symbol',
@@ -488,7 +593,7 @@ export function mountOverlays(map: MapLibreMap): void {
     },
   })
 
-  // 6. Selected destination cartographic label
+  // 7. Selected destination cartographic label
   addLayerIfMissing(map, {
     id: 'selected-destination-label',
     type: 'symbol',
@@ -512,7 +617,7 @@ export function mountOverlays(map: MapLibreMap): void {
     },
   })
 
-  // 7. Distance measurement overlay
+  // 8. Distance measurement overlay
   addLayerIfMissing(map, {
     id: 'measure-line-casing',
     type: 'line',
@@ -574,6 +679,7 @@ export type OverlayDataPayload = {
   area: Area | null
   measurementData: FeatureCollection
   verifiedGeometries: VerifiedPropertyGeometry[]
+  localFeatures?: LocalFeature[]
   zoom: number
 }
 
@@ -616,6 +722,11 @@ export function syncOverlayData(map: MapLibreMap, payload: OverlayDataPayload): 
     'verified-boundaries',
     verifiedBoundariesCollection(payload.verifiedGeometries, payload.selectedId),
   )
+  setSourceData(
+    map,
+    'local-features',
+    payload.localFeatures?.length ? localFeaturesToGeoJSON(payload.localFeatures) : EMPTY_COLLECTION,
+  )
 
   if (map.getLayer('park-points')) {
     map.setLayoutProperty('park-points', 'icon-image', [
@@ -631,6 +742,7 @@ export type OverlayVisibilityState = {
   zoom: number
   showSites: boolean
   showParks: boolean
+  showLocalFeatures?: boolean
   selectedParkId: string
 }
 
@@ -641,7 +753,7 @@ function setVisible(map: MapLibreMap, layerId: string, visible: boolean) {
 }
 
 export function syncOverlayVisibility(map: MapLibreMap, state: OverlayVisibilityState): void {
-  const { zoom, showSites, showParks, selectedParkId } = state
+  const { zoom, showSites, showParks, showLocalFeatures = true, selectedParkId } = state
   const showSiteOverview = showSites && zoom < 6.5
   const showSiteComponents = showSites && zoom >= 6.5
   const showParkClusters = showParks && zoom < 6
@@ -669,9 +781,18 @@ export function syncOverlayVisibility(map: MapLibreMap, state: OverlayVisibility
   setVisible(map, 'park-osm-fill', showParkPolygons)
   setVisible(map, 'park-osm-outline', showParkPolygons)
   setVisible(map, 'park-trails', showParks && Boolean(selectedParkId))
+
+  setVisible(map, 'verified-boundary-buffer-fill', showSites)
   setVisible(map, 'verified-boundary-buffer', showSites)
+  setVisible(map, 'verified-boundary-approx-fill', showSites)
+  setVisible(map, 'verified-boundary-approx-outline', showSites)
   setVisible(map, 'verified-boundary-fill', showSites)
   setVisible(map, 'verified-boundary-outline', showSites)
+
+  setVisible(map, 'local-accessible-paths', showLocalFeatures)
+  setVisible(map, 'local-feature-points', showLocalFeatures)
+  setVisible(map, 'local-feature-labels', showLocalFeatures)
+
   setVisible(map, 'selected-destination-label', showSites || showParks)
 }
 

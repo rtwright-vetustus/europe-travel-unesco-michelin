@@ -9,7 +9,7 @@ import {
   symbolIconId,
   type SiteCategory,
   type SymbolKind,
-} from './symbols'
+} from './symbols.ts'
 
 const PIXEL_RATIO = 2
 const LOGICAL_SIZE = 32

@@ -4,6 +4,7 @@ import type { Site } from './types'
 
 export type Point = { lat: number; lon: number }
 export type Area = Point & { name: string; km: number }
+export type CoordinatePrecision = 'confirmed' | 'city-only'
 export type Stop = {
   key: string
   name: string
@@ -12,7 +13,11 @@ export type Stop = {
   city?: string
   point?: Point
 }
-export type Listing = Stop & { detail: string; distance?: number }
+export type Listing = Stop & {
+  detail: string
+  distance?: number
+  coordinatePrecision?: CoordinatePrecision
+}
 export const radii = [2, 10, 25, 50, 100, 200]
 const radians = Math.PI / 180
 const earthKm = 6371
@@ -138,10 +143,52 @@ export function guideListings(guides: NearbyMichelin[], area: Area) {
       if (!point && !city) continue
       const key = `${kind}:${item.url || item.id || `${item.name}:${city}`}`
       const detail = [item.distinction, restaurant && item.cuisine, restaurant && item.price].filter(Boolean).join(' · ')
-      unique.set(key, { key, kind, name: item.name, city, url: item.url, detail, point, distance: km })
+      const coordinatePrecision: CoordinatePrecision = point ? 'confirmed' : 'city-only'
+      unique.set(key, {
+        key,
+        kind,
+        name: item.name,
+        city,
+        url: item.url,
+        detail,
+        point,
+        distance: km,
+        coordinatePrecision,
+      })
     }
   }
   return [...unique.values()]
+}
+
+export function classifyListingPrecision(
+  item: Pick<Listing, 'point' | 'coordinatePrecision'>,
+): CoordinatePrecision {
+  if (
+    item.point &&
+    Number.isFinite(item.point.lat) &&
+    Number.isFinite(item.point.lon)
+  ) {
+    return 'confirmed'
+  }
+  return 'city-only'
+}
+
+export function splitListingsByPrecision(listings: readonly Listing[]): {
+  confirmed: Listing[]
+  cityOnly: Listing[]
+} {
+  const confirmed: Listing[] = []
+  const cityOnly: Listing[] = []
+  for (const item of listings) {
+    if (classifyListingPrecision(item) === 'confirmed') {
+      confirmed.push({ ...item, coordinatePrecision: 'confirmed' })
+    } else {
+      cityOnly.push({ ...item, point: undefined, distance: undefined, coordinatePrecision: 'city-only' })
+    }
+  }
+  confirmed.sort((a, b) => (a.distance ?? Infinity) - (b.distance ?? Infinity))
+  cityOnly.sort((a, b) => a.name.localeCompare(b.name))
+  return { confirmed, cityOnly }
 }
 
 export function mapLink(stop: Stop) {

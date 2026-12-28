@@ -1,14 +1,70 @@
 import { useEffect, useState } from 'react'
 import { Icon } from '../Icon'
+import { mapLink } from '../data/area'
+import {
+  resolveSiteBoundarySummary,
+  type VerifiedBoundaryRecord,
+} from '../data/boundaries'
 import { componentRegion } from '../data/geography'
 import { loadNearbyMichelin, type NearbyMichelin } from '../data/loadMichelin'
+import {
+  getConfirmedEntrances,
+  localFeaturesForSite,
+  type LocalFeature,
+} from '../data/localFeatures'
 import type { MapView, Site } from '../data/types'
 
 type Props = {
   site: Site | null
   view?: MapView
   matchingLocations?: number
+  boundaryRecords?: readonly VerifiedBoundaryRecord[]
+  localFeatures?: readonly LocalFeature[]
   onClose: () => void
+}
+
+function boundaryBadgeInfo(precision: ReturnType<typeof resolveSiteBoundarySummary>['primaryPrecision']): {
+  label: string
+  className: string
+} {
+  if (precision === 'property-boundary') {
+    return { label: 'Verified property boundary', className: 'precision-badge is-property' }
+  }
+  if (precision === 'approximate-outline') {
+    return { label: 'Approximate outline', className: 'precision-badge is-approximate' }
+  }
+  if (precision === 'buffer-zone') {
+    return { label: 'Buffer zone only', className: 'precision-badge is-buffer' }
+  }
+  return { label: 'Locator point only', className: 'precision-badge is-missing' }
+}
+
+function boundaryRecordLabel(precision: VerifiedBoundaryRecord['precision']): string {
+  if (precision === 'property-boundary') return 'Property boundary'
+  if (precision === 'buffer-zone') return 'Buffer zone'
+  return 'Approximate outline'
+}
+
+function featureCategoryLabel(kind: LocalFeature['kind']): string {
+  if (kind === 'entrance') return 'Confirmed entrance'
+  if (kind === 'accessible-path') return 'Step-free path'
+  if (kind === 'parking') return 'Parking'
+  if (kind === 'viewpoint') return 'Viewpoint'
+  return 'Nearby landmark'
+}
+
+function featureAccessDetail(feature: LocalFeature): string {
+  return [
+    feature.wheelchair === 'yes'
+      ? 'Step-free'
+      : feature.wheelchair === 'limited'
+        ? 'Limited wheelchair access'
+        : '',
+    feature.access && feature.access !== 'yes' ? `Access: ${feature.access}` : '',
+    feature.fee === 'yes' ? 'Paid' : feature.fee === 'no' ? 'Free' : '',
+  ]
+    .filter(Boolean)
+    .join(' · ')
 }
 
 function placeLabel(item: { city: string; country: string }) {
@@ -98,7 +154,14 @@ function NearbyGuide({ siteId }: { siteId: string }) {
   )
 }
 
-export function SiteDetail({ site, view = 'all', matchingLocations, onClose }: Props) {
+export function SiteDetail({
+  site,
+  view = 'all',
+  matchingLocations,
+  boundaryRecords = [],
+  localFeatures = [],
+  onClose,
+}: Props) {
   const [photoFailed, setPhotoFailed] = useState(false)
   if (!site) {
     return (
@@ -116,6 +179,12 @@ export function SiteDetail({ site, view = 'all', matchingLocations, onClose }: P
     viewLabel && matchingLocations != null && matchingLocations < site.components.length
       ? ` (${matchingLocations} in ${viewLabel})`
       : ''
+  const boundarySummary = resolveSiteBoundarySummary(site, boundaryRecords)
+  const badge = boundaryBadgeInfo(boundarySummary.primaryPrecision)
+  const siteEntrances = getConfirmedEntrances(site.id, localFeatures)
+  const siteLocalFeatures = localFeaturesForSite(site.id, localFeatures).filter(
+    (item) => item.kind !== 'entrance',
+  )
 
   return (
     <article className="detail-body">
@@ -159,6 +228,118 @@ export function SiteDetail({ site, view = 'all', matchingLocations, onClose }: P
           </p>
         ) : null}
       </section>
+      <section aria-labelledby="boundary-provenance-heading">
+        <h3 id="boundary-provenance-heading">Boundary &amp; provenance</h3>
+        <div className="provenance-card">
+          <div>
+            <span className={badge.className}>{badge.label}</span>
+          </div>
+          {boundarySummary.records.length ? (
+            <ul className="place-list">
+              {boundarySummary.records.map((record, index) => (
+                <li key={`${record.siteId}:${record.osmId ?? record.componentIndex ?? index}:${record.precision}`}>
+                  <strong>{record.componentName || boundaryRecordLabel(record.precision)}</strong>
+                  <p className="meta">
+                    {[
+                      boundaryRecordLabel(record.precision),
+                      record.areaKm2 != null ? `${record.areaKm2} km²` : '',
+                      `Verified ${record.lastVerified}`,
+                    ]
+                      .filter(Boolean)
+                      .join(' · ')}
+                  </p>
+                  <p className="meta">
+                    Source:{' '}
+                    {record.sourceUrl ? (
+                      <a href={record.sourceUrl} target="_blank" rel="noreferrer">{record.source}</a>
+                    ) : (
+                      record.source
+                    )}
+                    {' · '}License:{' '}
+                    {record.licenseUrl ? (
+                      <a href={record.licenseUrl} target="_blank" rel="noreferrer">{record.license}</a>
+                    ) : (
+                      record.license
+                    )}
+                  </p>
+                </li>
+              ))}
+            </ul>
+          ) : null}
+          {boundarySummary.missingNotice ? (
+            <p className="meta">{boundarySummary.missingNotice}</p>
+          ) : null}
+        </div>
+      </section>
+      {(siteEntrances.length > 0 || siteLocalFeatures.length > 0) ? (
+        <section aria-labelledby="local-access-heading">
+          <h3 id="local-access-heading">Confirmed entrances &amp; local access</h3>
+          {siteEntrances.length ? (
+            <>
+              <h4>Confirmed visitor entrances</h4>
+              <ul className="place-list">
+                {siteEntrances.slice(0, 6).map((entrance) => (
+                  <li key={entrance.id}>
+                    <strong>
+                      {entrance.name}
+                      {entrance.isPrimaryEntrance ? ' (Primary)' : ''}
+                    </strong>
+                    <p className="meta">
+                      {[
+                        'Confirmed coordinates',
+                        featureAccessDetail(entrance),
+                      ]
+                        .filter(Boolean)
+                        .join(' · ')}
+                    </p>
+                    <p className="meta">
+                      <a
+                        href={mapLink({
+                          key: entrance.id,
+                          name: entrance.name,
+                          kind: 'UNESCO',
+                          point: entrance.point,
+                          url: entrance.osmUrl ?? site.unescoUrl,
+                        })}
+                        target="_blank"
+                        rel="noreferrer"
+                      >
+                        Open entrance in Maps
+                      </a>
+                      {entrance.osmUrl ? (
+                        <>
+                          {' · '}
+                          <a href={entrance.osmUrl} target="_blank" rel="noreferrer">OpenStreetMap</a>
+                        </>
+                      ) : null}
+                    </p>
+                  </li>
+                ))}
+              </ul>
+            </>
+          ) : null}
+          {siteLocalFeatures.length ? (
+            <>
+              <h4>Nearby access, parking &amp; viewpoints</h4>
+              <ul className="place-list">
+                {siteLocalFeatures.slice(0, 8).map((feature) => (
+                  <li key={feature.id}>
+                    <strong>{feature.name}</strong>
+                    <p className="meta">
+                      {[featureCategoryLabel(feature.kind), featureAccessDetail(feature)]
+                        .filter(Boolean)
+                        .join(' · ')}
+                    </p>
+                  </li>
+                ))}
+              </ul>
+            </>
+          ) : null}
+          <p className="meta">
+            Local access features © <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a> (ODbL 1.0).
+          </p>
+        </section>
+      ) : null}
       <section>
         <h3>Wikipedia extract</h3>
         {site.extract?.value.text ? (
