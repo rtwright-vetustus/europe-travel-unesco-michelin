@@ -1,8 +1,9 @@
 import { useEffect, useRef } from 'react'
 import { Map, NavigationControl, setWorkerUrl } from 'maplibre-gl'
-import type { GeoJSONSource, MapLayerMouseEvent } from 'maplibre-gl'
+import type { GeoJSONSource, MapMouseEvent } from 'maplibre-gl'
 import workerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?worker&url'
 import 'maplibre-gl/dist/maplibre-gl.css'
+import type { FeatureCollection, Park } from '../data/loadParks'
 import type { MapView, Site } from '../data/types'
 import { viewBounds } from '../data/filters'
 
@@ -14,11 +15,23 @@ const CATEGORY_COLOR: Record<string, string> = {
   Mixed: '#1f6f78',
 }
 
+const PARK_COLOR = '#7c6a3a'
+const EMPTY: FeatureCollection = { type: 'FeatureCollection', features: [] }
+
 type Props = {
   sites: Site[]
   selectedId: string
   view: MapView
   onSelect: (id: string) => void
+  parks: Park[]
+  parkPolygons: FeatureCollection
+  parkPoints: FeatureCollection
+  parkOutlines: FeatureCollection
+  parkTrails: FeatureCollection
+  selectedParkId: string
+  showSites: boolean
+  showParks: boolean
+  onSelectPark: (id: string) => void
 }
 
 function siteCollection(sites: Site[]) {
@@ -65,14 +78,76 @@ function componentCollection(sites: Site[], selectedId: string, zoom: number) {
   return { type: 'FeatureCollection' as const, features }
 }
 
-export function HeritageMap({ sites, selectedId, view, onSelect }: Props) {
+function parkBounds(park: Park, outlines: FeatureCollection) {
+  if (park.bounds && park.hasPolygon) return park.bounds
+  const outline = outlines.features.find((feature) => String(feature.properties?.id) === park.id)
+  if (outline) {
+    const coords: number[][] = []
+    const walk = (node: unknown) => {
+      if (!Array.isArray(node)) return
+      if (typeof node[0] === 'number' && typeof node[1] === 'number') {
+        coords.push(node as number[])
+        return
+      }
+      node.forEach(walk)
+    }
+    walk(outline.geometry.coordinates)
+    if (coords.length) {
+      const lons = coords.map((item) => item[0])
+      const lats = coords.map((item) => item[1])
+      return {
+        west: Math.min(...lons),
+        south: Math.min(...lats),
+        east: Math.max(...lons),
+        north: Math.max(...lats),
+      }
+    }
+  }
+  if (park.representative) {
+    return {
+      west: park.representative.lon,
+      south: park.representative.lat,
+      east: park.representative.lon,
+      north: park.representative.lat,
+    }
+  }
+  return park.bounds
+}
+
+export function HeritageMap({
+  sites,
+  selectedId,
+  view,
+  onSelect,
+  parks,
+  parkPolygons,
+  parkPoints,
+  parkOutlines,
+  parkTrails,
+  selectedParkId,
+  showSites,
+  showParks,
+  onSelectPark,
+}: Props) {
   const containerRef = useRef<HTMLDivElement | null>(null)
   const mapRef = useRef<Map | null>(null)
   const onSelectRef = useRef(onSelect)
+  const onSelectParkRef = useRef(onSelectPark)
+  const showParksRef = useRef(showParks)
+  const showSitesRef = useRef(showSites)
 
   useEffect(() => {
     onSelectRef.current = onSelect
   }, [onSelect])
+
+  useEffect(() => {
+    onSelectParkRef.current = onSelectPark
+  }, [onSelectPark])
+
+  useEffect(() => {
+    showParksRef.current = showParks
+    showSitesRef.current = showSites
+  }, [showParks, showSites])
 
   useEffect(() => {
     if (!containerRef.current || mapRef.current) return
@@ -97,6 +172,78 @@ export function HeritageMap({ sites, selectedId, view, onSelect }: Props) {
         type: 'geojson',
         data: componentCollection([], '', 0),
       })
+      map.addSource('parks', { type: 'geojson', data: EMPTY })
+      map.addSource('park-points', {
+        type: 'geojson',
+        data: EMPTY,
+        cluster: true,
+        clusterRadius: 46,
+        clusterMaxZoom: 5,
+      })
+      map.addSource('park-osm-outlines', { type: 'geojson', data: EMPTY })
+      map.addSource('park-trails', { type: 'geojson', data: EMPTY })
+
+      map.addLayer({
+        id: 'park-fill',
+        type: 'fill',
+        source: 'parks',
+        paint: { 'fill-color': PARK_COLOR, 'fill-opacity': 0.28 },
+      })
+      map.addLayer({
+        id: 'park-outline',
+        type: 'line',
+        source: 'parks',
+        paint: { 'line-color': PARK_COLOR, 'line-width': 1.5 },
+      })
+      map.addLayer({
+        id: 'park-osm-outline',
+        type: 'line',
+        source: 'park-osm-outlines',
+        paint: { 'line-color': PARK_COLOR, 'line-width': 1.5, 'line-dasharray': [2, 1] },
+      })
+      map.addLayer({
+        id: 'park-trails',
+        type: 'line',
+        source: 'park-trails',
+        paint: { 'line-color': '#3f4a32', 'line-width': 1.5 },
+      })
+      map.addLayer({
+        id: 'park-clusters',
+        type: 'circle',
+        source: 'park-points',
+        filter: ['has', 'point_count'],
+        paint: {
+          'circle-color': PARK_COLOR,
+          'circle-radius': ['step', ['get', 'point_count'], 16, 25, 20, 80, 26],
+          'circle-stroke-width': 2,
+          'circle-stroke-color': '#f7fbfb',
+        },
+      })
+      map.addLayer({
+        id: 'park-cluster-count',
+        type: 'symbol',
+        source: 'park-points',
+        filter: ['has', 'point_count'],
+        layout: {
+          'text-field': '{point_count_abbreviated}',
+          'text-font': ['Noto Sans Regular'],
+          'text-size': 12,
+        },
+        paint: { 'text-color': '#f7fbfb' },
+      })
+      map.addLayer({
+        id: 'park-points',
+        type: 'circle',
+        source: 'park-points',
+        filter: ['!', ['has', 'point_count']],
+        paint: {
+          'circle-color': PARK_COLOR,
+          'circle-radius': 6,
+          'circle-stroke-width': 1,
+          'circle-stroke-color': '#ffffff',
+        },
+      })
+
       map.addLayer({
         id: 'site-clusters',
         type: 'circle',
@@ -157,23 +304,51 @@ export function HeritageMap({ sites, selectedId, view, onSelect }: Props) {
         },
       })
 
-      map.on('click', 'site-clusters', async (event: MapLayerMouseEvent) => {
-        const feature = event.features?.[0]
-        const clusterId = feature?.properties?.cluster_id
-        const source = map.getSource('sites') as GeoJSONSource
-        if (clusterId == null || !feature || feature.geometry.type !== 'Point') return
-        const zoom = await source.getClusterExpansionZoom(clusterId)
-        map.easeTo({ center: feature.geometry.coordinates as [number, number], zoom })
+      map.on('click', async (event: MapMouseEvent) => {
+        const siteLayers = ['site-points', 'component-points', 'site-clusters'].filter((id) => map.getLayer(id))
+        const parkPointLayers = ['park-points', 'park-clusters'].filter((id) => map.getLayer(id))
+        const parkAreaLayers = ['park-fill', 'park-outline', 'park-osm-outline'].filter((id) => map.getLayer(id))
+
+        if (showSitesRef.current && siteLayers.length) {
+          const siteHits = map.queryRenderedFeatures(event.point, { layers: siteLayers })
+          const cluster = siteHits.find((feature) => feature.properties?.cluster_id != null)
+          if (cluster && cluster.geometry.type === 'Point') {
+            const source = map.getSource('sites') as GeoJSONSource
+            const zoom = await source.getClusterExpansionZoom(Number(cluster.properties?.cluster_id))
+            map.easeTo({ center: cluster.geometry.coordinates as [number, number], zoom })
+            return
+          }
+          const siteId = siteHits.find((feature) => feature.properties?.id)?.properties?.id
+          if (siteId) {
+            onSelectRef.current(String(siteId))
+            return
+          }
+        }
+
+        if (showParksRef.current && parkPointLayers.length) {
+          const parkHits = map.queryRenderedFeatures(event.point, { layers: parkPointLayers })
+          const cluster = parkHits.find((feature) => feature.properties?.cluster_id != null)
+          if (cluster && cluster.geometry.type === 'Point') {
+            const source = map.getSource('park-points') as GeoJSONSource
+            const zoom = await source.getClusterExpansionZoom(Number(cluster.properties?.cluster_id))
+            map.easeTo({ center: cluster.geometry.coordinates as [number, number], zoom })
+            return
+          }
+          const parkId = parkHits.find((feature) => feature.properties?.id)?.properties?.id
+          if (parkId) {
+            onSelectParkRef.current(String(parkId))
+            return
+          }
+        }
+
+        if (showParksRef.current && parkAreaLayers.length) {
+          const parkHits = map.queryRenderedFeatures(event.point, { layers: parkAreaLayers })
+          const parkId = parkHits.find((feature) => feature.properties?.id)?.properties?.id
+          if (parkId) onSelectParkRef.current(String(parkId))
+        }
       })
-      map.on('click', 'site-points', (event: MapLayerMouseEvent) => {
-        const id = event.features?.[0]?.properties?.id
-        if (id) onSelectRef.current(String(id))
-      })
-      map.on('click', 'component-points', (event: MapLayerMouseEvent) => {
-        const id = event.features?.[0]?.properties?.id
-        if (id) onSelectRef.current(String(id))
-      })
-      for (const layer of ['site-clusters', 'site-points', 'component-points']) {
+
+      for (const layer of ['site-clusters', 'site-points', 'component-points', 'park-clusters', 'park-points', 'park-fill', 'park-outline', 'park-osm-outline']) {
         map.on('mouseenter', layer, () => {
           map.getCanvas().style.cursor = 'pointer'
         })
@@ -196,15 +371,39 @@ export function HeritageMap({ sites, selectedId, view, onSelect }: Props) {
     const update = () => {
       const siteSource = map.getSource('sites') as GeoJSONSource | undefined
       const componentSource = map.getSource('components') as GeoJSONSource | undefined
-      if (!siteSource || !componentSource) return
+      const parkSource = map.getSource('parks') as GeoJSONSource | undefined
+      const parkPointSource = map.getSource('park-points') as GeoJSONSource | undefined
+      const outlineSource = map.getSource('park-osm-outlines') as GeoJSONSource | undefined
+      const trailSource = map.getSource('park-trails') as GeoJSONSource | undefined
+      if (!siteSource || !componentSource || !parkSource || !parkPointSource || !outlineSource || !trailSource) return
       const zoom = map.getZoom()
       siteSource.setData(siteCollection(sites))
       componentSource.setData(componentCollection(sites, selectedId, zoom))
-      const showSites = zoom < 6.5 && !selectedId
-      map.setLayoutProperty('site-clusters', 'visibility', showSites ? 'visible' : 'none')
-      map.setLayoutProperty('site-cluster-count', 'visibility', showSites ? 'visible' : 'none')
-      map.setLayoutProperty('site-points', 'visibility', showSites ? 'visible' : 'none')
-      map.setLayoutProperty('component-points', 'visibility', showSites ? 'none' : 'visible')
+      parkSource.setData(parkPolygons)
+      parkPointSource.setData(parkPoints)
+      outlineSource.setData(parkOutlines)
+      trailSource.setData(selectedParkId ? parkTrails : EMPTY)
+
+      const showSitePoints = showSites && zoom < 6.5 && !selectedId
+      const showParkClusters = showParks && zoom < 6
+      const showParkPolygons = showParks && zoom >= 6
+      map.setLayoutProperty('site-clusters', 'visibility', showSitePoints ? 'visible' : 'none')
+      map.setLayoutProperty('site-cluster-count', 'visibility', showSitePoints ? 'visible' : 'none')
+      map.setLayoutProperty('site-points', 'visibility', showSitePoints ? 'visible' : 'none')
+      map.setLayoutProperty('component-points', 'visibility', showSites && !showSitePoints ? 'visible' : 'none')
+      map.setLayoutProperty('park-clusters', 'visibility', showParkClusters ? 'visible' : 'none')
+      map.setLayoutProperty('park-cluster-count', 'visibility', showParkClusters ? 'visible' : 'none')
+      map.setLayoutProperty('park-points', 'visibility', showParks ? 'visible' : 'none')
+      map.setFilter(
+        'park-points',
+        zoom < 6
+          ? ['!', ['has', 'point_count']]
+          : ['all', ['!', ['has', 'point_count']], ['==', ['get', 'hasPolygon'], 0]],
+      )
+      map.setLayoutProperty('park-fill', 'visibility', showParkPolygons ? 'visible' : 'none')
+      map.setLayoutProperty('park-outline', 'visibility', showParkPolygons ? 'visible' : 'none')
+      map.setLayoutProperty('park-osm-outline', 'visibility', showParkPolygons ? 'visible' : 'none')
+      map.setLayoutProperty('park-trails', 'visibility', showParks && selectedParkId ? 'visible' : 'none')
     }
 
     if (map.isStyleLoaded() && map.getSource('sites')) update()
@@ -213,11 +412,26 @@ export function HeritageMap({ sites, selectedId, view, onSelect }: Props) {
     return () => {
       map.off('zoomend', update)
     }
-  }, [sites, selectedId])
+  }, [sites, selectedId, parkPolygons, parkPoints, parkOutlines, parkTrails, selectedParkId, showSites, showParks])
 
   useEffect(() => {
     const map = mapRef.current
     if (!map) return
+    const duration = window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 600
+    const selectedPark = parks.find((park) => park.id === selectedParkId)
+    if (selectedPark) {
+      const bounds = parkBounds(selectedPark, parkOutlines)
+      if (bounds) {
+        map.fitBounds(
+          [
+            [bounds.west, bounds.south],
+            [bounds.east, bounds.north],
+          ],
+          { padding: 48, maxZoom: 10, duration },
+        )
+        return
+      }
+    }
     const selected = sites.find((site) => site.id === selectedId)
     if (selected?.components.length) {
       const points = selected.components.filter((point) => point.inRegion)
@@ -229,7 +443,7 @@ export function HeritageMap({ sites, selectedId, view, onSelect }: Props) {
           [Math.min(...lons), Math.min(...lats)],
           [Math.max(...lons), Math.max(...lats)],
         ],
-        { padding: 48, maxZoom: 8, duration: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 600 },
+        { padding: 48, maxZoom: 8, duration },
       )
       return
     }
@@ -249,7 +463,7 @@ export function HeritageMap({ sites, selectedId, view, onSelect }: Props) {
       ],
       { padding: 24, duration: 0 },
     )
-  }, [view, selectedId, sites])
+  }, [view, selectedId, sites, selectedParkId, parks, parkOutlines])
 
-  return <div ref={containerRef} className="map-canvas" role="application" aria-label="World Heritage map" />
+  return <div ref={containerRef} className="map-canvas" role="application" aria-label="Heritage and national parks map" />
 }

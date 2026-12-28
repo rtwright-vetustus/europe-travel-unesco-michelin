@@ -54,36 +54,122 @@ function wayToFeature(element) {
   }
 }
 
-function relationOrWayOutline(element) {
+function samePoint(a, b) {
+  return Boolean(a && b && a[0] === b[0] && a[1] === b[1])
+}
+
+function closeRing(ring) {
+  if (!ring || ring.length < 3) return null
+  const closed = samePoint(ring[0], ring[ring.length - 1]) ? ring : [...ring, ring[0]]
+  return closed.length >= 4 ? closed : null
+}
+
+export function assembleRings(segments) {
+  const unused = segments.filter((segment) => segment.length >= 2).map((segment) => segment.map((point) => [...point]))
+  const rings = []
+  while (unused.length) {
+    let ring = unused.shift()
+    let extended = true
+    while (extended) {
+      extended = false
+      if (samePoint(ring[0], ring[ring.length - 1]) && ring.length >= 4) break
+      for (let i = 0; i < unused.length; i += 1) {
+        const segment = unused[i]
+        const start = ring[0]
+        const end = ring[ring.length - 1]
+        if (samePoint(end, segment[0])) {
+          ring = ring.concat(segment.slice(1))
+        } else if (samePoint(end, segment[segment.length - 1])) {
+          ring = ring.concat(segment.slice(0, -1).reverse())
+        } else if (samePoint(start, segment[segment.length - 1])) {
+          ring = segment.slice(0, -1).concat(ring)
+        } else if (samePoint(start, segment[0])) {
+          ring = segment.slice(1).reverse().concat(ring)
+        } else {
+          continue
+        }
+        unused.splice(i, 1)
+        extended = true
+        break
+      }
+    }
+    const closed = closeRing(ring)
+    if (closed) rings.push(closed)
+  }
+  return rings
+}
+
+function memberLine(member) {
+  if (!member.geometry?.length) return null
+  return member.geometry.map((point) => [point.lon, point.lat])
+}
+
+function ringContains(ring, lon, lat) {
+  let inside = false
+  for (let i = 0, j = ring.length - 1; i < ring.length; j = i, i += 1) {
+    const xi = ring[i][0]
+    const yi = ring[i][1]
+    const xj = ring[j][0]
+    const yj = ring[j][1]
+    const intersect = yi > lat !== yj > lat && lon < ((xj - xi) * (lat - yi)) / (yj - yi + 0.0) + xi
+    if (intersect) inside = !inside
+  }
+  return inside
+}
+
+function polygonContains(polygon, lon, lat) {
+  if (!polygon?.[0] || !ringContains(polygon[0], lon, lat)) return false
+  return polygon.slice(1).every((hole) => !ringContains(hole, lon, lat))
+}
+
+export function geometryContains(geometry, lon, lat) {
+  if (!geometry) return false
+  if (geometry.type === 'Polygon') return polygonContains(geometry.coordinates, lon, lat)
+  if (geometry.type === 'MultiPolygon') {
+    return geometry.coordinates.some((polygon) => polygonContains(polygon, lon, lat))
+  }
+  return false
+}
+
+function polygonsFromRings(outers, inners) {
+  return outers.map((outer) => {
+    const holes = inners.filter((inner) => inner[0] && ringContains(outer, inner[0][0], inner[0][1]))
+    return [outer, ...holes]
+  })
+}
+
+export function relationOrWayOutline(element) {
   if (element.type === 'way' && element.geometry?.length) {
     const coordinates = element.geometry.map((point) => [point.lon, point.lat])
-    const closed =
-      coordinates.length > 3 &&
-      coordinates[0][0] === coordinates[coordinates.length - 1][0] &&
-      coordinates[0][1] === coordinates[coordinates.length - 1][1]
+    const closed = closeRing(coordinates)
+    if (!closed) return null
     return {
       type: 'Feature',
       properties: {
         name: element.tags?.name ?? element.tags?.['name:en'] ?? '',
         source: 'OpenStreetMap',
       },
-      geometry: closed
-        ? { type: 'Polygon', coordinates: [coordinates] }
-        : { type: 'LineString', coordinates },
+      geometry: { type: 'Polygon', coordinates: [closed] },
     }
   }
   if (element.type === 'relation' && element.members?.length) {
-    const rings = element.members
-      .filter((member) => member.role === 'outer' && member.geometry?.length)
-      .map((member) => member.geometry.map((point) => [point.lon, point.lat]))
-    if (!rings.length) return null
+    const outerRings = assembleRings(
+      element.members.filter((member) => member.role === 'outer' || member.role === '').map(memberLine).filter(Boolean),
+    )
+    const innerRings = assembleRings(
+      element.members.filter((member) => member.role === 'inner').map(memberLine).filter(Boolean),
+    )
+    if (!outerRings.length) return null
+    const polygons = polygonsFromRings(outerRings, innerRings)
     return {
       type: 'Feature',
       properties: {
         name: element.tags?.name ?? element.tags?.['name:en'] ?? '',
         source: 'OpenStreetMap',
       },
-      geometry: { type: 'Polygon', coordinates: rings },
+      geometry: polygons.length === 1
+        ? { type: 'Polygon', coordinates: polygons[0] }
+        : { type: 'MultiPolygon', coordinates: polygons },
     }
   }
   return null
@@ -97,6 +183,18 @@ function normalizeName(value) {
     .replace(/national park/g, '')
     .replace(/[^a-z0-9]+/g, ' ')
     .trim()
+}
+
+export function matchOutline(park, features) {
+  if (!park.iso2Codes?.length) return null
+  const names = [park.name, park.nameEnglish].map(normalizeName).filter(Boolean)
+  const hits = features.filter((feature) => {
+    const osmName = normalizeName(feature.properties?.name)
+    if (!osmName) return false
+    if (!feature.iso2 || !park.iso2Codes.includes(feature.iso2)) return false
+    return names.includes(osmName)
+  })
+  return hits.length === 1 ? hits[0] : null
 }
 
 export function boundsOfGeometry(geometry) {
@@ -121,14 +219,29 @@ export function boundsOfGeometry(geometry) {
   }
 }
 
-export async function loadParkTrails({ park, cacheDir, refresh = false }) {
+function clipTrails(features, geometry) {
+  if (!geometry || (geometry.type !== 'Polygon' && geometry.type !== 'MultiPolygon')) {
+    return { features, clipped: false }
+  }
+  return {
+    clipped: true,
+    features: features.filter((feature) =>
+      (feature.geometry?.coordinates ?? []).some((point) => geometryContains(geometry, point[0], point[1])),
+    ),
+  }
+}
+
+export async function loadParkTrails({ park, geometry = null, cacheDir, refresh = false }) {
   const cachePath = join(cacheDir, `${park.id}.json`)
   if (!refresh && (await fileExists(cachePath))) {
-    return readJson(cachePath)
+    const cached = await readJson(cachePath)
+    if (cached.clipped === Boolean(geometry && (geometry.type === 'Polygon' || geometry.type === 'MultiPolygon'))) {
+      return cached
+    }
   }
   const bounds = park.bounds
   if (!bounds) {
-    const empty = { type: 'FeatureCollection', features: [], source: 'OpenStreetMap' }
+    const empty = { type: 'FeatureCollection', features: [], source: 'OpenStreetMap', clipped: false }
     await writeJson(cachePath, empty)
     return empty
   }
@@ -138,10 +251,12 @@ export async function loadParkTrails({ park, cacheDir, refresh = false }) {
 );
 out geom;`
   const body = await postOverpass(query)
+  const clipped = clipTrails((body.elements ?? []).map(wayToFeature).filter(Boolean), geometry)
   const collection = {
     type: 'FeatureCollection',
     source: 'OpenStreetMap',
-    features: (body.elements ?? []).map(wayToFeature).filter(Boolean),
+    clipped: clipped.clipped,
+    features: clipped.features,
   }
   await writeJson(cachePath, collection)
   return collection
@@ -179,13 +294,7 @@ out geom;`
 
   const matched = []
   for (const park of missing) {
-    const names = [park.name, park.nameEnglish].map(normalizeName).filter(Boolean)
-    const hit = features.find((feature) => {
-      const osmName = normalizeName(feature.properties.name)
-      if (!osmName) return false
-      if (park.iso2Codes.length && feature.iso2 && !park.iso2Codes.includes(feature.iso2)) return false
-      return names.some((name) => osmName === name || osmName.includes(name) || name.includes(osmName))
-    })
+    const hit = matchOutline(park, features)
     if (!hit) continue
     matched.push({
       type: 'Feature',

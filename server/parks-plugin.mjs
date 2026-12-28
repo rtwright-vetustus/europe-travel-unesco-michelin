@@ -19,6 +19,22 @@ async function readParks() {
   return JSON.parse(await readFile(path, 'utf8'))
 }
 
+async function readParkGeometry(parkId) {
+  const polygonPath = join(root, 'public', 'data', 'parks.geojson')
+  if (await fileExists(polygonPath)) {
+    const polygons = await readJson(polygonPath)
+    const hit = polygons.features?.find((feature) => String(feature.properties?.id) === parkId)
+    if (hit?.geometry) return hit.geometry
+  }
+  const outlinePath = join(root, 'data', 'raw', 'osm', 'outlines.geojson')
+  if (await fileExists(outlinePath)) {
+    const outlines = await readJson(outlinePath)
+    const hit = outlines.features?.find((feature) => String(feature.properties?.id) === parkId)
+    if (hit?.geometry) return hit.geometry
+  }
+  return null
+}
+
 export function parksApiPlugin({ europeanaKey }) {
   async function handle(req, res, next) {
     const url = new URL(req.url || '', 'http://127.0.0.1')
@@ -68,6 +84,7 @@ export function parksApiPlugin({ europeanaKey }) {
       if (url.pathname === '/api/parks/trails') {
         const trails = await loadParkTrails({
           park,
+          geometry: await readParkGeometry(parkId),
           cacheDir: join(root, 'data', 'raw', 'osm', 'trails'),
           refresh: url.searchParams.get('refresh') === '1',
         })

@@ -25,28 +25,43 @@ export async function loadParkImage({ park, apiKey, cacheDir, refresh = false })
     return readJson(cachePath)
   }
 
-  const url = new URL('https://api.europeana.eu/record/v2/search.json')
-  url.searchParams.set('wskey', apiKey)
-  url.searchParams.set('query', `${park.nameEnglish || park.name} ${park.countries[0] || ''}`.trim())
-  url.searchParams.set('qf', 'TYPE:IMAGE')
-  url.searchParams.set('reusability', 'open')
-  url.searchParams.set('profile', 'rich')
-  url.searchParams.set('rows', '12')
+  async function search(query) {
+    const url = new URL('https://api.europeana.eu/record/v2/search.json')
+    url.searchParams.set('wskey', apiKey)
+    url.searchParams.set('query', query)
+    url.searchParams.set('qf', 'TYPE:IMAGE')
+    url.searchParams.set('reusability', 'open')
+    url.searchParams.set('profile', 'rich')
+    url.searchParams.set('rows', '12')
 
-  const response = await fetch(url, { signal: AbortSignal.timeout(30_000) })
-  if (response.status === 401 || response.status === 403) {
-    throw new Error('Europeana rejected the API key.')
+    const response = await fetch(url, { signal: AbortSignal.timeout(30_000) })
+    if (response.status === 401 || response.status === 403) {
+      throw new Error('Europeana rejected the API key.')
+    }
+    if (!response.ok) {
+      throw new Error(`Europeana HTTP ${response.status}`)
+    }
+    return response.json()
   }
-  if (!response.ok) {
-    throw new Error(`Europeana HTTP ${response.status}`)
+
+  const country = park.countries[0] || ''
+  const queries = [
+    `${park.name} ${country}`.trim(),
+    `${park.nameEnglish || park.name} ${country}`.trim(),
+    park.nameEnglish || park.name,
+  ].filter((query, index, list) => query && list.indexOf(query) === index)
+
+  let item = null
+  for (const query of queries) {
+    const body = await search(query)
+    item = (body.items ?? []).find((entry) => {
+      if (entry.previewNoDistribute) return false
+      const rights = first(entry.rights)
+      const preview = first(entry.edmPreview)
+      return Boolean(preview && allowedRights(rights))
+    })
+    if (item) break
   }
-  const body = await response.json()
-  const item = (body.items ?? []).find((entry) => {
-    if (entry.previewNoDistribute) return false
-    const rights = first(entry.rights)
-    const preview = first(entry.edmPreview)
-    return Boolean(preview && allowedRights(rights))
-  })
 
   const result = item
     ? {

@@ -18,14 +18,11 @@ type Props = {
 export function ParkDetail({ park, report, trailsStatus, geometrySource, onClose }: Props) {
   const [image, setImage] = useState<ParkImage | null>(null)
   const [imageError, setImageError] = useState('')
-  const [imageLoading, setImageLoading] = useState(false)
+  const [imageLoading, setImageLoading] = useState(Boolean(park))
 
   useEffect(() => {
     if (!park) return
     const controller = new AbortController()
-    setImage(null)
-    setImageError('')
-    setImageLoading(true)
     loadParkImage(park.id, controller.signal)
       .then(setImage)
       .catch((err: Error) => {
