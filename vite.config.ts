@@ -4,6 +4,7 @@ import { defineConfig, loadEnv, type Plugin } from 'vite'
 import { findExposedViteSecrets, findRestrictedPublicPaths } from './server/boundary.mjs'
 import { michelinApiPlugin } from './server/michelin-plugin.mjs'
 import { parksApiPlugin } from './server/parks-plugin.mjs'
+import { personalApiPlugin } from './server/personal-plugin.mjs'
 
 function publicBoundaryGuardPlugin(env: Record<string, string | undefined>): Plugin {
   let rootDir = process.cwd()
@@ -51,6 +52,7 @@ export default defineConfig(({ mode }) => {
       publicBoundaryGuardPlugin(serverEnv),
       michelinApiPlugin({ apiKey, env: serverEnv }),
       parksApiPlugin({ europeanaKey, env: serverEnv }),
+      personalApiPlugin({ env: serverEnv }),
     ],
   }
 })
