@@ -41,8 +41,10 @@ const RESTRICTED_PUBLIC_PATTERNS = [
   /(^|\/)[^/]*michelin[^/]*$/i,
   /(^|\/)osm[-_]?outlines\.geojson$/i,
   /(^|\/)europeana(\/|$)/i,
-  /(^|\/)data\/(raw|private)(\/|$)/i,
+  /(^|\/)data\/(raw|private|packs)(\/|$)/i,
   /(^|\/)\.env(\.[^/]+)?$/i,
+  /\.pmtiles(\.gz)?$/i,
+  /\.mbtiles(\.gz)?$/i,
 ]
 
 export function isRestrictedPublicPath(relPath) {

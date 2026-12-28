@@ -1,0 +1,251 @@
+/* Wright Travel Guide — Cold-Start Offline App Shell Service Worker
+ *
+ * Strict access separation:
+ * - NEVER caches `/api/*` private endpoints (`/api/parks/*`, `/api/michelin/*`,
+ *   `/api/auth/*`, `/api/trips/*`, `/api/routes/*`) in shared CacheStorage.
+ * - NEVER caches online-only proprietary satellite tiles or unpermitted third-party feeds.
+ * - Precaches the app shell (HTML, JS/CSS bundles, self-hosted DM Sans & Fraunces fonts,
+ *   icons, manifest, and rights-cleared public `/data/*` assets) for airplane-mode cold start.
+ */
+
+const SHELL_CACHE = 'wtg-shell-v1'
+const PUBLIC_ASSETS_CACHE = 'wtg-public-assets-v1'
+const ACTIVE_CACHES = new Set([SHELL_CACHE, PUBLIC_ASSETS_CACHE])
+
+const CORE_PRECACHE_URLS = [
+  '/',
+  '/index.html',
+  '/manifest.webmanifest',
+  '/atlas.svg',
+  '/icon-192.png',
+  '/icon-512.png',
+]
+
+const FORBIDDEN_HOST_PATTERNS = [
+  /(^|\.)arcgisonline\.com$/i,
+  /(^|\.)arcgis\.com$/i,
+  /(^|\.)maptiler\.com$/i,
+  /(^|\.)virtualearth\.net$/i,
+  /(^|\.)protectedplanet\.net$/i,
+  /(^|\.)anakin\.io$/i,
+  /guide\.michelin\.com$/i,
+]
+
+const ALLOWED_CROSS_ORIGIN_HOSTS = [
+  'tiles.openfreemap.org',
+  'tiles.maps.eox.at',
+  'tiles.mapterhorn.com',
+  'upload.wikimedia.org',
+  'thumb.wikimedia.org',
+]
+
+function isPrivateOrForbiddenUrl(url, origin) {
+  if (!url) return true
+  if (url.protocol !== 'http:' && url.protocol !== 'https:') return true
+
+  // Strict public/private boundary: never cache any `/api/*` route in shared CacheStorage.
+  if (url.origin === origin) {
+    if (url.pathname === '/api' || url.pathname.startsWith('/api/')) return true
+    if (url.pathname.startsWith('/data/private') || url.pathname.startsWith('/data/raw')) return true
+    if (/parks(\.[^/]+)?\.(json|geojson)$/i.test(url.pathname) && !url.pathname.includes('open-national-parks')) {
+      return true
+    }
+    if (/michelin|wdpa|wdpca|protected[-_]?planet/i.test(url.pathname)) return true
+    return false
+  }
+
+  // Never cache UNESCO WHC site photos (mixed/unlicensed rights)
+  if (url.hostname === 'whc.unesco.org' && url.pathname.startsWith('/uploads/sites/')) {
+    return true
+  }
+
+  // Never cache proprietary online-only imagery or restricted APIs
+  if (FORBIDDEN_HOST_PATTERNS.some((pattern) => pattern.test(url.hostname))) {
+    return true
+  }
+
+  return false
+}
+
+function isAllowedCrossOriginCache(url) {
+  return ALLOWED_CROSS_ORIGIN_HOSTS.some((host) => url.hostname === host)
+}
+
+function hasPrivateRequestHeaders(request) {
+  try {
+    return Boolean(
+      request.headers.get('authorization') || request.headers.get('x-private-access-token'),
+    )
+  } catch {
+    return false
+  }
+}
+
+function isCacheableResponse(response) {
+  if (!response || !response.ok) return false
+  const cc = (response.headers.get('cache-control') || '').toLowerCase()
+  if (cc.includes('no-store') || cc.includes('private')) return false
+  return true
+}
+
+async function precacheShell() {
+  const cache = await caches.open(SHELL_CACHE)
+  const urls = new Set(CORE_PRECACHE_URLS)
+
+  try {
+    const manifestRes = await fetch('/offline-shell-manifest.json', { cache: 'no-store' })
+    if (manifestRes.ok) {
+      const manifest = await manifestRes.json()
+      for (const entry of [...(manifest.shell || []), ...(manifest.publicData || [])]) {
+        if (typeof entry === 'string' && entry.startsWith('/')) {
+          const parsed = new URL(entry, self.location.origin)
+          if (!isPrivateOrForbiddenUrl(parsed, self.location.origin)) {
+            urls.add(entry)
+          }
+        }
+      }
+    }
+  } catch {
+    // Dev server or offline install without manifest: core URLs still precache cleanly.
+  }
+
+  await Promise.allSettled(
+    [...urls].map(async (entry) => {
+      try {
+        const res = await fetch(entry, { cache: 'reload' })
+        if (isCacheableResponse(res)) {
+          await cache.put(entry, res)
+        }
+      } catch {
+        // Individual optional asset failure should not block SW installation.
+      }
+    }),
+  )
+}
+
+self.addEventListener('install', (event) => {
+  event.waitUntil(precacheShell().then(() => self.skipWaiting()))
+})
+
+self.addEventListener('activate', (event) => {
+  event.waitUntil(
+    caches
+      .keys()
+      .then((keys) =>
+        Promise.all(
+          keys.filter((key) => !ACTIVE_CACHES.has(key)).map((key) => caches.delete(key)),
+        ),
+      )
+      .then(() => self.clients.claim()),
+  )
+})
+
+self.addEventListener('message', (event) => {
+  const data = event.data
+  if (!data || typeof data !== 'object') return
+  if (data.type === 'SKIP_WAITING') {
+    self.skipWaiting()
+  }
+})
+
+self.addEventListener('fetch', (event) => {
+  const { request } = event
+  if (request.method !== 'GET') return
+  if (hasPrivateRequestHeaders(request)) return
+
+  let url
+  try {
+    url = new URL(request.url)
+  } catch {
+    return
+  }
+
+  // Strict boundary: bypass Service Worker CacheStorage completely for `/api/*` and restricted URLs.
+  if (isPrivateOrForbiddenUrl(url, self.location.origin)) {
+    return
+  }
+
+  // Cold-start offline navigation: network-first with cached app shell fallback.
+  if (request.mode === 'navigate' && url.origin === self.location.origin) {
+    event.respondWith(
+      fetch(request)
+        .then(async (response) => {
+          if (isCacheableResponse(response)) {
+            const cache = await caches.open(SHELL_CACHE)
+            await cache.put('/index.html', response.clone())
+          }
+          return response
+        })
+        .catch(async () => {
+          const cache = await caches.open(SHELL_CACHE)
+          const cached = (await cache.match('/index.html')) || (await cache.match('/'))
+          if (cached) return cached
+          return new Response(
+            '<!doctype html><title>Offline</title><p>Wright Travel Guide is offline. Reconnect once to cache the app shell.</p>',
+            { status: 503, headers: { 'Content-Type': 'text/html; charset=utf-8' } },
+          )
+        }),
+    )
+    return
+  }
+
+  // Same-origin public app shell & cleared public `/data/*` assets.
+  if (url.origin === self.location.origin) {
+    const isHashedAsset = url.pathname.startsWith('/assets/')
+    if (isHashedAsset) {
+      // Cache-first for content-hashed JS/CSS/font bundles
+      event.respondWith(
+        caches.open(SHELL_CACHE).then(async (cache) => {
+          const hit = await cache.match(request)
+          if (hit) return hit
+          const res = await fetch(request)
+          if (isCacheableResponse(res)) {
+            await cache.put(request, res.clone())
+          }
+          return res
+        }),
+      )
+      return
+    }
+
+    // Network-first with cache fallback for `/data/*`, icons, manifest
+    event.respondWith(
+      caches.open(SHELL_CACHE).then(async (cache) => {
+        try {
+          const res = await fetch(request)
+          if (isCacheableResponse(res)) {
+            await cache.put(request, res.clone())
+          }
+          return res
+        } catch {
+          const hit = await cache.match(request)
+          if (hit) return hit
+          throw new Error('Offline and asset not cached')
+        }
+      }),
+    )
+    return
+  }
+
+  // Cleared public cross-origin map fonts, sprites, open tiles, and Wikimedia Commons thumbnails
+  if (isAllowedCrossOriginCache(url)) {
+    event.respondWith(
+      caches.open(PUBLIC_ASSETS_CACHE).then(async (cache) => {
+        const hit = await cache.match(request)
+        if (hit) return hit
+        try {
+          const res = await fetch(request)
+          if (res && (res.ok || res.type === 'opaque')) {
+            const cc = (res.headers.get('cache-control') || '').toLowerCase()
+            if (!cc.includes('no-store') && !cc.includes('private')) {
+              await cache.put(request, res.clone())
+            }
+          }
+          return res
+        } catch {
+          return new Response('', { status: 504 })
+        }
+      }),
+    )
+  }
+})
