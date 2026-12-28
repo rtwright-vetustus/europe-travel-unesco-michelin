@@ -43,6 +43,7 @@ export function SiteList({ sites, selectedId, onSelect }: Props) {
               <span className="classification">
                 <span className={`swatch ${site.category.toLowerCase()}`} />{site.category}
                 {site.year && <span className="year">{site.year}</span>}
+                {site.components.length > 1 && <span className="year">{site.components.length} locations</span>}
                 {site.danger && <strong>In danger</strong>}
               </span>
               {!site.mapped && <span className="meta">Location unavailable</span>}

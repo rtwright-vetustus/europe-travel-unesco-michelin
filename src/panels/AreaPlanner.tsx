@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { Icon } from '../Icon'
-import { formatKm, guideListings, guideSites, mapLink, radii, type Area, type Listing, type Stop } from '../data/area'
+import { countLocations, formatKm, guideListings, guideSites, mapLink, radii, type Area, type Listing, type Stop } from '../data/area'
 import { cachedGuides, findLocal } from '../data/areaGuide'
 import type { Site } from '../data/types'
 import type { Park } from '../data/loadParks'
@@ -238,7 +238,7 @@ function Overview({ active, area, sites, matches, parks, parkStatus, siteStatus,
     {tab === 'UNESCO' && <>
       <h3>World Heritage sites</h3>
       <p className="meta" role="status">{siteStatus || (matches.length
-        ? `${matches.length} ${matches.length === 1 ? 'site' : 'sites'} within ${area.km} km. Straight-line distances to the nearest listed location.`
+        ? `${matches.length} ${matches.length === 1 ? 'site' : 'sites'} (${countLocations(matches)} ${countLocations(matches) === 1 ? 'location' : 'locations'}) within ${area.km} km. Straight-line distances to the nearest listed location.`
         : 'No UNESCO locations in this area. Try a larger radius or a different base.')}</p>
       {!guide.length && !local && !status && localSearch}
       {local && <p className="meta" role="status">{local.length ? 'Local results are in Food and Hotels.' : 'No places returned within 2 km.'}</p>}

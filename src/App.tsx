@@ -9,7 +9,9 @@ import {
   filtersFromSearch,
   parksVisible,
   searchFromFilters,
+  sitesForView,
   sitesVisible,
+  summarizeSites,
   uniqueCountries,
   uniqueParkCountries,
   yearBounds,
@@ -145,9 +147,11 @@ export default function App() {
     return () => controller.abort()
   }, [filters.park])
 
+  const regionSites = useMemo(() => sitesForView(sites, filters.view), [sites, filters.view])
   const matches = useMemo(() => area ? sitesInArea(sites, area) : [], [sites, area])
   const nearbyParks = useMemo(() => area ? parksInArea(parks, area) : [], [parks, area])
   const visible = useMemo(() => area ? matches : applyFilters(sites, filters), [area, matches, sites, filters])
+  const summary = useMemo(() => summarizeSites(visible), [visible])
   const visibleParks = useMemo(() => applyParkFilters(parks, filters), [parks, filters])
   const dataset = activeDataset(filters)
   const mapParks = area ? nearbyParks : dataset === 'parks' ? visibleParks : parks
@@ -156,13 +160,18 @@ export default function App() {
   const visibleParkPoints = useMemo(() => filterParkCollection(parkPoints, mapParkIds), [parkPoints, mapParkIds])
   const visibleParkOutlines = useMemo(() => filterParkCollection(parkOutlines, mapParkIds), [parkOutlines, mapParkIds])
   const selected = sites.find((site) => site.id === filters.site) ?? null
+  const selectedInView = visible.find((site) => site.id === filters.site) ?? null
+  const fitSites = useMemo(() => {
+    if (!selected || selectedInView) return visible
+    return [...visible, selected]
+  }, [visible, selected, selectedInView])
   const selectedPark = parks.find((park) => park.id === filters.park) ?? null
   const trailsReady = Boolean(filters.park) && trailsParkId === filters.park
   const visibleTrails = trailsReady ? parkTrails : EMPTY
   const visibleTrailsStatus = trailsReady ? trailsStatus : ''
-  const countries = useMemo(() => uniqueCountries(sites), [sites])
+  const countries = useMemo(() => uniqueCountries(regionSites), [regionSites])
   const parkCountries = useMemo(() => uniqueParkCountries(parks), [parks])
-  const years = useMemo(() => (sites.length ? yearBounds(sites) : { min: 1978, max: 2026 }), [sites])
+  const years = useMemo(() => (regionSites.length ? yearBounds(regionSites) : { min: 1978, max: 2026 }), [regionSites])
   const showParkLayers = parksVisible(filters)
   const showSiteLayers = sitesVisible(filters)
 
@@ -188,18 +197,16 @@ export default function App() {
     setPicking(false)
     if (sheet === 'detail') setSheet(mobile ? 'map' : 'list')
     setRegionFitKey((current) => current + 1)
+    const nextCountries = uniqueCountries(sitesForView(sites, view))
+    const country = filters.country && nextCountries.includes(filters.country) ? filters.country : ''
     if (view === 'north-america') {
-      update({ view, site: '', park: '', dataset: 'sites' })
+      update({ view, country, site: '', park: '', dataset: 'sites' })
       return
     }
-    update({ view, site: '', park: '' })
+    update({ view, country, site: '', park: '' })
   }
 
-  const cultural = visible.filter((site) => site.category === 'Cultural').length
-  const natural = visible.filter((site) => site.category === 'Natural').length
-  const mixed = visible.filter((site) => site.category === 'Mixed').length
-  const danger = visible.filter((site) => site.danger).length
-  const unmapped = visible.filter((site) => !site.mapped).length
+  const { cultural, natural, mixed, danger, unmapped, locations: locationTotal } = summary
   const citation = citationFromReport(parksReport)
   const parkGeometrySource = selectedPark
     ? selectedPark.boundaryAvailable
@@ -215,8 +222,9 @@ export default function App() {
   const showInsights = isSites && filters.insights && showList && !planning
   const busy = isSites ? loading : parksLoading
   const failure = isSites ? error : parkError || (parksMissing ? 'Park files are missing. Run npm run ingest:parks, then reload.' : '')
-  const total = isSites ? visible.length : visibleParks.length
-  const resultCount = `${total} ${isSites ? 'site' : 'park'}${total === 1 ? '' : 's'}`
+  const total = isSites ? summary.sites : visibleParks.length
+  const resultCount = `${total.toLocaleString()} ${isSites ? 'site' : 'park'}${total === 1 ? '' : 's'}`
+  const locationCount = `${locationTotal.toLocaleString()} ${locationTotal === 1 ? 'location' : 'locations'}`
   const filtered = isSites
     ? filters.q || filters.country || filters.category || filters.danger || filters.yearFrom || filters.yearTo
     : filters.parkQ || filters.parkCountry
@@ -350,6 +358,7 @@ export default function App() {
           {notice ?? <>
             <div className="summary" role="status">
               <h2>{resultCount}</h2>
+              {isSites && <span>{locationCount}</span>}
               {isSites && unmapped > 0 && <span>{unmapped} without a map location</span>}
               {!isSites && parksReport && <span>{parksReport.polygonCount} with a boundary</span>}
               {filtered && <button onClick={() => update(isSites
@@ -371,7 +380,13 @@ export default function App() {
               <button className="return" onClick={closeDetail}><Icon name="back" />{isSites ? 'Close site' : 'Close park'}</button>
               {notice ?? <p className="notice">This {isSites ? 'site' : 'park'} is unavailable.</p>}
             </> : isSites ? (
-              <SiteDetail key={selected?.id} site={selected} onClose={closeDetail} />
+              <SiteDetail
+                key={selected?.id}
+                site={selected}
+                view={filters.view}
+                matchingLocations={selectedInView?.components.length}
+                onClose={closeDetail}
+              />
             ) : (
               <ParkDetail key={selectedPark?.id} park={selectedPark} report={parksReport}
                 trailsStatus={visibleTrailsStatus || 'Loading trails…'} geometrySource={parkGeometrySource} onClose={closeDetail} />
@@ -385,7 +400,7 @@ export default function App() {
             onPick={picking ? (point) => chooseArea({ ...point, name: 'Map point', km: 50 }) : undefined}
             cancelPick={openList}
             sites={visible}
-            fitSites={area ? matches : sites}
+            fitSites={fitSites}
             selectedId={filters.site}
             view={filters.view}
             regionFitKey={regionFitKey}
@@ -471,11 +486,12 @@ export default function App() {
         </header>
         <p>Heritage sites and national parks in Europe and North America</p>
         <p>
-        Site facts from the UNESCO World Heritage Centre list.
-        {' '}
+        World Heritage List facts and coordinates from the{' '}
+        <a href="https://data.unesco.org/explore/dataset/whc001/">UNESCO Open Data Hub (whc001)</a>,
+        licensed under{' '}
+        <a href="https://creativecommons.org/licenses/by-sa/4.0/">CC BY-SA 4.0</a>.
+        Derived site data is published under CC BY-SA 4.0. Official site pages at{' '}
         <a href="https://whc.unesco.org">whc.unesco.org</a>.
-        {' '}
-        Copyright © 1992 - 2026 UNESCO/World Heritage Centre. All rights reserved.
         </p>
         <p>Pictures from Wikimedia Commons. Extracts from Wikipedia.
         Nearby restaurants and hotels from the MICHELIN Guide, for personal use.

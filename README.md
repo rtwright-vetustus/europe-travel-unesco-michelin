@@ -20,8 +20,8 @@ Pictures and trails need the Vite dev or preview server. A static build has no l
 
 ## Data
 
-- Site names, countries, years, categories, danger status, and coordinates come from the UNESCO World Heritage Centre XML list at `https://whc.unesco.org/en/list/xml`.
-- Missing coordinates are filled from UNESCO DataHub, Wikidata, or Wikipedia.
+- Site names, countries, years, categories, danger status, and component coordinates come from the UNESCO Open Data Hub World Heritage List (`whc001`) at `https://data.unesco.org/explore/dataset/whc001/` under CC BY-SA 4.0.
+- Missing coordinates are filled from Wikidata (CC0 1.0) or Wikipedia (CC BY-SA 4.0).
 - Pictures come from Wikimedia Commons, with author and license shown on the site panel.
 - Longer text comes from Wikipedia.
 - Nearby restaurants and hotels come from the MICHELIN Guide through the Anakin Wire API at `https://anakin.io/catalog/guide-michelin-com`. The Vite server calls Anakin. The browser reads `/api/michelin/nearby`.
@@ -35,7 +35,7 @@ Park facts are in `public/data/parks.core.json`. Official park geometry is in `p
 
 ## Licenses
 
-UNESCO World Heritage Centre material remains under UNESCO terms. Each site panel links to the official site page and to `https://whc.unesco.org`. The copyright notice is: Copyright © 1992 - 2026 UNESCO/World Heritage Centre. All rights reserved.
+UNESCO World Heritage List metadata and coordinates come from the UNESCO Open Data Hub (`whc001`, `https://data.unesco.org/explore/dataset/whc001/`) under CC BY-SA 4.0 (`https://creativecommons.org/licenses/by-sa/4.0/`). Derived `public/data/sites.*` datasets are published under CC BY-SA 4.0, and each site panel links to the official page at `https://whc.unesco.org`. Unused UNESCO site photo URLs (`unescoImageUrl`) are excluded.
 
 Wikidata is CC0. Wikipedia text is CC BY-SA 4.0. Commons files keep their own licenses. Map tiles come from OpenFreeMap, OpenMapTiles, and OpenStreetMap.
 

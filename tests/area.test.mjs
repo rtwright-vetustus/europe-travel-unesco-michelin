@@ -1,6 +1,18 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { circle, distance, guideListings, guideSites, parksInArea, radii, sitesInArea } from '../src/data/area.ts'
+import {
+  anchorComponent,
+  circle,
+  countLocations,
+  distance,
+  guideListings,
+  guideSites,
+  nearestLocation,
+  parksInArea,
+  radii,
+  sitesInArea,
+  sphericalCentroid,
+} from '../src/data/area.ts'
 import { localListings } from '../src/data/areaGuide.ts'
 
 const base = { lat: 0, lon: 0, name: 'Base', km: 10 }
@@ -50,4 +62,25 @@ test('local listings use node or way centre coordinates, with a strict 2 km limi
   const restaurant = { type: 'node', id: 2, tags: { amenity: 'restaurant', name: 'Dining' }, ...base }
   const rows = localListings([hotel, restaurant, { ...hotel, id: 3, center: far }, hotel], base)
   assert.deepEqual(rows.map((row) => row.kind), ['Restaurant', 'Hotel'])
+})
+
+test('nearestLocation and anchorComponent always choose a real component, never an ocean centroid', () => {
+  const bethlehem = { name: 'Bethlehem', lat: 40.619, lon: -75.381 }
+  const gracehill = { name: 'Gracehill', lat: 54.854, lon: -6.327 }
+  const christiansfeld = { name: 'Christiansfeld', lat: 55.356, lon: 9.481 }
+  const herrnhut = { name: 'Herrnhut', lat: 51.016, lon: 14.744 }
+  const points = [bethlehem, gracehill, christiansfeld, herrnhut]
+
+  const center = sphericalCentroid(points)
+  assert.ok(center)
+  const nearest = nearestLocation(center, points)
+  assert.equal(nearest?.name, 'Gracehill')
+
+  const anchor = anchorComponent(points)
+  assert.equal(anchor, gracehill)
+  assert.equal(distance(anchor, gracehill), 0)
+  assert.equal(anchorComponent([]), null)
+  assert.equal(nearestLocation(base, []), null)
+
+  assert.equal(countLocations([{ components: points }, { components: [near] }]), 5)
 })

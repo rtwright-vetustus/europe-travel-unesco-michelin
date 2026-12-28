@@ -1,10 +1,13 @@
 import { useEffect, useState } from 'react'
 import { Icon } from '../Icon'
+import { componentRegion } from '../data/geography'
 import { loadNearbyMichelin, type NearbyMichelin } from '../data/loadMichelin'
-import type { Site } from '../data/types'
+import type { MapView, Site } from '../data/types'
 
 type Props = {
   site: Site | null
+  view?: MapView
+  matchingLocations?: number
   onClose: () => void
 }
 
@@ -88,7 +91,7 @@ function NearbyGuide({ siteId }: { siteId: string }) {
   )
 }
 
-export function SiteDetail({ site, onClose }: Props) {
+export function SiteDetail({ site, view = 'all', matchingLocations, onClose }: Props) {
   const [photoFailed, setPhotoFailed] = useState(false)
   if (!site) {
     return (
@@ -98,7 +101,14 @@ export function SiteDetail({ site, onClose }: Props) {
     )
   }
 
-  const outside = site.components.filter((point) => !point.inRegion)
+  const europeCount = site.components.filter((point) => componentRegion(point) === 'europe').length
+  const northAmericaCount = site.components.filter((point) => componentRegion(point) === 'north-america').length
+  const outsideCount = site.components.filter((point) => componentRegion(point) === 'other').length
+  const viewLabel = view === 'europe' ? 'Europe' : view === 'north-america' ? 'North America' : ''
+  const scopedNote =
+    viewLabel && matchingLocations != null && matchingLocations < site.components.length
+      ? ` (${matchingLocations} in ${viewLabel})`
+      : ''
 
   return (
     <article className="detail-body">
@@ -124,13 +134,22 @@ export function SiteDetail({ site, onClose }: Props) {
       <section>
         <h3>Facts</h3>
         <p>Criteria: {site.criteria || 'Not listed'}</p>
-        <p>Site locations: {site.components.length || 'Unavailable'}</p>
+        <p>
+          Site locations: {site.components.length ? `${site.components.length}${scopedNote}` : 'Unavailable'}
+        </p>
+        {europeCount > 0 && northAmericaCount > 0 ? (
+          <p className="meta">
+            Transcontinental property: {europeCount} in Europe and {northAmericaCount} in North America (counted once in All sites).
+          </p>
+        ) : null}
         <p className="meta">These points are UNESCO locator coordinates. They are not property boundaries.</p>
-        {site.coordinateSource !== 'unesco-xml' ? (
+        {site.coordinateSource !== 'unesco-datahub' && site.coordinateSource !== 'unesco-xml' ? (
           <p className="meta">Coordinate source: {site.coordinateSource}</p>
         ) : null}
-        {outside.length ? (
-          <p>{outside.length} component locations lie outside Europe and North America.</p>
+        {outsideCount ? (
+          <p>
+            {outsideCount} {outsideCount === 1 ? 'component location lies' : 'component locations lie'} outside geographic Europe and North America.
+          </p>
         ) : null}
       </section>
       <section>
@@ -164,7 +183,12 @@ export function SiteDetail({ site, onClose }: Props) {
             <a href={site.image.value.fileUrl}>Commons file</a>
           </p>
         ) : null}
-        <p className="meta">Copyright © 1992 - 2026 UNESCO/World Heritage Centre. All rights reserved.</p>
+        <p className="meta">
+          World Heritage List data from{' '}
+          <a href="https://data.unesco.org/explore/dataset/whc001/">UNESCO Open Data Hub (whc001)</a>,
+          licensed{' '}
+          <a href="https://creativecommons.org/licenses/by-sa/4.0/">CC BY-SA 4.0</a>.
+        </p>
       </section>
     </article>
   )

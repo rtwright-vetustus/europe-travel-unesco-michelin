@@ -19,6 +19,15 @@ function metaValue(ext, key) {
     .trim()
 }
 
+export function isPermittedCommonsLicense(license) {
+  const value = String(license ?? '').trim()
+  if (!value) return false
+  if (/\b(nc|nd)\b|non-?commercial|no-?derivatives|all rights reserved|fair use|copyrighted/i.test(value)) {
+    return false
+  }
+  return /^(public domain|pd\b|cc0|cc[- ]by(\s|$|-)|cc[- ]by-sa|fal\b|gfdl|attribution)/i.test(value)
+}
+
 export async function loadCommons({ rawDir, refresh, files }) {
   await ensureDir(rawDir)
   const cachePath = join(rawDir, 'images.json')
@@ -47,11 +56,13 @@ export async function loadCommons({ rawDir, refresh, files }) {
       if (!info) continue
       const fileName = page.title.replace(/^File:/, '')
       const ext = info.extmetadata ?? {}
+      const license = metaValue(ext, 'LicenseShortName') || metaValue(ext, 'License') || ''
+      if (!isPermittedCommonsLicense(license)) continue
       byFile[fileName] = {
         thumbUrl: info.thumburl || info.url,
         fileUrl: info.descriptionurl || info.url,
         author: metaValue(ext, 'Artist') || metaValue(ext, 'Credit') || 'Wikimedia Commons contributor',
-        license: metaValue(ext, 'LicenseShortName') || metaValue(ext, 'License') || 'See Commons file page',
+        license,
         licenseUrl: metaValue(ext, 'LicenseUrl') || null,
       }
     }

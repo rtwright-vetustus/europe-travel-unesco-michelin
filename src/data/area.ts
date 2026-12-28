@@ -23,6 +23,67 @@ export function distance(a: Point, b: Point) {
   return 2 * earthKm * Math.asin(Math.sqrt(Math.min(1, h)))
 }
 
+export function nearestLocation<T extends Point>(origin: Point, locations: readonly T[]): (T & { distance: number }) | null {
+  if (!locations.length) return null
+  let best = locations[0]
+  let bestDistance = distance(origin, best)
+  for (let i = 1; i < locations.length; i += 1) {
+    const candidate = locations[i]
+    const km = distance(origin, candidate)
+    if (km < bestDistance) {
+      best = candidate
+      bestDistance = km
+    }
+  }
+  return { ...best, distance: bestDistance }
+}
+
+export function sphericalCentroid(locations: readonly Point[]): Point | null {
+  if (!locations.length) return null
+  if (locations.length === 1) return { lat: locations[0].lat, lon: locations[0].lon }
+  let x = 0
+  let y = 0
+  let z = 0
+  for (const point of locations) {
+    const lat = point.lat * radians
+    const lon = point.lon * radians
+    x += Math.cos(lat) * Math.cos(lon)
+    y += Math.cos(lat) * Math.sin(lon)
+    z += Math.sin(lat)
+  }
+  const length = Math.hypot(x, y, z)
+  if (length < 1e-9) return { lat: locations[0].lat, lon: locations[0].lon }
+  x /= length
+  y /= length
+  z /= length
+  return {
+    lat: Math.atan2(z, Math.hypot(x, y)) / radians,
+    lon: Math.atan2(y, x) / radians,
+  }
+}
+
+export function anchorComponent<T extends Point>(locations: readonly T[]): T | null {
+  if (!locations.length) return null
+  if (locations.length === 1) return locations[0]
+  const center = sphericalCentroid(locations)
+  if (!center) return locations[0]
+  let best = locations[0]
+  let bestDistance = distance(center, best)
+  for (let i = 1; i < locations.length; i += 1) {
+    const candidate = locations[i]
+    const km = distance(center, candidate)
+    if (km < bestDistance) {
+      best = candidate
+      bestDistance = km
+    }
+  }
+  return best
+}
+
+export function countLocations(sites: readonly Pick<Site, 'components'>[]): number {
+  return sites.reduce((total, site) => total + site.components.length, 0)
+}
+
 export function circle(area: Area) {
   const lat = area.lat * radians
   const angle = area.km / earthKm
@@ -40,9 +101,10 @@ export function sitesInArea(sites: Site[], area: Area) {
   return sites.flatMap((site) => {
     const components = site.components.filter((p) => distance(area, p) <= area.km)
       .sort((a, b) => distance(area, a) - distance(area, b))
+    const nearest = nearestLocation(area, components)
     const point = components[0]
-    if (!point) return []
-    return [{ ...site, components, representative: point, distance: distance(area, point) }]
+    if (!point || !nearest) return []
+    return [{ ...site, components, representative: point, distance: nearest.distance }]
   }).sort((a, b) => a.distance - b.distance)
 }
 
