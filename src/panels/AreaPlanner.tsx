@@ -1,7 +1,23 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { Icon } from '../Icon'
-import { countLocations, formatKm, guideListings, guideSites, mapLink, radii, type Area, type Listing, type Stop } from '../data/area'
-import { cachedGuides, findLocal } from '../data/areaGuide'
+import {
+  countLocations,
+  formatKm,
+  guideListings,
+  guideSites,
+  mapLink,
+  radii,
+  splitListingsByPrecision,
+  type Area,
+  type Listing,
+  type Stop,
+} from '../data/area'
+import { cachedGuides, findLocal, findLocalFeatures } from '../data/areaGuide'
+import {
+  getPreferredRoutingPoint,
+  localFeaturesNearPoint,
+  type LocalFeature,
+} from '../data/localFeatures'
 import type { Site } from '../data/types'
 import type { Park } from '../data/loadParks'
 import './area.css'
@@ -12,6 +28,7 @@ type Props = {
   sites: Site[]
   matches: (Site & { distance: number })[]
   parks: (Park & { distance: number })[]
+  localFeatures?: readonly LocalFeature[]
   parkStatus: string
   siteStatus: string
   onArea: (area: Area | null) => void
@@ -149,17 +166,45 @@ function TripList({ trip }: { trip: Trip }) {
 }
 
 const sections = [
-  ['UNESCO', 'heritage'], ['Food', 'food'], ['Hotels', 'bed'], ['Parks', 'park'],
+  ['UNESCO', 'heritage'],
+  ['Access', 'pin'],
+  ['Food', 'food'],
+  ['Hotels', 'bed'],
+  ['Parks', 'park'],
 ] as const
 
-function Overview({ active, area, sites, matches, parks, parkStatus, siteStatus, onArea, onSite, onPark, trip }: Props & { area: Area; trip: Trip }) {
+function localFeatureCategoryLabel(kind: LocalFeature['kind']): string {
+  if (kind === 'entrance') return 'Confirmed entrance'
+  if (kind === 'accessible-path') return 'Step-free path'
+  if (kind === 'parking') return 'Parking'
+  if (kind === 'viewpoint') return 'Viewpoint'
+  return 'Historic landmark'
+}
+
+function Overview({
+  active,
+  area,
+  sites,
+  matches,
+  parks,
+  localFeatures = [],
+  parkStatus,
+  siteStatus,
+  onArea,
+  onSite,
+  onPark,
+  trip,
+}: Props & { area: Area; trip: Trip }) {
   const [tab, setTab] = useState<string>('UNESCO')
   const [result, setResult] = useState<{ area: Area; listings: Listing[]; error: string } | null>(null)
   const guide = result?.area === area ? result.listings : []
   const status = result?.area === area ? result.error : 'Checking local Guide listings…'
   const [local, setLocal] = useState<Listing[] | null>(null)
   const [localStatus, setLocalStatus] = useState('')
+  const [liveAccess, setLiveAccess] = useState<LocalFeature[] | null>(null)
+  const [accessStatus, setAccessStatus] = useState('')
   const request = useRef<AbortController | null>(null)
+  const accessRequest = useRef<AbortController | null>(null)
 
   useEffect(() => {
     if (!active) return
@@ -174,7 +219,10 @@ function Overview({ active, area, sites, matches, parks, parkStatus, siteStatus,
     return () => controller.abort()
   }, [active, area, sites])
 
-  useEffect(() => () => request.current?.abort(), [])
+  useEffect(() => () => {
+    request.current?.abort()
+    accessRequest.current?.abort()
+  }, [])
 
   async function searchLocal() {
     const controller = new AbortController()
@@ -188,12 +236,41 @@ function Overview({ active, area, sites, matches, parks, parkStatus, siteStatus,
     }
   }
 
+  async function searchLocalAccess() {
+    const controller = new AbortController()
+    accessRequest.current = controller
+    setAccessStatus('Searching local entrances, parking and paths…')
+    try {
+      setLiveAccess(await findLocalFeatures(area, controller.signal))
+      setAccessStatus('')
+    } catch {
+      if (!controller.signal.aborted) setAccessStatus('OpenStreetMap is unavailable. Try again later.')
+    }
+  }
+
+  const nearbyAccess = useMemo(() => {
+    const preloaded = localFeaturesNearPoint(area, localFeatures, Math.min(area.km, 5))
+    const combined = new Map<string, LocalFeature>()
+    for (const item of preloaded) combined.set(item.id, item)
+    if (liveAccess) {
+      for (const item of localFeaturesNearPoint(area, liveAccess, 2)) {
+        if (!combined.has(item.id)) combined.set(item.id, item)
+      }
+    }
+    return [...combined.values()].sort(
+      (a, b) => (a.distanceKm ?? Infinity) - (b.distanceKm ?? Infinity),
+    )
+  }, [area, localFeatures, liveAccess])
+
   const dining = tab === 'Food'
   const kind = dining ? 'Restaurant' : 'Hotel'
-  const suggestions = guide.filter((item) => item.kind === kind)
-  const nearby = local?.filter((item) => item.kind === kind).slice(0, 12)
+  const splitGuide = splitListingsByPrecision(guide.filter((item) => item.kind === kind))
+  const nearbyOsm = local?.filter((item) => item.kind === kind).slice(0, 12) ?? []
+  const confirmedVenues = splitListingsByPrecision([...nearbyOsm, ...splitGuide.confirmed]).confirmed
+  const cityOnlySuggestions = splitGuide.cityOnly
   const counts = [
     siteStatus ? '—' : matches.length,
+    nearbyAccess.length || (liveAccess ? 0 : '—'),
     ...['Restaurant', 'Hotel'].map((type) => {
       const total = guide.filter((item) => item.kind === type).length + Math.min(12, local?.filter((item) => item.kind === type).length ?? 0)
       return total || (status || !local ? '—' : 0)
@@ -201,11 +278,17 @@ function Overview({ active, area, sites, matches, parks, parkStatus, siteStatus,
     parkStatus ? '—' : parks.length,
   ]
   function listing(item: Listing) {
+    const isConfirmed = item.coordinatePrecision === 'confirmed' || Boolean(item.point)
     return <div key={item.key} className="stop-row">
       <div className="stop-copy">
         {item.url ? <a href={item.url} target="_blank" rel="noreferrer">{item.name}</a> : <strong>{item.name}</strong>}
-        <small>{[item.city, item.distance != null && formatKm(item.distance), item.detail].filter(Boolean).join(' · ')}</small>
-        {item.point && <a className="map-link" href={mapLink(item)} target="_blank" rel="noreferrer">Open in Maps</a>}
+        <small>
+          {isConfirmed ? 'Confirmed location' : 'City-level suggestion'}
+          {item.city ? ` · ${item.city}` : ''}
+          {isConfirmed && item.distance != null ? ` · ${formatKm(item.distance)}` : ''}
+          {item.detail ? ` · ${item.detail}` : ''}
+        </small>
+        {isConfirmed && item.point && <a className="map-link" href={mapLink(item)} target="_blank" rel="noreferrer">Open in Maps</a>}
       </div>
       <Save stop={item} trip={trip} />
     </div>
@@ -242,19 +325,86 @@ function Overview({ active, area, sites, matches, parks, parkStatus, siteStatus,
         : 'No UNESCO locations in this area. Try a larger radius or a different base.')}</p>
       {!guide.length && !local && !status && localSearch}
       {local && <p className="meta" role="status">{local.length ? 'Local results are in Food and Hotels.' : 'No places returned within 2 km.'}</p>}
-      {matches.map((site) => (
-        <div key={site.id} className="stop-row">
-          <button className="stop-copy" onClick={() => onSite(site.id)}>
-            {site.image && <img loading="lazy" src={site.image.value.thumbUrl} width="72" height="68" alt=""
-              onError={(event) => { event.currentTarget.hidden = true }} />}
-            <span>{site.name}
-              <small>{formatKm(site.distance)} · {site.category}{site.danger && ' · In danger'}
-                {site.components.length > 1 && ` · ${site.components.length} locations`}</small>
-            </span>
-          </button>
-          <Save trip={trip} stop={{ key: `site:${site.id}`, name: site.name, kind: 'UNESCO', point: site.representative!, url: site.unescoUrl }} />
-        </div>
-      ))}
+      {matches.map((site) => {
+        const routingTarget = getPreferredRoutingPoint(site, localFeatures)
+        return (
+          <div key={site.id} className="stop-row">
+            <button className="stop-copy" onClick={() => onSite(site.id)}>
+              {site.image && <img loading="lazy" src={site.image.value.thumbUrl} width="72" height="68" alt=""
+                onError={(event) => { event.currentTarget.hidden = true }} />}
+              <span>{site.name}
+                <small>{formatKm(site.distance)} · {site.category}{site.danger && ' · In danger'}
+                  {site.components.length > 1 && ` · ${site.components.length} locations`}
+                  {routingTarget.precision === 'verified-entrance' && ' · Confirmed entrance available'}</small>
+              </span>
+            </button>
+            <Save trip={trip} stop={{
+              key: `site:${site.id}`,
+              name: site.name,
+              kind: 'UNESCO',
+              point: routingTarget.point ?? site.representative!,
+              url: site.unescoUrl,
+            }} />
+          </div>
+        )
+      })}
+    </>}
+    {tab === 'Access' && <>
+      <h3>Entrances, paths &amp; local features</h3>
+      <p className="meta">
+        Confirmed OpenStreetMap coordinates for visitor entrances, step-free paths, parking, viewpoints, and nearby landmarks.
+      </p>
+      <button
+        className="local-search"
+        disabled={accessStatus.startsWith('Searching')}
+        onClick={searchLocalAccess}
+      >
+        <Icon name="search" size={17} />Find entrances, parking &amp; paths within 2 km
+      </button>
+      {accessStatus ? <p className="meta" role="status">{accessStatus}</p> : null}
+      {nearbyAccess.length ? (
+        nearbyAccess.slice(0, 24).map((feature) => (
+          <div key={feature.id} className="stop-row">
+            <div className="stop-copy">
+              <strong>
+                {feature.name}
+                {feature.isPrimaryEntrance ? ' (Primary)' : ''}
+              </strong>
+              <small>
+                {[
+                  localFeatureCategoryLabel(feature.kind),
+                  feature.distanceKm != null ? formatKm(feature.distanceKm) : '',
+                  feature.wheelchair === 'yes' ? 'Step-free' : '',
+                  feature.fee === 'yes' ? 'Paid' : feature.fee === 'no' ? 'Free' : '',
+                ]
+                  .filter(Boolean)
+                  .join(' · ')}
+              </small>
+              <a
+                className="map-link"
+                href={mapLink({
+                  key: feature.id,
+                  name: feature.name,
+                  kind: 'UNESCO',
+                  point: feature.point,
+                  url: feature.osmUrl ?? 'https://www.openstreetmap.org',
+                })}
+                target="_blank"
+                rel="noreferrer"
+              >
+                Open in Maps
+              </a>
+            </div>
+          </div>
+        ))
+      ) : (
+        <p className="meta">
+          No preloaded local features within {Math.min(area.km, 5)} km. Use the button above to search OpenStreetMap within 2 km.
+        </p>
+      )}
+      <p className="meta">
+        Local features © <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a> (ODbL 1.0).
+      </p>
     </>}
     {tab === 'Parks' && <>
       <h3>National parks</h3>
@@ -270,16 +420,27 @@ function Overview({ active, area, sites, matches, parks, parkStatus, siteStatus,
       })}
     </>}
     {(dining || tab === 'Hotels') && <>
-      <h3>{dining ? 'Restaurants' : 'Hotels'} near your base</h3>
-      {nearby ? <>
-        <p className="meta">{nearby.length ? 'OpenStreetMap · up to 12 results within 2 km, by straight-line distance.' : 'No matching OpenStreetMap places returned within 2 km.'}</p>
-        {nearby.map(listing)}
-      </> : localSearch}
-      <h3>MICHELIN Guide</h3>
-      <p className="meta" role="status">{status || (suggestions.length
-        ? 'City suggestions from saved Guide listings near regional sites. Venues without distances may be outside the radius.'
-        : 'No saved city listings here. Open a site to check its Guide coverage.')}</p>
-      {suggestions.map(listing)}
+      <h3>
+        Confirmed {dining ? 'restaurants' : 'hotels'} near your base
+      </h3>
+      <p className="meta">
+        <span className="precision-badge is-confirmed">Confirmed coordinates</span>{' '}
+        Places with verified coordinates within range.
+      </p>
+      {confirmedVenues.length ? (
+        confirmedVenues.map(listing)
+      ) : local ? (
+        <p className="meta">No confirmed {dining ? 'restaurants' : 'hotels'} returned within 2 km.</p>
+      ) : null}
+      {!local && localSearch}
+      <h3>City-level suggestions (confirmation required)</h3>
+      <p className="meta" role="status">
+        <span className="precision-badge is-city-only">City-only</span>{' '}
+        {status || (cityOnlySuggestions.length
+          ? 'MICHELIN Guide city suggestions without exact venue coordinates. Confirm the address before routing.'
+          : 'No city-only MICHELIN Guide suggestions here. Open a site to check its Guide coverage.')}
+      </p>
+      {cityOnlySuggestions.map(listing)}
       <p className="meta">MICHELIN Guide via Anakin · Personal use only. © <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a>.</p>
     </>}
   </div>
