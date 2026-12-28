@@ -1,0 +1,97 @@
+import { useEffect, useState } from 'react'
+import {
+  citationFromReport,
+  loadParkImage,
+  type Park,
+  type ParkImage,
+  type ParksReport,
+} from '../data/loadParks'
+
+type Props = {
+  park: Park | null
+  report: ParksReport | null
+  trailsStatus: string
+  geometrySource: string
+  onClose: () => void
+}
+
+export function ParkDetail({ park, report, trailsStatus, geometrySource, onClose }: Props) {
+  const [image, setImage] = useState<ParkImage | null>(null)
+  const [imageError, setImageError] = useState('')
+  const [imageLoading, setImageLoading] = useState(false)
+
+  useEffect(() => {
+    if (!park) return
+    const controller = new AbortController()
+    setImage(null)
+    setImageError('')
+    setImageLoading(true)
+    loadParkImage(park.id, controller.signal)
+      .then(setImage)
+      .catch((err: Error) => {
+        if (err.name === 'AbortError') return
+        setImageError(err.message)
+      })
+      .finally(() => {
+        if (!controller.signal.aborted) setImageLoading(false)
+      })
+    return () => controller.abort()
+  }, [park])
+
+  if (!park) {
+    return (
+      <div className="detail-body">
+        <p className="empty">Select a park on the map or in the list to see its picture and facts.</p>
+      </div>
+    )
+  }
+
+  const citation = citationFromReport(report)
+
+  return (
+    <article className="detail-body">
+      <button type="button" className="btn" onClick={onClose}>Close park</button>
+      {imageLoading ? <p className="status">Loading picture…</p> : null}
+      {image ? (
+        <img
+          className="hero-photo"
+          src={image.previewUrl}
+          alt={image.title}
+          width={640}
+          height={180}
+        />
+      ) : null}
+      {!imageLoading && !image && !imageError ? (
+        <p className="empty">No reusable Europeana picture is available for this park.</p>
+      ) : null}
+      {imageError ? <p className="empty">{imageError}</p> : null}
+      <h2>{park.nameEnglish || park.name}</h2>
+      <p className="meta">{park.countries.join(', ')} · {park.designation}</p>
+      <section>
+        <h3>Facts</h3>
+        <p>IUCN category: {park.iucnCategory || 'Not listed'}</p>
+        <p>Legal status: {park.legalStatus || 'Not listed'}</p>
+        <p>Reported area: {park.reportedArea != null ? `${park.reportedArea} km²` : 'Not listed'}</p>
+        <p>Geometry source: {geometrySource}</p>
+        {!park.boundaryAvailable ? <p className="meta">The official boundary is unavailable.</p> : null}
+        <p className="meta">{trailsStatus}</p>
+      </section>
+      <section>
+        <h3>Sources</h3>
+        <p>
+          <a href={park.protectedPlanetUrl}>Protected Planet page</a>
+        </p>
+        {image ? (
+          <p className="meta">
+            Picture: {image.provider || 'Europeana provider'}. Rights: {image.rights}.{' '}
+            <a href={image.guid}>Europeana record</a>
+          </p>
+        ) : null}
+        {citation ? <p className="meta">{citation}</p> : null}
+        <p className="meta">
+          Trails and fallback outlines © <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a>
+        </p>
+      </section>
+    </article>
+  )
+}

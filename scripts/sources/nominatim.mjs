@@ -1,0 +1,43 @@
+import { join } from 'node:path'
+import { WIKI_UA, fileExists, readJson, sleep, writeJson } from './http.mjs'
+
+function cacheKey(lat, lon) {
+  return `${lat.toFixed(3)},${lon.toFixed(3)}`
+}
+
+export async function reverseGeocode({ lat, lon, cacheDir }) {
+  const path = join(cacheDir, 'nominatim.json')
+  const cache = (await fileExists(path)) ? await readJson(path) : {}
+  const key = cacheKey(lat, lon)
+  if (cache[key]) return cache[key]
+
+  const url = new URL('https://nominatim.openstreetmap.org/reverse')
+  url.searchParams.set('lat', String(lat))
+  url.searchParams.set('lon', String(lon))
+  url.searchParams.set('format', 'jsonv2')
+  url.searchParams.set('zoom', '10')
+  url.searchParams.set('addressdetails', '1')
+
+  const response = await fetch(url, { headers: { 'User-Agent': WIKI_UA } })
+  if (!response.ok) {
+    throw new Error(`Nominatim reverse lookup failed with HTTP ${response.status}`)
+  }
+  const body = await response.json()
+  const address = body.address ?? {}
+  const place = {
+    city:
+      address.city ||
+      address.town ||
+      address.village ||
+      address.municipality ||
+      address.county ||
+      '',
+    country: address.country || '',
+    countryCode: String(address.country_code || '').toLowerCase(),
+    displayName: body.display_name || '',
+  }
+  cache[key] = place
+  await writeJson(path, cache)
+  await sleep(1100)
+  return place
+}

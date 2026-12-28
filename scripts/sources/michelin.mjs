@@ -1,0 +1,213 @@
+import { join } from 'node:path'
+import { runWireAction } from './anakin.mjs'
+import { fileExists, readJson, writeJson } from './http.mjs'
+import { reverseGeocode } from './nominatim.mjs'
+
+const CACHE_MS = 14 * 24 * 60 * 60 * 1000
+const HOTEL_COUNTRY = {
+  us: 'usa',
+  gb: 'uk',
+  kr: 'south-korea',
+}
+
+function slugify(value) {
+  return String(value || '')
+    .normalize('NFKD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-|-$/g, '')
+}
+
+function asArray(value) {
+  if (Array.isArray(value)) return value
+  if (!value || typeof value !== 'object') return []
+  for (const key of ['restaurants', 'hotels', 'hits', 'results', 'items', 'data', 'listings']) {
+    if (Array.isArray(value[key])) return value[key]
+  }
+  return []
+}
+
+function firstString(...values) {
+  for (const value of values) {
+    if (typeof value === 'string' && value.trim()) return value.trim()
+    if (typeof value === 'number' && Number.isFinite(value)) return String(value)
+  }
+  return ''
+}
+
+function firstNumber(...values) {
+  for (const value of values) {
+    const number = typeof value === 'string' ? Number(value) : value
+    if (typeof number === 'number' && Number.isFinite(number)) return number
+  }
+  return null
+}
+
+function guideUrl(pathOrUrl) {
+  const value = firstString(pathOrUrl)
+  if (!value) return ''
+  if (value.startsWith('https://guide.michelin.com/')) return value
+  if (value.startsWith('/')) return `https://guide.michelin.com${value}`
+  return ''
+}
+
+function haversineKm(a, b) {
+  const toRad = (degrees) => (degrees * Math.PI) / 180
+  const dLat = toRad(b.lat - a.lat)
+  const dLon = toRad(b.lon - a.lon)
+  const lat1 = toRad(a.lat)
+  const lat2 = toRad(b.lat)
+  const h =
+    Math.sin(dLat / 2) ** 2 +
+    Math.cos(lat1) * Math.cos(lat2) * Math.sin(dLon / 2) ** 2
+  return 6371 * 2 * Math.atan2(Math.sqrt(h), Math.sqrt(1 - h))
+}
+
+function distinctionRank(label) {
+  const text = label.toLowerCase()
+  if (text.includes('three') || text.includes('3 star')) return 0
+  if (text.includes('two') || text.includes('2 star')) return 1
+  if (text.includes('one') || text.includes('1 star')) return 2
+  if (text.includes('bib')) return 3
+  if (text.includes('green')) return 4
+  return 5
+}
+
+function normalizeRestaurant(raw, origin) {
+  const lat = firstNumber(raw.latitude, raw.lat, raw._geoloc?.lat, raw.location?.lat)
+  const lon = firstNumber(raw.longitude, raw.lon, raw.lng, raw._geoloc?.lng, raw.location?.lng)
+  const distinction = firstString(
+    raw.distinction,
+    raw.distinction_name,
+    raw.michelin_award,
+    raw.award,
+    raw.stars != null ? `${raw.stars} Stars` : '',
+  )
+  const cuisines = Array.isArray(raw.cuisines)
+    ? raw.cuisines.map((item) => firstString(item.name, item)).filter(Boolean).join(', ')
+    : firstString(raw.cuisine, raw.cuisine_type)
+  const item = {
+    id: firstString(raw.id, raw.objectID, raw.identifier, raw.slug, raw.name),
+    name: firstString(raw.name, raw.title),
+    distinction,
+    cuisine: cuisines,
+    price: firstString(raw.price, raw.price_band, raw.priceRange, raw.price_category),
+    city: firstString(raw.city, raw.city_name),
+    country: firstString(raw.country, raw.country_name),
+    url: guideUrl(raw.url || raw.link || raw.restaurant_path || raw.path || raw.website_url),
+    lat,
+    lon,
+    distanceKm: lat != null && lon != null && origin ? Number(haversineKm(origin, { lat, lon }).toFixed(1)) : null,
+  }
+  return item.name ? item : null
+}
+
+function normalizeHotel(raw) {
+  const item = {
+    id: firstString(raw.id, raw.objectID, raw.identifier, raw.slug, raw.name),
+    name: firstString(raw.name, raw.title),
+    city: firstString(raw.city, raw.city_name),
+    country: firstString(raw.country, raw.country_name),
+    distinction: firstString(raw.distinction, raw.award),
+    url: guideUrl(raw.url || raw.link || raw.hotel_path || raw.path),
+  }
+  return item.name ? item : null
+}
+
+function hotelCity(city) {
+  const slug = slugify(city)
+  if (slug === 'new-york' || slug === 'new-york-city') return 'nyc'
+  return slug
+}
+
+function hotelCountry(countryCode, countryName) {
+  return HOTEL_COUNTRY[countryCode] || slugify(countryName) || countryCode
+}
+
+export async function loadNearbyMichelin({ site, apiKey, cacheDir, refresh = false }) {
+  if (!site?.representative) {
+    return {
+      siteId: site.id,
+      place: null,
+      restaurants: [],
+      hotels: [],
+      retrievedAt: new Date().toISOString(),
+      source: 'anakin-michelin',
+      note: 'This site has no map location, so nearby Guide listings cannot be looked up.',
+    }
+  }
+
+  const cachePath = join(cacheDir, `${site.id}.json`)
+  const cached = !refresh && (await fileExists(cachePath)) ? await readJson(cachePath) : null
+  if (cached && Date.now() - Date.parse(cached.retrievedAt) < CACHE_MS) return cached
+
+  if (!apiKey) {
+    if (cached) return cached
+    throw new Error('Set ANAKIN_API_KEY in .env, then restart the app.')
+  }
+
+  const place = await reverseGeocode({
+    lat: site.representative.lat,
+    lon: site.representative.lon,
+    cacheDir,
+  })
+  const countryCode = place.countryCode || site.isoCodes?.[0] || ''
+  const city = place.city
+  if (!city && !countryCode) {
+    throw new Error('Could not resolve a city for this site.')
+  }
+
+  const restaurantData = await runWireAction({
+    actionId: 'act_guide_michelin_com_restaurant_search',
+    apiKey,
+    params: {
+      city: city || '',
+      country: countryCode || place.country,
+      hits_per_page: 20,
+      page: 0,
+    },
+  })
+  const hotelData = await runWireAction({
+    actionId: 'act_guide_michelin_com_hotel_list',
+    apiKey,
+    params: {
+      city: hotelCity(city),
+      country: hotelCountry(countryCode, place.country),
+      hits_per_page: 10,
+      page: 0,
+    },
+  })
+
+  const origin = site.representative
+  let restaurants = asArray(restaurantData)
+    .map((item) => normalizeRestaurant(item, origin))
+    .filter(Boolean)
+  const withDistance = restaurants.filter((item) => item.distanceKm != null)
+  if (withDistance.length) {
+    restaurants = withDistance
+      .filter((item) => item.distanceKm <= 50)
+      .sort((a, b) => distinctionRank(a.distinction) - distinctionRank(b.distinction) || a.distanceKm - b.distanceKm)
+  } else {
+    restaurants = restaurants.sort(
+      (a, b) => distinctionRank(a.distinction) - distinctionRank(b.distinction) || a.name.localeCompare(b.name),
+    )
+  }
+
+  const hotels = asArray(hotelData).map(normalizeHotel).filter(Boolean)
+  const result = {
+    siteId: site.id,
+    place: {
+      city,
+      country: place.country,
+      countryCode,
+    },
+    restaurants: restaurants.slice(0, 8),
+    hotels: hotels.slice(0, 5),
+    retrievedAt: new Date().toISOString(),
+    source: 'anakin-michelin',
+    license: 'MICHELIN Guide material is for personal, non-commercial use. Link to the official Guide page.',
+  }
+  await writeJson(cachePath, result)
+  return result
+}

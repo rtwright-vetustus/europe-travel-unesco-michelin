@@ -1,0 +1,72 @@
+import { join } from 'node:path'
+import { fileExists, readJson, writeJson } from './http.mjs'
+
+function first(value) {
+  if (Array.isArray(value)) return value.find((item) => typeof item === 'string' && item.trim()) || ''
+  return typeof value === 'string' ? value : ''
+}
+
+function allowedRights(url) {
+  const value = url.toLowerCase()
+  if (!value) return false
+  if (value.includes('publicdomain/mark') || value.includes('publicdomain/zero')) return true
+  if (value.includes('/licenses/by-nc') || value.includes('/licenses/by-nd')) return false
+  if (value.includes('/licenses/by-sa/')) return true
+  if (value.includes('/licenses/by/')) return true
+  return false
+}
+
+export async function loadParkImage({ park, apiKey, cacheDir, refresh = false }) {
+  if (!apiKey) {
+    throw new Error('Set EUROPEANA_API_KEY in .env, then restart the app.')
+  }
+  const cachePath = join(cacheDir, `${park.id}.json`)
+  if (!refresh && (await fileExists(cachePath))) {
+    return readJson(cachePath)
+  }
+
+  const url = new URL('https://api.europeana.eu/record/v2/search.json')
+  url.searchParams.set('wskey', apiKey)
+  url.searchParams.set('query', `${park.nameEnglish || park.name} ${park.countries[0] || ''}`.trim())
+  url.searchParams.set('qf', 'TYPE:IMAGE')
+  url.searchParams.set('reusability', 'open')
+  url.searchParams.set('profile', 'rich')
+  url.searchParams.set('rows', '12')
+
+  const response = await fetch(url, { signal: AbortSignal.timeout(30_000) })
+  if (response.status === 401 || response.status === 403) {
+    throw new Error('Europeana rejected the API key.')
+  }
+  if (!response.ok) {
+    throw new Error(`Europeana HTTP ${response.status}`)
+  }
+  const body = await response.json()
+  const item = (body.items ?? []).find((entry) => {
+    if (entry.previewNoDistribute) return false
+    const rights = first(entry.rights)
+    const preview = first(entry.edmPreview)
+    return Boolean(preview && allowedRights(rights))
+  })
+
+  const result = item
+    ? {
+        parkId: park.id,
+        image: {
+          title: first(item.title) || park.name,
+          previewUrl: first(item.edmPreview),
+          provider: first(item.dataProvider),
+          rights: first(item.rights),
+          guid: item.guid,
+        },
+        retrievedAt: new Date().toISOString(),
+        source: 'europeana',
+      }
+    : {
+        parkId: park.id,
+        image: null,
+        retrievedAt: new Date().toISOString(),
+        source: 'europeana',
+      }
+  await writeJson(cachePath, result)
+  return result
+}
