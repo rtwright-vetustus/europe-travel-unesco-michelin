@@ -33,6 +33,9 @@ const paths = {
   plus: 'M12 5v14M5 12h14',
   calendar: 'M4 6h16v14H4zM8 3v4m8-4v4M4 10h16',
   external: 'M14 4h6v6M10 14 20 4M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5',
+  download: 'M12 3v12m0 0-4-4m4 4 4-4M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2',
+  offline: 'M2 2l20 20M8.5 16.5a5 5 0 0 1 7 0M5 13a10 10 0 0 1 5.1-2.6M15.7 10.9A10 10 0 0 1 19 13M12 20h.01',
+  install: 'M12 3v10m0 0-3.5-3.5M12 13l3.5-3.5M5 16h14a2 2 0 0 1 2 2v1a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-1a2 2 0 0 1 2-2Z',
 }
 
 export function Icon({ name, size = 20 }: { name: keyof typeof paths; size?: number }) {

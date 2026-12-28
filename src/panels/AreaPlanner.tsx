@@ -20,7 +20,16 @@ import {
 } from '../data/localFeatures'
 import type { Site } from '../data/types'
 import type { Park } from '../data/loadParks'
+import type { PublicRegionPack } from '../offline/packStore'
+import {
+  formatBytes,
+  makeRegionPackId,
+  ONLINE_ONLY_NOTICES,
+  type DownloadProgress,
+  type PackSizeEstimate,
+} from '../offline/regionPacks'
 import './area.css'
+import './offline.css'
 
 type Props = {
   active: boolean
@@ -31,6 +40,15 @@ type Props = {
   localFeatures?: readonly LocalFeature[]
   parkStatus: string
   siteStatus: string
+  online?: boolean
+  offlinePacks?: readonly PublicRegionPack[]
+  offlineEstimate?: PackSizeEstimate | null
+  offlineDownloadingName?: string | null
+  offlineProgress?: DownloadProgress | null
+  offlineError?: string
+  onDownloadArea?: (area: Area) => Promise<unknown>
+  onCancelOfflineDownload?: () => void
+  onOpenOfflinePacks?: () => void
   onArea: (area: Area | null) => void
   onPick: () => void
   onClose: () => void
@@ -190,6 +208,15 @@ function Overview({
   localFeatures = [],
   parkStatus,
   siteStatus,
+  online = true,
+  offlinePacks = [],
+  offlineEstimate = null,
+  offlineDownloadingName = null,
+  offlineProgress = null,
+  offlineError = '',
+  onDownloadArea,
+  onCancelOfflineDownload,
+  onOpenOfflinePacks,
   onArea,
   onSite,
   onPark,
@@ -198,16 +225,23 @@ function Overview({
   const [tab, setTab] = useState<string>('UNESCO')
   const [result, setResult] = useState<{ area: Area; listings: Listing[]; error: string } | null>(null)
   const guide = result?.area === area ? result.listings : []
-  const status = result?.area === area ? result.error : 'Checking local Guide listings…'
+  const status = !online
+    ? ONLINE_ONLY_NOTICES.privateMichelin
+    : result?.area === area
+      ? result.error
+      : 'Checking local Guide listings…'
   const [local, setLocal] = useState<Listing[] | null>(null)
   const [localStatus, setLocalStatus] = useState('')
   const [liveAccess, setLiveAccess] = useState<LocalFeature[] | null>(null)
   const [accessStatus, setAccessStatus] = useState('')
   const request = useRef<AbortController | null>(null)
   const accessRequest = useRef<AbortController | null>(null)
+  const currentPackId = makeRegionPackId(area)
+  const existingPack = offlinePacks.find((pack) => pack.id === currentPackId) ?? null
+  const isDownloadingThis = Boolean(offlineProgress && offlineDownloadingName === area.name)
 
   useEffect(() => {
-    if (!active) return
+    if (!active || !online) return
     const controller = new AbortController()
     const ids = guideSites(sites, area).map((s) => s.id)
     cachedGuides(ids, controller.signal).then((guides) => {
@@ -217,7 +251,7 @@ function Overview({
       if (!controller.signal.aborted) setResult({ area, listings: [], error: 'The local MICHELIN Guide could not be loaded.' })
     })
     return () => controller.abort()
-  }, [active, area, sites])
+  }, [active, area, sites, online])
 
   useEffect(() => () => {
     request.current?.abort()
@@ -295,10 +329,19 @@ function Overview({
   }
 
   const localSearch = <>
-    <button className="local-search" disabled={localStatus === 'Searching…'} onClick={searchLocal}>
-      <Icon name="search" size={17} />Find food and hotels within 2 km
+    <button
+      className="local-search"
+      disabled={!online || localStatus === 'Searching…'}
+      onClick={searchLocal}
+    >
+      <Icon name="search" size={17} />
+      {online ? 'Find food and hotels within 2 km' : 'Live food & hotel search (online only)'}
     </button>
-    <p className="meta" role="status">{localStatus || 'Sends the centre point to OpenStreetMap for local restaurants and hotels.'}</p>
+    <p className="meta" role="status">
+      {!online
+        ? ONLINE_ONLY_NOTICES.liveListings
+        : localStatus || 'Sends the centre point to OpenStreetMap for local restaurants and hotels.'}
+    </p>
   </>
 
   return <div className="planner-body">
@@ -313,6 +356,81 @@ function Overview({
         onClick={() => onArea({ ...area, km })}>{km}</button>)}
       <span>km</span>
     </div>
+    {onDownloadArea && (
+      <div className="offline-download-box" aria-label="Offline region download">
+        <div className="offline-download-head">
+          <strong>
+            {existingPack ? 'Saved for offline use' : 'Download this area'}
+          </strong>
+          <span>
+            {existingPack
+              ? formatBytes(existingPack.storedBytes)
+              : offlineEstimate
+                ? `~${formatBytes(offlineEstimate.totalBytes)}`
+                : `${area.km} km`}
+          </span>
+        </div>
+        {offlineEstimate && (
+          <div className="offline-download-meta">
+            {offlineEstimate.counts.sites} UNESCO {offlineEstimate.counts.sites === 1 ? 'site' : 'sites'} (
+            {offlineEstimate.counts.locations} locations) · {offlineEstimate.counts.boundaries}{' '}
+            {offlineEstimate.counts.boundaries === 1 ? 'boundary' : 'boundaries'} ·{' '}
+            {offlineEstimate.counts.entrances} {offlineEstimate.counts.entrances === 1 ? 'entrance' : 'entrances'} ·{' '}
+            {offlineEstimate.counts.parks} open {offlineEstimate.counts.parks === 1 ? 'park' : 'parks'}
+            {offlineEstimate.archiveMode === 'protomaps-pmtiles'
+              ? ' · includes Protomaps v4 vector basemap'
+              : ' · rights-cleared regional data pack'}
+          </div>
+        )}
+        {isDownloadingThis && offlineProgress ? (
+          <div className="offline-progress-wrap" role="status" aria-live="polite">
+            <div
+              className="offline-progress-bar"
+              role="progressbar"
+              aria-label={`Downloading ${area.name}`}
+              aria-valuenow={offlineProgress.percent}
+              aria-valuemin={0}
+              aria-valuemax={100}
+            >
+              <div
+                className="offline-progress-fill"
+                style={{ width: `${offlineProgress.percent}%` }}
+              />
+            </div>
+            <div className="offline-progress-row">
+              <span>{offlineProgress.message}</span>
+              {onCancelOfflineDownload && (
+                <button type="button" onClick={onCancelOfflineDownload}>
+                  Cancel
+                </button>
+              )}
+            </div>
+          </div>
+        ) : (
+          <div className="offline-download-actions">
+            <button
+              type="button"
+              className="primary"
+              disabled={Boolean(offlineDownloadingName)}
+              onClick={() => void onDownloadArea(area)}
+            >
+              <Icon name={existingPack ? 'sync' : 'download'} size={16} />
+              {existingPack ? 'Update offline area' : 'Download this area'}
+            </button>
+            {onOpenOfflinePacks && (
+              <button type="button" onClick={onOpenOfflinePacks}>
+                Offline packs ({offlinePacks.length})
+              </button>
+            )}
+          </div>
+        )}
+        {offlineError && (
+          <div className="personal-alert error" role="alert" style={{ marginTop: 0 }}>
+            {offlineError}
+          </div>
+        )}
+      </div>
+    )}
     <div className="categories" role="group" aria-label="Area overview">
       {sections.map(([label, icon], i) => <button key={label} aria-pressed={tab === label} onClick={() => setTab(label)}>
         <span><Icon name={icon} size={17} />{counts[i]}</span>{label}
@@ -356,12 +474,21 @@ function Overview({
       </p>
       <button
         className="local-search"
-        disabled={accessStatus.startsWith('Searching')}
+        disabled={!online || accessStatus.startsWith('Searching')}
         onClick={searchLocalAccess}
       >
-        <Icon name="search" size={17} />Find entrances, parking &amp; paths within 2 km
+        <Icon name="search" size={17} />
+        {online
+          ? 'Find entrances, parking & paths within 2 km'
+          : 'Live 2 km entrance search (online only)'}
       </button>
-      {accessStatus ? <p className="meta" role="status">{accessStatus}</p> : null}
+      {!online ? (
+        <p className="meta" role="status">
+          Showing preloaded &amp; downloaded entrances offline. {ONLINE_ONLY_NOTICES.liveListings}
+        </p>
+      ) : accessStatus ? (
+        <p className="meta" role="status">{accessStatus}</p>
+      ) : null}
       {nearbyAccess.length ? (
         nearbyAccess.slice(0, 24).map((feature) => (
           <div key={feature.id} className="stop-row">

@@ -1,5 +1,11 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type RefObject } from 'react'
-import { Map as MapLibreMap, NavigationControl, ScaleControl, setWorkerUrl } from 'maplibre-gl'
+import {
+  Map as MapLibreMap,
+  NavigationControl,
+  ScaleControl,
+  addProtocol,
+  setWorkerUrl,
+} from 'maplibre-gl'
 import type { GeoJSONSource, MapMouseEvent } from 'maplibre-gl'
 import workerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?worker&url'
 import 'maplibre-gl/dist/maplibre-gl.css'
@@ -10,6 +16,8 @@ import type { MapView, Site } from '../data/types'
 import { viewBounds } from '../data/filters'
 import { circle, type Area, type Point } from '../data/area'
 import { computeRouteBounds, routeToGeoJSON, type PlannedRoute } from '../data/routing'
+import { registerPmtilesMapLibreProtocol } from '../offline/pmtilesProtocol'
+import type { OfflineStyleBuildResult } from '../offline/protomapsStyle'
 import { Icon } from '../Icon'
 import {
   computeMapPadding,
@@ -56,6 +64,7 @@ import {
 } from './terrain3d'
 
 setWorkerUrl(workerUrl)
+void registerPmtilesMapLibreProtocol(addProtocol)
 
 const DEFAULT_3D_STATE: Effective3DState = {
   terrain: false,
@@ -100,6 +109,8 @@ type Props = {
   activeRoute?: PlannedRoute | null
   activeRouteStale?: boolean
   routeFitKey?: number
+  /** Stage 3B offline Protomaps v4 / local data-pack style when offline */
+  offlineStyleResult?: OfflineStyleBuildResult | null
 }
 
 function areaSignature(area: Area | null): string {
@@ -168,10 +179,18 @@ export function HeritageMap({
   activeRoute = null,
   activeRouteStale = false,
   routeFitKey = 0,
+  offlineStyleResult = null,
 }: Props) {
   const containerRef = useRef<HTMLDivElement | null>(null)
   const mapRef = useRef<MapLibreMap | null>(null)
   const [providerNotice, setProviderNotice] = useState('')
+  const [dismissedOfflineNotice, setDismissedOfflineNotice] = useState<string | null>(null)
+  const effectiveProviderNotice =
+    providerNotice ||
+    (offlineStyleResult?.fallbackNotice &&
+    offlineStyleResult.fallbackNotice !== dismissedOfflineNotice
+      ? offlineStyleResult.fallbackNotice
+      : '')
 
   // Selected component tracking (preserved across return/sheet toggles for serial sites)
   const [selectedComponent, setSelectedComponent] = useState<{
@@ -259,6 +278,10 @@ export function HeritageMap({
   const prevRegionFitKeyRef = useRef(regionFitKey)
   const prevAreaSigRef = useRef(areaSignature(area))
   const currentStyleRef = useRef<BaseStyleId>(baseStyle)
+  const currentOfflineStyleKeyRef = useRef<string>(
+    offlineStyleResult ? `${offlineStyleResult.mode}:${offlineStyleResult.effectiveStyleId}` : 'online',
+  )
+  const initialOfflineStyleRef = useRef<OfflineStyleBuildResult | null>(offlineStyleResult)
 
   useEffect(() => {
     onSelectRef.current = onSelect
@@ -462,11 +485,17 @@ export function HeritageMap({
   useEffect(() => {
     if (!containerRef.current || mapRef.current) return
     const initialStyle = getBaseStyle(currentStyleRef.current)
+    const initialOffline = initialOfflineStyleRef.current
 
     const map = new MapLibreMap({
       container: containerRef.current,
-      style: initialStyle.styleUrl,
-      transformStyle: (prev, next) => getBaseStyle(currentStyleRef.current).transformStyle(prev, next),
+      style: initialOffline ? initialOffline.style : initialStyle.styleUrl,
+      ...(initialOffline
+        ? {}
+        : {
+            transformStyle: (prev, next) =>
+              getBaseStyle(currentStyleRef.current).transformStyle(prev, next),
+          }),
       fadeDuration: 0,
       center: [10, 50],
       zoom: 3.4,
@@ -725,18 +754,31 @@ export function HeritageMap({
     }
   }, [])
 
-  // Stage 2 base style switcher — preserves camera, selection, filters, area, overlays & 3D
+  // Stage 2 & 3B base style switcher — preserves camera, selection, filters, area, overlays & 3D
   useEffect(() => {
     const map = mapRef.current
-    if (!map || currentStyleRef.current === baseStyle) return
+    if (!map) return
+    const nextOfflineKey = offlineStyleResult
+      ? `${offlineStyleResult.mode}:${offlineStyleResult.effectiveStyleId}`
+      : 'online'
+    if (
+      currentStyleRef.current === baseStyle &&
+      currentOfflineStyleKeyRef.current === nextOfflineKey
+    ) {
+      return
+    }
     currentStyleRef.current = baseStyle
-    const nextStyle = getBaseStyle(baseStyle)
-    setProviderNotice('')
+    currentOfflineStyleKeyRef.current = nextOfflineKey
     cameraHoldRef.current = true
+    if (offlineStyleResult) {
+      map.setStyle(offlineStyleResult.style)
+      return
+    }
+    const nextStyle = getBaseStyle(baseStyle)
     map.setStyle(nextStyle.styleUrl, {
       transformStyle: (prev, next) => nextStyle.transformStyle(prev, next),
     })
-  }, [baseStyle])
+  }, [baseStyle, offlineStyleResult])
 
   // Apply optional 3D terrain & 3D buildings with safe 2D fallback
   useEffect(() => {
@@ -1038,14 +1080,19 @@ export function HeritageMap({
         aria-label="Heritage and national parks atlas map"
       />
 
-      {providerNotice && !onPick && (
+      {effectiveProviderNotice && !onPick && (
         <div className="map-provider-notice" role="status" aria-live="polite">
           <Icon name="warning" size={17} />
-          <span>{providerNotice}</span>
+          <span>{effectiveProviderNotice}</span>
           <button
             type="button"
             aria-label="Dismiss map notice"
-            onClick={() => setProviderNotice('')}
+            onClick={() => {
+              setProviderNotice('')
+              if (offlineStyleResult?.fallbackNotice) {
+                setDismissedOfflineNotice(offlineStyleResult.fallbackNotice)
+              }
+            }}
           >
             <Icon name="close" size={16} />
           </button>
