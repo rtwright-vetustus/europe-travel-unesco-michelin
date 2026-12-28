@@ -10,7 +10,7 @@ import { viewBounds } from '../data/filters'
 setWorkerUrl(workerUrl)
 
 const CATEGORY_COLOR: Record<string, string> = {
-  Cultural: '#8a5a32',
+  Cultural: '#1a4fd8',
   Natural: '#2f6b4f',
   Mixed: '#1f6f78',
 }
@@ -20,21 +20,25 @@ const EMPTY: FeatureCollection = { type: 'FeatureCollection', features: [] }
 
 type Props = {
   sites: Site[]
+  fitSites: Site[]
   selectedId: string
   view: MapView
+  regionFitKey: number
   onSelect: (id: string) => void
   parks: Park[]
   parkPolygons: FeatureCollection
   parkPoints: FeatureCollection
   parkOutlines: FeatureCollection
+  parkFitOutlines: FeatureCollection
   parkTrails: FeatureCollection
   selectedParkId: string
   showSites: boolean
   showParks: boolean
   onSelectPark: (id: string) => void
+  sheetOpen: boolean
 }
 
-function siteCollection(sites: Site[]) {
+function siteCollection(sites: Site[], selectedId: string) {
   return {
     type: 'FeatureCollection' as const,
     features: sites
@@ -50,19 +54,15 @@ function siteCollection(sites: Site[]) {
           name: site.name,
           category: site.category,
           danger: site.danger ? 1 : 0,
+          selected: site.id === selectedId ? 1 : 0,
         },
       })),
   }
 }
 
 function componentCollection(sites: Site[], selectedId: string, zoom: number) {
-  const showAll = zoom >= 6.5
+  if (zoom < 6.5) return { type: 'FeatureCollection' as const, features: [] }
   const features = sites.flatMap((site) => {
-    if (selectedId) {
-      if (site.id !== selectedId) return []
-    } else if (!showAll) {
-      return []
-    }
     return site.components.map((point) => ({
       type: 'Feature' as const,
       geometry: { type: 'Point' as const, coordinates: [point.lon, point.lat] },
@@ -116,25 +116,40 @@ function parkBounds(park: Park, outlines: FeatureCollection) {
 
 export function HeritageMap({
   sites,
+  fitSites,
   selectedId,
   view,
+  regionFitKey,
   onSelect,
   parks,
   parkPolygons,
   parkPoints,
   parkOutlines,
+  parkFitOutlines,
   parkTrails,
   selectedParkId,
   showSites,
   showParks,
   onSelectPark,
+  sheetOpen,
 }: Props) {
+  const sheetOpenRef = useRef(sheetOpen)
   const containerRef = useRef<HTMLDivElement | null>(null)
   const mapRef = useRef<Map | null>(null)
   const onSelectRef = useRef(onSelect)
   const onSelectParkRef = useRef(onSelectPark)
   const showParksRef = useRef(showParks)
   const showSitesRef = useRef(showSites)
+  const selectedIdRef = useRef(selectedId)
+  const selectedParkIdRef = useRef(selectedParkId)
+  const fitSitesRef = useRef(fitSites)
+  const parksRef = useRef(parks)
+  const parkFitOutlinesRef = useRef(parkFitOutlines)
+  const cameraHoldRef = useRef(false)
+  const fittedViewRef = useRef<MapView | null>(null)
+  const prevSiteRef = useRef(selectedId)
+  const prevParkRef = useRef(selectedParkId)
+  const prevRegionFitKeyRef = useRef(regionFitKey)
 
   useEffect(() => {
     onSelectRef.current = onSelect
@@ -150,20 +165,55 @@ export function HeritageMap({
   }, [showParks, showSites])
 
   useEffect(() => {
+    selectedIdRef.current = selectedId
+    selectedParkIdRef.current = selectedParkId
+  }, [selectedId, selectedParkId])
+
+  useEffect(() => {
+    fitSitesRef.current = fitSites
+    parksRef.current = parks
+    parkFitOutlinesRef.current = parkFitOutlines
+  }, [fitSites, parks, parkFitOutlines])
+
+  useEffect(() => {
+    sheetOpenRef.current = sheetOpen
+  }, [sheetOpen])
+
+  useEffect(() => {
     if (!containerRef.current || mapRef.current) return
     const map = new Map({
       container: containerRef.current,
       style: 'https://tiles.openfreemap.org/styles/liberty',
       center: [10, 50],
       zoom: 3.4,
+      minZoom: 0,
+      maxZoom: 16,
+      maxPitch: 0,
+      pitchWithRotate: false,
+      dragRotate: false,
+      renderWorldCopies: false,
+      attributionControl: { compact: true },
+      canvasContextAttributes: { antialias: true },
     })
-    map.addControl(new NavigationControl({ showCompass: false }), 'top-right')
+    map.addControl(new NavigationControl({ showCompass: false, visualizePitch: false }), 'bottom-right')
+    map.touchZoomRotate.disableRotation()
+    map.keyboard.disableRotation()
     mapRef.current = map
+    map.getContainer().querySelector('.maplibregl-ctrl-attrib')?.classList.remove('maplibregl-compact-show')
+
+    const pinMercator = () => {
+      if (!map.isStyleLoaded()) return
+      map.setProjection({ type: 'mercator' })
+    }
+    map.on('style.load', pinMercator)
 
     map.on('load', () => {
+      pinMercator()
+      map.resize()
+      map.getContainer().querySelector('.maplibregl-ctrl-attrib')?.classList.remove('maplibregl-compact-show')
       map.addSource('sites', {
         type: 'geojson',
-        data: siteCollection([]),
+        data: siteCollection([], ''),
         cluster: true,
         clusterRadius: 46,
         clusterMaxZoom: 8,
@@ -187,25 +237,31 @@ export function HeritageMap({
         id: 'park-fill',
         type: 'fill',
         source: 'parks',
-        paint: { 'fill-color': PARK_COLOR, 'fill-opacity': 0.28 },
+        paint: { 'fill-color': PARK_COLOR, 'fill-opacity': 0.32 },
       })
       map.addLayer({
         id: 'park-outline',
         type: 'line',
         source: 'parks',
-        paint: { 'line-color': PARK_COLOR, 'line-width': 1.5 },
+        paint: { 'line-color': PARK_COLOR, 'line-width': ['interpolate', ['linear'], ['zoom'], 6, 1.2, 10, 2.2] },
+      })
+      map.addLayer({
+        id: 'park-osm-fill',
+        type: 'fill',
+        source: 'park-osm-outlines',
+        paint: { 'fill-color': PARK_COLOR, 'fill-opacity': 0.18 },
       })
       map.addLayer({
         id: 'park-osm-outline',
         type: 'line',
         source: 'park-osm-outlines',
-        paint: { 'line-color': PARK_COLOR, 'line-width': 1.5, 'line-dasharray': [2, 1] },
+        paint: { 'line-color': PARK_COLOR, 'line-width': ['interpolate', ['linear'], ['zoom'], 6, 1.2, 10, 2.2], 'line-dasharray': [2, 1] },
       })
       map.addLayer({
         id: 'park-trails',
         type: 'line',
         source: 'park-trails',
-        paint: { 'line-color': '#3f4a32', 'line-width': 1.5 },
+        paint: { 'line-color': '#3f4a32', 'line-width': ['interpolate', ['linear'], ['zoom'], 8, 1.2, 12, 2.4] },
       })
       map.addLayer({
         id: 'park-clusters',
@@ -238,8 +294,8 @@ export function HeritageMap({
         filter: ['!', ['has', 'point_count']],
         paint: {
           'circle-color': PARK_COLOR,
-          'circle-radius': 6,
-          'circle-stroke-width': 1,
+          'circle-radius': ['interpolate', ['linear'], ['zoom'], 3, 5, 8, 7, 12, 9],
+          'circle-stroke-width': 1.5,
           'circle-stroke-color': '#ffffff',
         },
       })
@@ -281,8 +337,13 @@ export function HeritageMap({
             'Mixed', CATEGORY_COLOR.Mixed,
             CATEGORY_COLOR.Cultural,
           ],
-          'circle-radius': 6,
-          'circle-stroke-width': ['case', ['==', ['get', 'danger'], 1], 3, 1],
+          'circle-radius': [
+            'case',
+            ['==', ['get', 'selected'], 1],
+            8,
+            ['interpolate', ['linear'], ['zoom'], 3, 5, 8, 7, 12, 9],
+          ],
+          'circle-stroke-width': ['case', ['==', ['get', 'selected'], 1], 3, ['case', ['==', ['get', 'danger'], 1], 3, 1.5]],
           'circle-stroke-color': ['case', ['==', ['get', 'danger'], 1], '#9b2c2c', '#ffffff'],
         },
       })
@@ -307,7 +368,7 @@ export function HeritageMap({
       map.on('click', async (event: MapMouseEvent) => {
         const siteLayers = ['site-points', 'component-points', 'site-clusters'].filter((id) => map.getLayer(id))
         const parkPointLayers = ['park-points', 'park-clusters'].filter((id) => map.getLayer(id))
-        const parkAreaLayers = ['park-fill', 'park-outline', 'park-osm-outline'].filter((id) => map.getLayer(id))
+        const parkAreaLayers = ['park-fill', 'park-outline', 'park-osm-fill', 'park-osm-outline'].filter((id) => map.getLayer(id))
 
         if (showSitesRef.current && siteLayers.length) {
           const siteHits = map.queryRenderedFeatures(event.point, { layers: siteLayers })
@@ -348,7 +409,7 @@ export function HeritageMap({
         }
       })
 
-      for (const layer of ['site-clusters', 'site-points', 'component-points', 'park-clusters', 'park-points', 'park-fill', 'park-outline', 'park-osm-outline']) {
+      for (const layer of ['site-clusters', 'site-points', 'component-points', 'park-clusters', 'park-points', 'park-fill', 'park-outline', 'park-osm-fill', 'park-osm-outline']) {
         map.on('mouseenter', layer, () => {
           map.getCanvas().style.cursor = 'pointer'
         })
@@ -359,6 +420,7 @@ export function HeritageMap({
     })
 
     return () => {
+      map.off('style.load', pinMercator)
       map.remove()
       mapRef.current = null
     }
@@ -377,14 +439,14 @@ export function HeritageMap({
       const trailSource = map.getSource('park-trails') as GeoJSONSource | undefined
       if (!siteSource || !componentSource || !parkSource || !parkPointSource || !outlineSource || !trailSource) return
       const zoom = map.getZoom()
-      siteSource.setData(siteCollection(sites))
+      siteSource.setData(siteCollection(sites, selectedId))
       componentSource.setData(componentCollection(sites, selectedId, zoom))
       parkSource.setData(parkPolygons)
       parkPointSource.setData(parkPoints)
       outlineSource.setData(parkOutlines)
       trailSource.setData(selectedParkId ? parkTrails : EMPTY)
 
-      const showSitePoints = showSites && zoom < 6.5 && !selectedId
+      const showSitePoints = showSites && zoom < 6.5
       const showParkClusters = showParks && zoom < 6
       const showParkPolygons = showParks && zoom >= 6
       map.setLayoutProperty('site-clusters', 'visibility', showSitePoints ? 'visible' : 'none')
@@ -402,6 +464,9 @@ export function HeritageMap({
       )
       map.setLayoutProperty('park-fill', 'visibility', showParkPolygons ? 'visible' : 'none')
       map.setLayoutProperty('park-outline', 'visibility', showParkPolygons ? 'visible' : 'none')
+      if (map.getLayer('park-osm-fill')) {
+        map.setLayoutProperty('park-osm-fill', 'visibility', showParkPolygons ? 'visible' : 'none')
+      }
       map.setLayoutProperty('park-osm-outline', 'visibility', showParkPolygons ? 'visible' : 'none')
       map.setLayoutProperty('park-trails', 'visibility', showParks && selectedParkId ? 'visible' : 'none')
     }
@@ -417,53 +482,115 @@ export function HeritageMap({
   useEffect(() => {
     const map = mapRef.current
     if (!map) return
-    const duration = window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 600
-    const selectedPark = parks.find((park) => park.id === selectedParkId)
-    if (selectedPark) {
-      const bounds = parkBounds(selectedPark, parkOutlines)
-      if (bounds) {
+
+    const fitPadding = () => {
+      const narrow = window.matchMedia('(max-width: 960px)').matches
+      if (!narrow) return { top: 36, right: 392, bottom: 56, left: 368 }
+      return sheetOpenRef.current
+        ? { top: 56, right: 28, bottom: Math.round(window.innerHeight * 0.42) + 16, left: 28 }
+        : { top: 56, right: 28, bottom: 72, left: 28 }
+    }
+
+    const fitCurrentView = (duration: number) => {
+      map.resize()
+      if (!map.isStyleLoaded()) return
+      map.setProjection({ type: 'mercator' })
+      const padding = fitPadding()
+      const selectedPark = parksRef.current.find((park) => park.id === selectedParkId)
+      if (selectedPark) {
+        const bounds = parkBounds(selectedPark, parkFitOutlinesRef.current)
+        if (bounds) {
+          fittedViewRef.current = view
+          cameraHoldRef.current = false
+          map.fitBounds(
+            [
+              [bounds.west, bounds.south],
+              [bounds.east, bounds.north],
+            ],
+            { padding, maxZoom: 10, duration },
+          )
+          return
+        }
+      }
+      const selected = fitSitesRef.current.find((site) => site.id === selectedId)
+      if (selected?.components.length) {
+        const points = selected.components.filter((point) => point.inRegion)
+        const use = points.length ? points : selected.components
+        const lons = use.map((point) => point.lon)
+        const lats = use.map((point) => point.lat)
+        fittedViewRef.current = view
+        cameraHoldRef.current = false
         map.fitBounds(
           [
-            [bounds.west, bounds.south],
-            [bounds.east, bounds.north],
+            [Math.min(...lons), Math.min(...lats)],
+            [Math.max(...lons), Math.max(...lats)],
           ],
-          { padding: 48, maxZoom: 10, duration },
+          { padding, maxZoom: 8, duration },
         )
         return
       }
-    }
-    const selected = sites.find((site) => site.id === selectedId)
-    if (selected?.components.length) {
-      const points = selected.components.filter((point) => point.inRegion)
-      const use = points.length ? points : selected.components
-      const lons = use.map((point) => point.lon)
-      const lats = use.map((point) => point.lat)
+      if (cameraHoldRef.current && fittedViewRef.current === view) return
+      fittedViewRef.current = view
+      cameraHoldRef.current = false
+      const bounds = viewBounds(view)
+      if (bounds) {
+        map.fitBounds(bounds, { padding, duration: 0 })
+        return
+      }
+      const mapped = fitSitesRef.current.filter((site) => site.representative)
+      if (!mapped.length) return
+      const lons = mapped.map((site) => site.representative!.lon)
+      const lats = mapped.map((site) => site.representative!.lat)
       map.fitBounds(
         [
           [Math.min(...lons), Math.min(...lats)],
           [Math.max(...lons), Math.max(...lats)],
         ],
-        { padding: 48, maxZoom: 8, duration },
+        { padding, duration: 0 },
       )
-      return
     }
-    const bounds = viewBounds(view)
-    if (bounds) {
-      map.fitBounds(bounds, { padding: 24, duration: 0 })
-      return
+
+    const hadSelection = Boolean(prevSiteRef.current || prevParkRef.current)
+    const hasSelection = Boolean(selectedId || selectedParkId)
+    const regionFitRequested = prevRegionFitKeyRef.current !== regionFitKey
+    prevRegionFitKeyRef.current = regionFitKey
+    if (regionFitRequested || (fittedViewRef.current !== null && fittedViewRef.current !== view)) {
+      cameraHoldRef.current = false
+    } else if (hadSelection && !hasSelection) {
+      cameraHoldRef.current = true
     }
-    const mapped = sites.filter((site) => site.representative)
-    if (!mapped.length) return
-    const lons = mapped.map((site) => site.representative!.lon)
-    const lats = mapped.map((site) => site.representative!.lat)
-    map.fitBounds(
-      [
-        [Math.min(...lons), Math.min(...lats)],
-        [Math.max(...lons), Math.max(...lats)],
-      ],
-      { padding: 24, duration: 0 },
-    )
-  }, [view, selectedId, sites, selectedParkId, parks, parkOutlines])
+    if (hasSelection) cameraHoldRef.current = false
+    prevSiteRef.current = selectedId
+    prevParkRef.current = selectedParkId
+
+    const duration = window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 600
+    const run = () => fitCurrentView(duration)
+    if (map.isStyleLoaded()) run()
+    else {
+      map.once('style.load', run)
+      map.once('load', run)
+    }
+    map.once('idle', run)
+
+    const onResize = () => {
+      map.resize()
+      if (!map.isStyleLoaded()) return
+      if (cameraHoldRef.current) return
+      if (!selectedIdRef.current && !selectedParkIdRef.current) {
+        fitCurrentView(0)
+      }
+    }
+    window.addEventListener('resize', onResize)
+    const observer = new ResizeObserver(onResize)
+    observer.observe(map.getContainer())
+    return () => {
+      map.off('load', run)
+      map.off('style.load', run)
+      map.off('idle', run)
+      window.removeEventListener('resize', onResize)
+      observer.disconnect()
+    }
+  }, [view, selectedId, selectedParkId, sheetOpen, fitSites, parks, parkFitOutlines, regionFitKey])
 
   return <div ref={containerRef} className="map-canvas" role="application" aria-label="Heritage and national parks map" />
 }

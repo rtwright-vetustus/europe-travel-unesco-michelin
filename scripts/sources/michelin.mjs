@@ -22,9 +22,10 @@ function slugify(value) {
 function asArray(value) {
   if (Array.isArray(value)) return value
   if (!value || typeof value !== 'object') return []
-  for (const key of ['restaurants', 'hotels', 'hits', 'results', 'items', 'data', 'listings']) {
+  for (const key of ['restaurants', 'hotels', 'hits', 'results', 'items', 'listings']) {
     if (Array.isArray(value[key])) return value[key]
   }
+  if (value.data) return asArray(value.data)
   return []
 }
 
@@ -44,10 +45,10 @@ function firstNumber(...values) {
   return null
 }
 
-function guideUrl(pathOrUrl) {
+function listingUrl(pathOrUrl) {
   const value = firstString(pathOrUrl)
   if (!value) return ''
-  if (value.startsWith('https://guide.michelin.com/')) return value
+  if (value.startsWith('https://')) return value
   if (value.startsWith('/')) return `https://guide.michelin.com${value}`
   return ''
 }
@@ -95,7 +96,7 @@ function normalizeRestaurant(raw, origin) {
     price: firstString(raw.price, raw.price_band, raw.priceRange, raw.price_category),
     city: firstString(raw.city, raw.city_name),
     country: firstString(raw.country, raw.country_name),
-    url: guideUrl(raw.url || raw.link || raw.restaurant_path || raw.path || raw.website_url),
+    url: listingUrl(raw.url || raw.link || raw.restaurant_path || raw.path || raw.website_url),
     lat,
     lon,
     distanceKm: lat != null && lon != null && origin ? Number(haversineKm(origin, { lat, lon }).toFixed(1)) : null,
@@ -110,7 +111,7 @@ function normalizeHotel(raw) {
     city: firstString(raw.city, raw.city_name),
     country: firstString(raw.country, raw.country_name),
     distinction: firstString(raw.distinction, raw.award),
-    url: guideUrl(raw.url || raw.link || raw.hotel_path || raw.path),
+    url: listingUrl(raw.url || raw.link || raw.hotel_path || raw.path),
   }
   return item.name ? item : null
 }
@@ -158,6 +159,13 @@ export async function loadNearbyMichelin({ site, apiKey, cacheDir, refresh = fal
     throw new Error('Could not resolve a city for this site.')
   }
 
+  const hotelPlace = await reverseGeocode({
+    lat: site.representative.lat,
+    lon: site.representative.lon,
+    cacheDir,
+    language: 'en',
+  })
+
   const restaurantData = await runWireAction({
     actionId: 'act_guide_michelin_com_restaurant_search',
     apiKey,
@@ -172,8 +180,8 @@ export async function loadNearbyMichelin({ site, apiKey, cacheDir, refresh = fal
     actionId: 'act_guide_michelin_com_hotel_list',
     apiKey,
     params: {
-      city: hotelCity(city),
-      country: hotelCountry(countryCode, place.country),
+      city: hotelCity(hotelPlace.city || city),
+      country: hotelCountry(countryCode, hotelPlace.country || place.country),
       hits_per_page: 10,
       page: 0,
     },
