@@ -1,12 +1,33 @@
 {
-  "retrievedAt": "2026-12-28T14:42:02.724Z",
-  "xmlRows": 1273,
-  "eurNaSites": 591,
-  "mappedSites": 591,
+  "retrievedAt": "2026-12-28T17:47:37.662Z",
+  "source": {
+    "name": "UNESCO World Heritage List (Open Data Hub whc001)",
+    "url": "https://data.unesco.org/explore/dataset/whc001/",
+    "license": "CC BY-SA 4.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0/",
+    "attribution": "UNESCO World Heritage List via UNESCO Open Data Hub (whc001), licensed CC BY-SA 4.0. Derived dataset published under CC BY-SA 4.0."
+  },
+  "datahubRows": 1273,
+  "eurNaAdminSites": 591,
+  "totalSites": 663,
+  "mappedSites": 663,
   "unmappedIds": [],
-  "componentPoints": 3744,
-  "withImage": 574,
-  "withExtract": 576,
+  "componentPoints": 4271,
+  "europeSites": 474,
+  "europeLocations": 3702,
+  "northAmericaSites": 123,
+  "northAmericaLocations": 363,
+  "sharedEuropeNorthAmericaSites": 1,
+  "sharedSiteIds": [
+    "1468"
+  ],
+  "outsideEuropeAndNorthAmericaSites": 67,
+  "outsideEuropeAndNorthAmericaLocations": 206,
+  "displacedRepresentativesOver50km": 0,
+  "maxRepresentativeDisplacementKm": 0,
+  "withImage": 637,
+  "withExtract": 648,
   "unitedStates": 27,
-  "canada": 22
+  "canada": 22,
+  "mexico": 36
 }
