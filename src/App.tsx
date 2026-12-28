@@ -48,9 +48,11 @@ export default function App() {
   const [trailsStatus, setTrailsStatus] = useState('')
   const [trailsParkId, setTrailsParkId] = useState('')
   const [filters, setFilters] = useState<Filters>(() => filtersFromSearch(window.location.search))
-  const [sheet, setSheet] = useState<'list' | 'detail'>(() => {
+  const [regionFitKey, setRegionFitKey] = useState(0)
+  const [sheet, setSheet] = useState<'map' | 'list' | 'detail'>(() => {
     const initial = filtersFromSearch(window.location.search)
-    return initial.site || initial.park ? 'detail' : 'list'
+    if (initial.site || initial.park) return 'detail'
+    return window.matchMedia('(max-width: 960px)').matches ? 'map' : 'list'
   })
 
   useEffect(() => {
@@ -113,10 +115,12 @@ export default function App() {
 
   const visible = useMemo(() => applyFilters(sites, filters), [sites, filters])
   const visibleParks = useMemo(() => applyParkFilters(parks, filters), [parks, filters])
-  const visibleParkIds = useMemo(() => new Set(visibleParks.map((park) => park.id)), [visibleParks])
-  const visibleParkPolygons = useMemo(() => filterParkCollection(parkPolygons, visibleParkIds), [parkPolygons, visibleParkIds])
-  const visibleParkPoints = useMemo(() => filterParkCollection(parkPoints, visibleParkIds), [parkPoints, visibleParkIds])
-  const visibleParkOutlines = useMemo(() => filterParkCollection(parkOutlines, visibleParkIds), [parkOutlines, visibleParkIds])
+  const dataset = activeDataset(filters)
+  const mapParks = dataset === 'parks' ? visibleParks : parks
+  const mapParkIds = useMemo(() => new Set(mapParks.map((park) => park.id)), [mapParks])
+  const visibleParkPolygons = useMemo(() => filterParkCollection(parkPolygons, mapParkIds), [parkPolygons, mapParkIds])
+  const visibleParkPoints = useMemo(() => filterParkCollection(parkPoints, mapParkIds), [parkPoints, mapParkIds])
+  const visibleParkOutlines = useMemo(() => filterParkCollection(parkOutlines, mapParkIds), [parkOutlines, mapParkIds])
   const selected = sites.find((site) => site.id === filters.site) ?? null
   const selectedPark = parks.find((park) => park.id === filters.park) ?? null
   const trailsReady = Boolean(filters.park) && trailsParkId === filters.park
@@ -125,7 +129,6 @@ export default function App() {
   const countries = useMemo(() => uniqueCountries(sites), [sites])
   const parkCountries = useMemo(() => uniqueParkCountries(parks), [parks])
   const years = useMemo(() => (sites.length ? yearBounds(sites) : { min: 1978, max: 2026 }), [sites])
-  const dataset = activeDataset(filters)
   const showParkLayers = parksVisible(filters)
   const showSiteLayers = sitesVisible(filters)
 
@@ -144,6 +147,7 @@ export default function App() {
   }
 
   function changeView(view: Filters['view']) {
+    setRegionFitKey((current) => current + 1)
     if (view === 'north-america') {
       update({ view, site: '', park: '', dataset: 'sites' })
       return
@@ -167,7 +171,13 @@ export default function App() {
 
   return (
     <div className="app">
-      <a className="skip-link" href="#site-list">Skip to list</a>
+      <a
+        className="skip-link"
+        href="#site-list"
+        onClick={() => setSheet('list')}
+      >
+        Skip to list
+      </a>
       <header className="header">
         <div className="header-row">
           <div className="brand">
@@ -225,6 +235,7 @@ export default function App() {
 
       <div className="workspace">
         <aside id="site-list" className={`panel ${sheet === 'list' ? 'open' : ''}`}>
+          <div className="sheet-handle" aria-hidden="true" />
           <div className="dataset-switch" role="group" aria-label="Dataset">
             <button
               type="button"
@@ -272,21 +283,25 @@ export default function App() {
         <div className="map-wrap">
           <HeritageMap
             sites={visible}
+            fitSites={sites}
             selectedId={filters.site}
             view={filters.view}
+            regionFitKey={regionFitKey}
             onSelect={selectSite}
-            parks={visibleParks}
+            parks={parks}
             parkPolygons={visibleParkPolygons}
             parkPoints={visibleParkPoints}
             parkOutlines={visibleParkOutlines}
+            parkFitOutlines={parkOutlines}
             parkTrails={visibleTrails}
             selectedParkId={filters.park}
             showSites={showSiteLayers}
             showParks={showParkLayers}
             onSelectPark={selectPark}
+            sheetOpen={sheet !== 'map'}
           />
           <div className="legend" aria-label="Map legend">
-            <div><span className="swatch" style={{ background: '#8a5a32' }} />Cultural</div>
+            <div><span className="swatch" style={{ background: 'var(--cultural)' }} />Cultural</div>
             <div><span className="swatch" style={{ background: '#2f6b4f' }} />Natural</div>
             <div><span className="swatch" style={{ background: '#1f6f78' }} />Mixed</div>
             <div><span className="swatch" style={{ background: '#fff', border: '2px solid #9b2c2c' }} />In danger</div>
@@ -294,12 +309,28 @@ export default function App() {
               <div><span className="swatch park-swatch" />National park</div>
             ) : null}
           </div>
-          <button type="button" className="btn sheet-toggle" onClick={() => setSheet(sheet === 'list' ? 'detail' : 'list')}>
-            {sheet === 'list' ? 'Show details' : 'Show list'}
-          </button>
+          <div className="sheet-toggle">
+            <button
+              type="button"
+              className="btn"
+              aria-pressed={sheet === 'list'}
+              onClick={() => setSheet(sheet === 'list' ? 'map' : 'list')}
+            >
+              {sheet === 'list' ? 'Hide list' : 'Show list'}
+            </button>
+            <button
+              type="button"
+              className="btn"
+              aria-pressed={sheet === 'detail'}
+              onClick={() => setSheet(sheet === 'detail' ? 'map' : 'detail')}
+            >
+              {sheet === 'detail' ? 'Hide details' : 'Show details'}
+            </button>
+          </div>
         </div>
 
         <aside className={`panel detail ${sheet === 'detail' ? 'open' : ''}`}>
+          <div className="sheet-handle" aria-hidden="true" />
           {dataset === 'parks' ? (
             <ParkDetail
               key={selectedPark?.id ?? 'none'}
@@ -307,10 +338,10 @@ export default function App() {
               report={parksReport}
               trailsStatus={visibleTrailsStatus || (filters.park ? 'Loading trails…' : '')}
               geometrySource={parkGeometrySource}
-              onClose={() => { update({ park: '' }); setSheet('list') }}
+              onClose={() => { update({ park: '' }); setSheet(window.matchMedia('(max-width: 960px)').matches ? 'map' : 'list') }}
             />
           ) : (
-            <SiteDetail site={selected} onClose={() => { update({ site: '' }); setSheet('list') }} />
+            <SiteDetail site={selected} onClose={() => { update({ site: '' }); setSheet(window.matchMedia('(max-width: 960px)').matches ? 'map' : 'list') }} />
           )}
         </aside>
       </div>

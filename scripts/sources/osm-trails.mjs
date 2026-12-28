@@ -219,29 +219,164 @@ export function boundsOfGeometry(geometry) {
   }
 }
 
-function clipTrails(features, geometry) {
-  if (!geometry || (geometry.type !== 'Polygon' && geometry.type !== 'MultiPolygon')) {
+const CLIP_VERSION = 2
+const POINT_PAD_DEG = 0.08
+const EPS = 1e-12
+
+function isPolygonGeometry(geometry) {
+  return geometry?.type === 'Polygon' || geometry?.type === 'MultiPolygon'
+}
+
+function usableBounds(bounds) {
+  if (!bounds) return null
+  if (bounds.north === bounds.south && bounds.east === bounds.west) return null
+  return bounds
+}
+
+function padPointBounds(bounds) {
+  if (!bounds) return null
+  return {
+    south: bounds.south - POINT_PAD_DEG,
+    west: bounds.west - POINT_PAD_DEG,
+    north: bounds.north + POINT_PAD_DEG,
+    east: bounds.east + POINT_PAD_DEG,
+  }
+}
+
+export function trailQueryBounds(park, geometry = null) {
+  return usableBounds(boundsOfGeometry(geometry)) || usableBounds(park?.bounds) || padPointBounds(park?.bounds) || null
+}
+
+function sameBounds(a, b) {
+  return Boolean(
+    a &&
+      b &&
+      a.south === b.south &&
+      a.west === b.west &&
+      a.north === b.north &&
+      a.east === b.east,
+  )
+}
+
+function geometryRings(geometry) {
+  if (geometry?.type === 'Polygon') return geometry.coordinates ?? []
+  if (geometry?.type === 'MultiPolygon') return (geometry.coordinates ?? []).flat()
+  return []
+}
+
+function segmentIntersection(a, b, c, d) {
+  const rx = b[0] - a[0]
+  const ry = b[1] - a[1]
+  const sx = d[0] - c[0]
+  const sy = d[1] - c[1]
+  const den = rx * sy - ry * sx
+  if (Math.abs(den) < EPS) return null
+  const t = ((c[0] - a[0]) * sy - (c[1] - a[1]) * sx) / den
+  const u = ((c[0] - a[0]) * ry - (c[1] - a[1]) * rx) / den
+  if (t < -EPS || t > 1 + EPS || u < -EPS || u > 1 + EPS) return null
+  const clamped = Math.min(1, Math.max(0, t))
+  return { t: clamped, point: [a[0] + clamped * rx, a[1] + clamped * ry] }
+}
+
+function uniqueSortedHits(hits) {
+  const sorted = [...hits].sort((left, right) => left.t - right.t)
+  const unique = []
+  for (const hit of sorted) {
+    const previous = unique[unique.length - 1]
+    if (previous && Math.abs(previous.t - hit.t) < 1e-10) continue
+    unique.push(hit)
+  }
+  return unique
+}
+
+function lerp(a, b, t) {
+  return [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t]
+}
+
+function clipLineToGeometry(coordinates, geometry) {
+  if (!coordinates?.length) return []
+  const rings = geometryRings(geometry)
+  const pieces = []
+  let current = []
+
+  const pushPoint = (point) => {
+    if (!current.length || !samePoint(current[current.length - 1], point)) current.push(point)
+  }
+  const flush = () => {
+    if (current.length >= 2) pieces.push(current)
+    current = []
+  }
+
+  for (let i = 0; i < coordinates.length - 1; i += 1) {
+    const start = coordinates[i]
+    const end = coordinates[i + 1]
+    const hits = []
+    for (const ring of rings) {
+      for (let j = 0; j < ring.length - 1; j += 1) {
+        const hit = segmentIntersection(start, end, ring[j], ring[j + 1])
+        if (hit) hits.push(hit)
+      }
+    }
+    const stops = uniqueSortedHits([{ t: 0, point: start }, ...hits, { t: 1, point: end }])
+    for (let j = 0; j < stops.length - 1; j += 1) {
+      const from = stops[j]
+      const to = stops[j + 1]
+      if (to.t - from.t < 1e-12) continue
+      const mid = lerp(start, end, (from.t + to.t) / 2)
+      if (geometryContains(geometry, mid[0], mid[1])) {
+        pushPoint(from.point)
+        pushPoint(to.point)
+      } else {
+        flush()
+      }
+    }
+  }
+  flush()
+  return pieces
+}
+
+export function clipTrails(features, geometry) {
+  if (!isPolygonGeometry(geometry)) {
     return { features, clipped: false }
   }
-  return {
-    clipped: true,
-    features: features.filter((feature) =>
-      (feature.geometry?.coordinates ?? []).some((point) => geometryContains(geometry, point[0], point[1])),
-    ),
+  const clipped = []
+  for (const feature of features) {
+    const pieces = clipLineToGeometry(feature.geometry?.coordinates ?? [], geometry)
+    if (!pieces.length) continue
+    clipped.push({
+      ...feature,
+      geometry:
+        pieces.length === 1
+          ? { type: 'LineString', coordinates: pieces[0] }
+          : { type: 'MultiLineString', coordinates: pieces },
+    })
   }
+  return { features: clipped, clipped: true }
 }
 
 export async function loadParkTrails({ park, geometry = null, cacheDir, refresh = false }) {
   const cachePath = join(cacheDir, `${park.id}.json`)
+  const bounds = trailQueryBounds(park, geometry)
+  const clippedExpected = isPolygonGeometry(geometry)
   if (!refresh && (await fileExists(cachePath))) {
     const cached = await readJson(cachePath)
-    if (cached.clipped === Boolean(geometry && (geometry.type === 'Polygon' || geometry.type === 'MultiPolygon'))) {
+    if (
+      cached.clipVersion === CLIP_VERSION &&
+      cached.clipped === clippedExpected &&
+      sameBounds(cached.bounds, bounds)
+    ) {
       return cached
     }
   }
-  const bounds = park.bounds
   if (!bounds) {
-    const empty = { type: 'FeatureCollection', features: [], source: 'OpenStreetMap', clipped: false }
+    const empty = {
+      type: 'FeatureCollection',
+      features: [],
+      source: 'OpenStreetMap',
+      clipped: false,
+      clipVersion: CLIP_VERSION,
+      bounds: null,
+    }
     await writeJson(cachePath, empty)
     return empty
   }
@@ -256,15 +391,28 @@ out geom;`
     type: 'FeatureCollection',
     source: 'OpenStreetMap',
     clipped: clipped.clipped,
+    clipVersion: CLIP_VERSION,
+    bounds,
     features: clipped.features,
   }
   await writeJson(cachePath, collection)
   return collection
 }
 
+function missingParkIds(parks) {
+  return parks.filter((park) => !park.hasPolygon).map((park) => String(park.id)).sort()
+}
+
+function sameIdList(left, right) {
+  if (!Array.isArray(left) || left.length !== right.length) return false
+  return left.every((id, index) => String(id) === right[index])
+}
+
 export async function loadOsmOutlines({ parks, cachePath, refresh = false }) {
+  const ids = missingParkIds(parks)
   if (!refresh && (await fileExists(cachePath))) {
-    return readJson(cachePath)
+    const cached = await readJson(cachePath)
+    if (sameIdList(cached.parkIds, ids)) return cached
   }
   const missing = parks.filter((park) => !park.hasPolygon)
   const features = []
@@ -307,7 +455,7 @@ out geom;`
     })
   }
 
-  const collection = { type: 'FeatureCollection', features: matched }
+  const collection = { type: 'FeatureCollection', parkIds: ids, features: matched }
   await writeJson(cachePath, collection)
   return collection
 }
