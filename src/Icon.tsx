@@ -24,6 +24,15 @@ const paths = {
   expand: 'M15 3h6v6M9 21H3v-6M21 3l-7 7M3 21l7-7',
   compress: 'M4 14h6v6M20 10h-6V4M14 10l7-7M10 14l-7 7',
   undo: 'M3 7v6h6M3 13a9 9 0 1 0 3-6.7L3 9',
+  user: 'M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2M12 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8Z',
+  route: 'M6 19a2 2 0 1 0 0-4 2 2 0 0 0 0 4ZM18 9a2 2 0 1 0 0-4 2 2 0 0 0 0 4ZM6 15V9a4 4 0 0 1 4-4h6M18 9v6a4 4 0 0 1-4 4H8',
+  walk: 'M13 4a2 2 0 1 0 0 4 2 2 0 0 0 0-4ZM10 21l2-6 3 2v4m-5-10 2-2 3 2 3-1m-7 1-2 4',
+  car: 'M5 17h14M6 17l-1-5 2-5h10l2 5-1 5M7 17v2m10-2v2M7.5 14h.01M16.5 14h.01',
+  sync: 'M21 12a9 9 0 0 1-15.5 6.3L3 16m0 5v-5h5M3 12a9 9 0 0 1 15.5-6.3L21 8m0-5v5h-5',
+  trash: 'M3 6h18M8 6V4h8v2m-9 0 1 14h8l1-14M10 11v6m4-6v6',
+  plus: 'M12 5v14M5 12h14',
+  calendar: 'M4 6h16v14H4zM8 3v4m8-4v4M4 10h16',
+  external: 'M14 4h6v6M10 14 20 4M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5',
 }
 
 export function Icon({ name, size = 20 }: { name: keyof typeof paths; size?: number }) {

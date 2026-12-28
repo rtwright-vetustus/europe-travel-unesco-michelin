@@ -1,0 +1,407 @@
+import { useCallback, useEffect, useRef, useState } from 'react'
+import {
+  fetchSession,
+  registerWithInvite,
+  signIn as signInRequest,
+  signOut as signOutRequest,
+  type AuthUser,
+  type SessionState,
+} from './auth'
+import {
+  calculateOnlineRoute,
+  deleteSavedRoute,
+  fetchSavedRoutes,
+  readCachedUserRoutes,
+  saveRoute,
+  type ConfirmedEntranceProvider,
+  type PlannedRoute,
+  type RouteMode,
+  type SavedRoute,
+} from './routing'
+import {
+  createEmptyPersonalState,
+  enqueueLocalMutation,
+  hasMigratedLegacyForUser,
+  markLegacyMigratedForUser,
+  migrateLegacyStops,
+  readCachedPersonalState,
+  readGuestPersonalState,
+  readLegacyStopsFromStorage,
+  readOfflineQueue,
+  resolvePersonalSyncConflict,
+  syncPersonalState,
+  writeGuestPersonalState,
+  type PersonalTravelState,
+  type SyncConflict,
+} from './trips'
+
+export type SyncBannerState = {
+  state: 'idle' | 'syncing' | 'synced' | 'offline' | 'queued' | 'conflict' | 'error'
+  message: string
+  pendingCount: number
+}
+
+function loadInitialGuestState(): PersonalTravelState {
+  const cached = readGuestPersonalState()
+  const legacy = readLegacyStopsFromStorage()
+  if (legacy.length > 0) {
+    const migrated = migrateLegacyStops(legacy, { existingState: cached ?? undefined })
+    if (migrated.importedCount > 0) {
+      writeGuestPersonalState(migrated.state)
+      return migrated.state
+    }
+  }
+  return cached ?? createEmptyPersonalState()
+}
+
+export function usePersonalTravel(options: {
+  onAuthChange?: (user: AuthUser | null) => void
+  entranceProvider?: ConfirmedEntranceProvider
+} = {}) {
+  const [session, setSession] = useState<SessionState>({
+    authenticated: false,
+    configured: false,
+    invitesConfigured: false,
+    user: null,
+  })
+  const [sessionLoading, setSessionLoading] = useState(true)
+  const [travelState, setTravelState] = useState<PersonalTravelState>(loadInitialGuestState)
+  const [savedRoutes, setSavedRoutes] = useState<SavedRoute[]>([])
+  const [activeRoute, setActiveRoute] = useState<PlannedRoute | null>(null)
+  const [routeFitKey, setRouteFitKey] = useState(0)
+  const [syncConflict, setSyncConflict] = useState<SyncConflict | null>(null)
+  const [online, setOnline] = useState(() =>
+    typeof navigator === 'undefined' ? true : navigator.onLine !== false,
+  )
+  const [syncBanner, setSyncBanner] = useState<SyncBannerState>({
+    state: 'idle',
+    message: '',
+    pendingCount: 0,
+  })
+
+  const onAuthChangeRef = useRef(options.onAuthChange)
+  useEffect(() => {
+    onAuthChangeRef.current = options.onAuthChange
+  }, [options.onAuthChange])
+  const userIdRef = useRef<string | null>(null)
+
+  const runSyncForUser = useCallback(async (userId: string) => {
+    setSyncBanner((current) => ({
+      ...current,
+      state: 'syncing',
+      message: 'Syncing trips…',
+    }))
+
+    const result = await syncPersonalState({ userId })
+    if (userIdRef.current !== userId) return
+
+    if (result.status === 'synced') {
+      let nextState = result.state
+      // One-time lossless migration of legacy wright.travel.stops.v1 bookmarks on first sign-in.
+      if (!hasMigratedLegacyForUser(userId)) {
+        const legacy = readLegacyStopsFromStorage()
+        markLegacyMigratedForUser(userId)
+        if (legacy.length > 0) {
+          const migrated = migrateLegacyStops(legacy, { existingState: nextState })
+          if (migrated.importedCount > 0) {
+            nextState = migrated.state
+            enqueueLocalMutation(userId, {
+              kind: 'migrate-legacy-v1',
+              summary: `Migrated ${migrated.importedCount} saved bookmark(s) from this device.`,
+              nextState,
+            })
+            const pushResult = await syncPersonalState({ userId })
+            if (pushResult.status === 'synced') {
+              nextState = pushResult.state
+            } else if (pushResult.status === 'conflict') {
+              setSyncConflict(pushResult.conflict)
+              setSyncBanner({
+                state: 'conflict',
+                message: 'Conflict detected while syncing migrated bookmarks.',
+                pendingCount: pushResult.pendingCount,
+              })
+              setTravelState(nextState)
+              return
+            }
+          }
+        }
+      }
+      setTravelState(nextState)
+      setSyncConflict(null)
+      setSyncBanner({
+        state: 'synced',
+        message: 'All trips synced.',
+        pendingCount: 0,
+      })
+      const routes = await fetchSavedRoutes({ userId })
+      if (userIdRef.current === userId) {
+        setSavedRoutes(routes)
+      }
+      return
+    }
+
+    if (result.status === 'conflict') {
+      setSyncConflict(result.conflict)
+      setSyncBanner({
+        state: 'conflict',
+        message: 'Sync conflict detected — choose how to resolve.',
+        pendingCount: result.pendingCount,
+      })
+      return
+    }
+
+    if (result.status === 'queued') {
+      setTravelState(result.state)
+      setSyncBanner({
+        state: typeof navigator !== 'undefined' && navigator.onLine === false ? 'offline' : 'queued',
+        message: result.reason,
+        pendingCount: result.pendingCount,
+      })
+      return
+    }
+
+    setSyncBanner({
+      state: 'error',
+      message: result.error,
+      pendingCount: readOfflineQueue(userId).length,
+    })
+  }, [])
+
+  // Initial session check
+  useEffect(() => {
+    let active = true
+    fetchSession()
+      .then((nextSession) => {
+        if (!active) return
+        setSession(nextSession)
+        if (nextSession.authenticated && nextSession.user) {
+          const userId = nextSession.user.id
+          userIdRef.current = userId
+          const cached = readCachedPersonalState(userId)
+          if (cached) setTravelState(cached)
+          setSavedRoutes(readCachedUserRoutes(userId))
+          void runSyncForUser(userId)
+        } else {
+          userIdRef.current = null
+        }
+      })
+      .finally(() => {
+        if (active) setSessionLoading(false)
+      })
+    return () => {
+      active = false
+    }
+  }, [runSyncForUser])
+
+  // Online/offline listeners to replay queued offline edits automatically on reconnect
+  useEffect(() => {
+    const handleOnline = () => {
+      setOnline(true)
+      if (userIdRef.current) {
+        void runSyncForUser(userIdRef.current)
+      }
+    }
+    const handleOffline = () => {
+      setOnline(false)
+      const pending = userIdRef.current ? readOfflineQueue(userIdRef.current).length : 0
+      setSyncBanner({
+        state: 'offline',
+        message: 'Offline — trip edits will queue locally until you reconnect.',
+        pendingCount: pending,
+      })
+    }
+    window.addEventListener('online', handleOnline)
+    window.addEventListener('offline', handleOffline)
+    return () => {
+      window.removeEventListener('online', handleOnline)
+      window.removeEventListener('offline', handleOffline)
+    }
+  }, [runSyncForUser])
+
+  const commitTravelState = useCallback(
+    (updater: (current: PersonalTravelState) => PersonalTravelState, kind: string, summary: string) => {
+      setTravelState((current) => {
+        const next = updater(current)
+        const userId = userIdRef.current
+        if (userId) {
+          const queue = enqueueLocalMutation(userId, { kind, summary, nextState: next })
+          setSyncBanner({
+            state: online ? 'syncing' : 'offline',
+            message: online ? 'Syncing change…' : 'Saved locally — queued for sync.',
+            pendingCount: queue.length,
+          })
+          if (online) {
+            void runSyncForUser(userId)
+          }
+        } else {
+          writeGuestPersonalState(next)
+        }
+        return next
+      })
+    },
+    [online, runSyncForUser],
+  )
+
+  const handleSignIn = useCallback(
+    async (input: { email: string; password: string }) => {
+      const user = await signInRequest(input)
+      userIdRef.current = user.id
+      setSession((current) => ({ ...current, authenticated: true, configured: true, user }))
+      const cached = readCachedPersonalState(user.id)
+      setTravelState(cached ?? createEmptyPersonalState())
+      setSavedRoutes(readCachedUserRoutes(user.id))
+      setActiveRoute(null)
+      setSyncConflict(null)
+      onAuthChangeRef.current?.(user)
+      await runSyncForUser(user.id)
+      return user
+    },
+    [runSyncForUser],
+  )
+
+  const handleRegister = useCallback(
+    async (input: { email: string; password: string; displayName?: string; inviteCode: string }) => {
+      const user = await registerWithInvite(input)
+      userIdRef.current = user.id
+      setSession((current) => ({ ...current, authenticated: true, configured: true, user }))
+      setTravelState(createEmptyPersonalState())
+      setSavedRoutes([])
+      setActiveRoute(null)
+      setSyncConflict(null)
+      onAuthChangeRef.current?.(user)
+      await runSyncForUser(user.id)
+      return user
+    },
+    [runSyncForUser],
+  )
+
+  const handleSignOut = useCallback(async () => {
+    const previousUserId = userIdRef.current
+    userIdRef.current = null
+    await signOutRequest({ userId: previousUserId })
+    setSession((current) => ({ ...current, authenticated: false, user: null }))
+    setTravelState(loadInitialGuestState())
+    setSavedRoutes([])
+    setActiveRoute(null)
+    setSyncConflict(null)
+    setSyncBanner({
+      state: 'idle',
+      message: 'Signed out. Account cache cleared from this device.',
+      pendingCount: 0,
+    })
+    onAuthChangeRef.current?.(null)
+  }, [])
+
+  const handleSyncNow = useCallback(async () => {
+    if (!userIdRef.current) return
+    await runSyncForUser(userIdRef.current)
+  }, [runSyncForUser])
+
+  const handleResolveConflict = useCallback(
+    async (choice: 'keep-local' | 'keep-server' | 'merge-both') => {
+      const userId = userIdRef.current
+      if (!userId || !syncConflict) return
+      setSyncBanner({ state: 'syncing', message: 'Resolving conflict…', pendingCount: 1 })
+      const result = await resolvePersonalSyncConflict({
+        userId,
+        choice,
+        conflict: syncConflict,
+      })
+      if (result.status === 'synced') {
+        setTravelState(result.state)
+        setSyncConflict(null)
+        setSyncBanner({ state: 'synced', message: 'Conflict resolved and synced.', pendingCount: 0 })
+      } else if (result.status === 'queued') {
+        setTravelState(result.state)
+        setSyncBanner({
+          state: 'queued',
+          message: result.reason,
+          pendingCount: result.pendingCount,
+        })
+      }
+    },
+    [syncConflict],
+  )
+
+  const handleImportLegacyBookmarks = useCallback(() => {
+    const legacy = readLegacyStopsFromStorage()
+    if (!legacy.length) return 0
+    let imported = 0
+    commitTravelState(
+      (current) => {
+        const result = migrateLegacyStops(legacy, { existingState: current })
+        imported = result.importedCount
+        return result.state
+      },
+      'import-legacy',
+      'Imported device bookmarks',
+    )
+    return imported
+  }, [commitTravelState])
+
+  const handleCalculateRoute = useCallback(
+    async (tripId: string, mode: RouteMode, name?: string) => {
+      const trip = travelState.trips.find((item) => item.id === tripId)
+      if (!trip) throw new Error('Select a trip first.')
+      const route = await calculateOnlineRoute({
+        tripId: trip.id,
+        name: name || `${trip.name} (${mode})`,
+        mode,
+        stops: trip.stops,
+        entranceProvider: options.entranceProvider,
+      })
+      setActiveRoute(route)
+      setRouteFitKey((key) => key + 1)
+      return route
+    },
+    [travelState.trips, options.entranceProvider],
+  )
+
+  const handleSaveRoute = useCallback(async (route: PlannedRoute) => {
+    const userId = userIdRef.current
+    if (!userId) {
+      throw new Error('Sign in to save routes to your account.')
+    }
+    const nextRoutes = await saveRoute({ userId, route })
+    setSavedRoutes(nextRoutes)
+    return nextRoutes
+  }, [])
+
+  const handleDeleteSavedRoute = useCallback(async (routeId: string) => {
+    const userId = userIdRef.current
+    if (!userId) return
+    const nextRoutes = await deleteSavedRoute({ userId, routeId })
+    setSavedRoutes(nextRoutes)
+    setActiveRoute((current) => (current?.id === routeId ? null : current))
+  }, [])
+
+  const showRouteOnMap = useCallback((route: PlannedRoute | null) => {
+    setActiveRoute(route)
+    if (route) {
+      setRouteFitKey((key) => key + 1)
+    }
+  }, [])
+
+  return {
+    session,
+    sessionLoading,
+    online,
+    travelState,
+    savedRoutes,
+    activeRoute,
+    routeFitKey,
+    syncBanner,
+    syncConflict,
+    commitTravelState,
+    signIn: handleSignIn,
+    register: handleRegister,
+    signOut: handleSignOut,
+    syncNow: handleSyncNow,
+    resolveConflict: handleResolveConflict,
+    importLegacyBookmarks: handleImportLegacyBookmarks,
+    calculateRoute: handleCalculateRoute,
+    saveRoute: handleSaveRoute,
+    deleteSavedRoute: handleDeleteSavedRoute,
+    showRouteOnMap,
+  }
+}
