@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
 import test from 'node:test'
 import {
   anchorComponent,
@@ -14,6 +15,24 @@ import {
   sphericalCentroid,
 } from '../src/data/area.ts'
 import { localListings } from '../src/data/areaGuide.ts'
+import {
+  clearUserLocalData,
+  readOfflineActiveUser,
+  writeCachedUserProfile,
+  ensureIsolatedUserStorage,
+} from '../src/data/auth.ts'
+import { createBoundaryProvider } from '../src/data/boundaries.ts'
+import { applyFilters, summarizeSites } from '../src/data/filters.ts'
+import { componentRegion } from '../src/data/geography.ts'
+import {
+  createLocalFeaturesEntranceProvider,
+  findUnconfirmedStops,
+  resolveStopRoutingPoint,
+} from '../src/data/routing.ts'
+import { migrateLegacyStops } from '../src/data/trips.ts'
+import { computeSiteFraming } from '../src/map/framing.ts'
+import { buildOfflineProtomapsStyle, validateProtomapsOfflineStyle } from '../src/offline/protomapsStyle.ts'
+import { makeRegionPackId, sliceClearedRegionalData } from '../src/offline/regionPacks.ts'
 
 const base = { lat: 0, lon: 0, name: 'Base', km: 10 }
 const near = { lat: 0.01, lon: 0 }
@@ -83,4 +102,185 @@ test('nearestLocation and anchorComponent always choose a real component, never 
   assert.equal(nearestLocation(base, []), null)
 
   assert.equal(countLocations([{ components: points }, { components: [near] }]), 5)
+})
+
+function loadJson(relPath) {
+  return JSON.parse(readFileSync(new URL(relPath, import.meta.url), 'utf8'))
+}
+
+function createMemoryStorage() {
+  const map = new Map()
+  return {
+    get length() {
+      return map.size
+    },
+    key(index) {
+      return Array.from(map.keys())[index] ?? null
+    },
+    getItem(key) {
+      return map.has(key) ? map.get(key) : null
+    },
+    setItem(key, value) {
+      map.set(key, String(value))
+    },
+    removeItem(key) {
+      map.delete(key)
+    },
+  }
+}
+
+test('cross-stage geography: coordinate views reconcile totals and place Moravian on both continents', () => {
+  const sites = loadJson('../public/data/sites.core.json')
+  const baseFilter = {
+    view: 'all',
+    dataset: 'sites',
+    q: '',
+    country: '',
+    category: '',
+    danger: false,
+    yearFrom: '',
+    yearTo: '',
+    parkQ: '',
+    parkCountry: '',
+    whLayer: true,
+    parkLayer: true,
+    insights: false,
+    site: '',
+    park: '',
+  }
+
+  const allSummary = summarizeSites(applyFilters(sites, { ...baseFilter, view: 'all' }))
+  const euSummary = summarizeSites(applyFilters(sites, { ...baseFilter, view: 'europe' }))
+  const naSummary = summarizeSites(applyFilters(sites, { ...baseFilter, view: 'north-america' }))
+
+  assert.equal(allSummary.sites, 663)
+  assert.equal(allSummary.locations, 4271)
+  assert.equal(euSummary.sites, 474)
+  assert.equal(naSummary.sites, 123)
+  assert.equal(componentRegion({ lat: 19.4326, lon: -99.1332 }), 'north-america')
+
+  const moravianEu = applyFilters(sites, { ...baseFilter, view: 'europe', q: 'Moravian Church Settlements' })
+  const moravianNa = applyFilters(sites, { ...baseFilter, view: 'north-america', q: 'Moravian Church Settlements' })
+  const moravianAll = applyFilters(sites, { ...baseFilter, view: 'all', q: 'Moravian Church Settlements' })
+  assert.equal(moravianEu.length, 1)
+  assert.equal(moravianEu[0].components.length, 3)
+  assert.equal(moravianNa.length, 1)
+  assert.equal(moravianNa[0].components.length, 1)
+  assert.equal(moravianAll.length, 1)
+  assert.equal(moravianAll[0].components.length, 4)
+})
+
+test('cross-stage zoom & framing: Versailles frames the estate above the legacy zoom-8 ceiling', () => {
+  const sites = loadJson('../public/data/sites.core.json')
+  const boundaries = loadJson('../public/data/heritage-boundaries.json')
+  const versailles = sites.find((s) => s.id === '83')
+  assert.ok(versailles)
+
+  const provider = createBoundaryProvider(boundaries.records)
+  const framing = computeSiteFraming(versailles, { verifiedGeometries: provider, view: 'europe' })
+  assert.ok(framing)
+  assert.ok(framing.maxZoom >= 12, `expected estate zoom >= 12, got ${framing.maxZoom}`)
+  const lonSpan = framing.bounds.east - framing.bounds.west
+  const latSpan = framing.bounds.north - framing.bounds.south
+  assert.ok(lonSpan < 0.25 && latSpan < 0.25, 'Versailles bounds should frame the estate, not Greater Paris')
+})
+
+test('cross-stage migration & offline session continuity: legacy v1 stops migrate cleanly and sign-out purges offline profile', async () => {
+  const legacyStops = [
+    {
+      key: 'site:83',
+      name: 'Palace and Park of Versailles',
+      kind: 'UNESCO',
+      url: 'https://whc.unesco.org/en/list/83',
+      point: { lat: 48.8048, lon: 2.1204 },
+    },
+    {
+      key: 'city:paris-bistro',
+      name: 'Paris City Suggestion',
+      kind: 'Restaurant',
+      city: 'Paris',
+      url: 'https://guide.michelin.com',
+    },
+  ]
+  const migrated = migrateLegacyStops(legacyStops)
+  assert.equal(migrated.importedCount, 2)
+  assert.equal(migrated.state.trips[0].stops.length, 2)
+  assert.equal(migrated.state.trips[0].stops[0].locationPrecision, 'confirmed')
+  assert.equal(migrated.state.trips[0].stops[1].locationPrecision, 'city-only')
+
+  const storage = createMemoryStorage()
+  const user = { id: 'user_accept_1', email: 'a@example.com', displayName: 'Account A', createdAt: '2026-12-28T00:00:00Z' }
+  await ensureIsolatedUserStorage(user.id, storage)
+  writeCachedUserProfile(user, storage)
+  assert.equal(readOfflineActiveUser(storage)?.id, user.id)
+
+  await clearUserLocalData(user.id, storage)
+  assert.equal(readOfflineActiveUser(storage), null)
+})
+
+test('cross-stage routing: verified entrances take precedence and city-only stops require confirmation', () => {
+  const sites = loadJson('../public/data/sites.core.json')
+  const localFeatures = loadJson('../public/data/local-features.json')
+  const entranceProvider = createLocalFeaturesEntranceProvider(localFeatures.features, sites)
+
+  const versaillesStop = {
+    id: 'stop-1',
+    key: 'site:83',
+    name: 'Palace and Park of Versailles',
+    kind: 'UNESCO',
+    url: 'https://whc.unesco.org/en/list/83',
+    locationPrecision: 'confirmed',
+    point: { lat: 48.8048, lon: 2.1204 },
+    confirmedPoint: null,
+  }
+  const cityOnlyStop = {
+    id: 'stop-2',
+    key: 'city:versailles-dining',
+    name: 'Versailles Bistro',
+    kind: 'Restaurant',
+    city: 'Versailles',
+    url: 'https://guide.michelin.com',
+    locationPrecision: 'city-only',
+    point: null,
+    confirmedPoint: null,
+  }
+
+  const resolvedVersailles = resolveStopRoutingPoint(versaillesStop, entranceProvider)
+  assert.equal(resolvedVersailles.source, 'verified-entrance')
+  assert.equal(resolvedVersailles.needsConfirmation, false)
+
+  const unconfirmed = findUnconfirmedStops([versaillesStop, cityOnlyStop], entranceProvider)
+  assert.equal(unconfirmed.length, 1)
+  assert.equal(unconfirmed[0].id, 'stop-2')
+})
+
+test('cross-stage offline packs & SW cold-start: Protomaps v4 style validates and SW matches hashed assets with ignoreVary', () => {
+  const sites = loadJson('../public/data/sites.core.json')
+  const boundaries = loadJson('../public/data/heritage-boundaries.json')
+  const localFeatures = loadJson('../public/data/local-features.json')
+  const openParks = loadJson('../public/data/open-national-parks.json')
+  const openParksGeo = loadJson('../public/data/open-national-parks.geojson')
+
+  const versaillesArea = { name: 'Palace and Park of Versailles', lat: 48.8048, lon: 2.1204, km: 25 }
+  const slice = sliceClearedRegionalData(versaillesArea, {
+    sites,
+    boundaries: boundaries.records,
+    localFeatures: localFeatures.features,
+    parks: openParks.parks,
+    parkPolygons: openParksGeo,
+  })
+  assert.ok(slice.sites.some((site) => site.id === '83'))
+  assert.equal(slice.sites.some((site) => 'unescoImageUrl' in site), false)
+
+  const styleResult = buildOfflineProtomapsStyle({
+    styleId: 'atlas',
+    pmtilesUrl: `pmtiles://local-pack/${makeRegionPackId(versaillesArea)}`,
+    regionPolygon: slice.regionPolygon,
+  })
+  const validation = validateProtomapsOfflineStyle(styleResult.style)
+  assert.equal(validation.valid, true, validation.errors.join('; '))
+
+  const swSource = readFileSync(new URL('../public/sw.js', import.meta.url), 'utf8')
+  assert.match(swSource, /ignoreVary:\s*true/)
+  assert.match(swSource, /url\.pathname\.startsWith\('\/api\/'\)/)
 })

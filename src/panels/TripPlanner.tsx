@@ -600,7 +600,7 @@ export function TripPlanner({
                           {isSite ? (
                             <button
                               type="button"
-                              style={{ justifyContent: 'start', minHeight: 'auto', textAlign: 'left' }}
+                              style={{ justifyContent: 'start', textAlign: 'left', paddingBlock: 4 }}
                               onClick={() => onSelectSite(stop.key.slice('site:'.length))}
                             >
                               <strong>{stop.name}</strong>
@@ -926,7 +926,7 @@ export function TripPlanner({
                               )}
                               {leg.steps.length > 0 && (
                                 <details>
-                                  <summary style={{ justifyContent: 'start', minHeight: 36, fontSize: 13 }}>
+                                  <summary style={{ justifyContent: 'start', minHeight: 44, fontSize: 13 }}>
                                     Turn-by-turn instructions ({leg.steps.length})
                                   </summary>
                                   <ol className="route-steps">

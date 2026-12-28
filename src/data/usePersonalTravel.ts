@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import {
   fetchSession,
+  readOfflineActiveUser,
   registerWithInvite,
   signIn as signInRequest,
   signOut as signOutRequest,
@@ -167,23 +168,55 @@ export function usePersonalTravel(options: {
     })
   }, [])
 
+  const applySessionResult = useCallback(
+    (nextSession: SessionState) => {
+      setSession(nextSession)
+      if (nextSession.authenticated && nextSession.user) {
+        const userId = nextSession.user.id
+        userIdRef.current = userId
+        const cached = readCachedPersonalState(userId)
+        if (cached) setTravelState(cached)
+        setSavedRoutes(readCachedUserRoutes(userId))
+        void runSyncForUser(userId)
+      } else {
+        userIdRef.current = null
+      }
+    },
+    [runSyncForUser],
+  )
+
+  const restoreOfflineSession = useCallback(() => {
+    const offlineUser = readOfflineActiveUser()
+    if (!offlineUser) return
+    userIdRef.current = offlineUser.id
+    setSession({
+      authenticated: true,
+      configured: true,
+      invitesConfigured: false,
+      user: offlineUser,
+    })
+    const cached = readCachedPersonalState(offlineUser.id)
+    if (cached) setTravelState(cached)
+    setSavedRoutes(readCachedUserRoutes(offlineUser.id))
+    const pending = readOfflineQueue(offlineUser.id).length
+    setSyncBanner({
+      state: 'offline',
+      message: 'Offline — showing saved trips and routes cached on this device.',
+      pendingCount: pending,
+    })
+  }, [])
+
   // Initial session check
   useEffect(() => {
     let active = true
     fetchSession()
       .then((nextSession) => {
         if (!active) return
-        setSession(nextSession)
-        if (nextSession.authenticated && nextSession.user) {
-          const userId = nextSession.user.id
-          userIdRef.current = userId
-          const cached = readCachedPersonalState(userId)
-          if (cached) setTravelState(cached)
-          setSavedRoutes(readCachedUserRoutes(userId))
-          void runSyncForUser(userId)
-        } else {
-          userIdRef.current = null
-        }
+        applySessionResult(nextSession)
+      })
+      .catch(() => {
+        if (!active) return
+        restoreOfflineSession()
       })
       .finally(() => {
         if (active) setSessionLoading(false)
@@ -191,15 +224,15 @@ export function usePersonalTravel(options: {
     return () => {
       active = false
     }
-  }, [runSyncForUser])
+  }, [applySessionResult, restoreOfflineSession])
 
-  // Online/offline listeners to replay queued offline edits automatically on reconnect
+  // Online/offline listeners to re-verify session and replay queued offline edits automatically on reconnect
   useEffect(() => {
     const handleOnline = () => {
       setOnline(true)
-      if (userIdRef.current) {
-        void runSyncForUser(userIdRef.current)
-      }
+      fetchSession()
+        .then((nextSession) => applySessionResult(nextSession))
+        .catch(() => restoreOfflineSession())
     }
     const handleOffline = () => {
       setOnline(false)
@@ -216,7 +249,7 @@ export function usePersonalTravel(options: {
       window.removeEventListener('online', handleOnline)
       window.removeEventListener('offline', handleOffline)
     }
-  }, [runSyncForUser])
+  }, [applySessionResult, restoreOfflineSession])
 
   const commitTravelState = useCallback(
     (updater: (current: PersonalTravelState) => PersonalTravelState, kind: string, summary: string) => {

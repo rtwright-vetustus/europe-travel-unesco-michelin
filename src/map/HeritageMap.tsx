@@ -376,6 +376,11 @@ export function HeritageMap({
         setPreview(null)
         return
       }
+      if (nativeFullscreen) {
+        event.preventDefault()
+        void exitNativeFullscreen()
+        return
+      }
       if (fallbackExpanded) {
         event.preventDefault()
         setFallbackExpanded(false)
@@ -383,7 +388,7 @@ export function HeritageMap({
     }
     window.addEventListener('keydown', onKeyDown)
     return () => window.removeEventListener('keydown', onKeyDown)
-  }, [activeMeasuring, preview, fallbackExpanded])
+  }, [activeMeasuring, preview, nativeFullscreen, fallbackExpanded])
 
   // Sync native fullscreen change events
   useEffect(() => {
@@ -545,13 +550,15 @@ export function HeritageMap({
         )
         return
       }
+      const errMessage = event.error instanceof Error ? event.error.message : String(event.error ?? '')
       if (
         sourceId === SATELLITE_SOURCE_ID ||
         sourceId === MAPTERHORN_HILLSHADE_SOURCE_ID ||
-        sourceId === 'openmaptiles'
+        sourceId === 'openmaptiles' ||
+        (!sourceId && /fetch|network|tile|style|load|failed/i.test(errMessage))
       ) {
         tileFailureCount += 1
-        if (tileFailureCount >= 3) {
+        if (tileFailureCount >= 1) {
           const styleLabel = getBaseStyle(currentStyleRef.current).label
           setProviderNotice(
             `${styleLabel} map tiles are temporarily unavailable. Heritage markers and boundaries remain active — switch styles or retry later.`,
