@@ -51,6 +51,7 @@ export default function App() {
   const [parkTrails, setParkTrails] = useState<FeatureCollection>(EMPTY)
   const [parksReport, setParksReport] = useState<ParksReport | null>(null)
   const [parksMissing, setParksMissing] = useState(false)
+  const [parksRestricted, setParksRestricted] = useState(false)
   const [error, setError] = useState('')
   const [parkError, setParkError] = useState('')
   const [loading, setLoading] = useState(true)
@@ -98,6 +99,7 @@ export default function App() {
         setParkOutlines(data.outlines)
         setParksReport(data.report)
         setParksMissing(data.missing)
+        setParksRestricted(Boolean(data.restricted))
       })
       .catch((err: Error) => setParkError(err.message))
       .finally(() => setParksLoading(false))
@@ -221,7 +223,10 @@ export default function App() {
   const showList = !picking && !showDetail && (!mobile || sheet === 'list')
   const showInsights = isSites && filters.insights && showList && !planning
   const busy = isSites ? loading : parksLoading
-  const failure = isSites ? error : parkError || (parksMissing ? 'Park files are missing. Run npm run ingest:parks, then reload.' : '')
+  const parkUnavailableMessage = parksRestricted
+    ? 'National park records require private access and are excluded from the public atlas.'
+    : 'Park records are missing from private storage. Run npm run ingest:parks, then reload.'
+  const failure = isSites ? error : parkError || (parksMissing ? parkUnavailableMessage : '')
   const total = isSites ? summary.sites : visibleParks.length
   const resultCount = `${total.toLocaleString()} ${isSites ? 'site' : 'park'}${total === 1 ? '' : 's'}`
   const locationCount = `${locationTotal.toLocaleString()} ${locationTotal === 1 ? 'location' : 'locations'}`
@@ -336,7 +341,7 @@ export default function App() {
           className={planning ? 'panel planner' : 'panel'} hidden={!showList}>
           {planning ? <AreaPlanner active={showList} area={area} sites={sites} matches={matches} parks={nearbyParks}
             siteStatus={loading ? 'Loading sites…' : error}
-            parkStatus={parksLoading ? 'Loading parks…' : parkError || (parksMissing ? 'European park files are unavailable.' : '')}
+            parkStatus={parksLoading ? 'Loading parks…' : parkError || (parksMissing ? (parksRestricted ? 'European national parks require private access.' : 'European park records are unavailable.') : '')}
             onArea={chooseArea} onPick={() => {
               setPicking(true)
               requestAnimationFrame(() => document.querySelector<HTMLElement>('.maplibregl-canvas')?.focus())

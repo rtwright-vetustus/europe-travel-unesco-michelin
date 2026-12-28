@@ -16,13 +16,19 @@ function allowedRights(url) {
   return false
 }
 
-export async function loadParkImage({ park, apiKey, cacheDir, refresh = false }) {
-  if (!apiKey) {
-    throw new Error('Set EUROPEANA_API_KEY in .env, then restart the app.')
+export async function loadParkImage({ park, apiKey, cacheDir, store = null, refresh = false }) {
+  const storeKey = `europeana/${park.id}.json`
+  const cachePath = cacheDir ? join(cacheDir, `${park.id}.json`) : ''
+  if (!refresh) {
+    if (store) {
+      const cached = await store.getJson(storeKey)
+      if (cached) return cached
+    } else if (cachePath && (await fileExists(cachePath))) {
+      return readJson(cachePath)
+    }
   }
-  const cachePath = join(cacheDir, `${park.id}.json`)
-  if (!refresh && (await fileExists(cachePath))) {
-    return readJson(cachePath)
+  if (!apiKey) {
+    throw new Error('Set EUROPEANA_API_KEY on the server to enable Europeana park pictures.')
   }
 
   async function search(query) {
@@ -82,6 +88,7 @@ export async function loadParkImage({ park, apiKey, cacheDir, refresh = false })
         retrievedAt: new Date().toISOString(),
         source: 'europeana',
       }
-  await writeJson(cachePath, result)
+  if (store) await store.putJson(storeKey, result)
+  else if (cachePath) await writeJson(cachePath, result)
   return result
 }

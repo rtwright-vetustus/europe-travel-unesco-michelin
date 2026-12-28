@@ -1,3 +1,8 @@
 import type { Plugin } from 'vite'
 
-export function parksApiPlugin(options: { europeanaKey: string }): Plugin
+export type ParksApiPluginOptions = {
+  europeanaKey?: string
+  env?: Record<string, string | undefined>
+}
+
+export function parksApiPlugin(options?: ParksApiPluginOptions): Plugin

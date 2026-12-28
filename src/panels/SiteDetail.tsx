@@ -41,7 +41,14 @@ function NearbyGuide({ siteId }: { siteId: string }) {
     <section>
       <h3>Nearby MICHELIN Guide</h3>
       {loading ? <p className="status">Loading Guide listings…</p> : null}
-      {error ? <p className="empty">{error}</p> : null}
+      {error ? (
+        <>
+          <p className="empty">{error}</p>
+          <p className="meta">
+            Visit the <a href="https://guide.michelin.com" target="_blank" rel="noreferrer">MICHELIN Guide</a> directly.
+          </p>
+        </>
+      ) : null}
       {!loading && !error && nearby?.note ? <p className="empty">{nearby.note}</p> : null}
       {!loading && !error && nearby && !nearby.note ? (
         <>
@@ -179,8 +186,13 @@ export function SiteDetail({ site, view = 'all', matchingLocations, onClose }: P
         </p>
         {site.image ? (
           <p className="meta">
-            Picture: {site.image.value.author}. License: {site.image.value.license}.{' '}
-            <a href={site.image.value.fileUrl}>Commons file</a>
+            Picture: {site.image.value.author}. License:{' '}
+            {site.image.value.licenseUrl ? (
+              <a href={site.image.value.licenseUrl} target="_blank" rel="noreferrer">{site.image.value.license}</a>
+            ) : (
+              site.image.value.license
+            )}
+            . <a href={site.image.value.fileUrl} target="_blank" rel="noreferrer">Commons file</a>
           </p>
         ) : null}
         <p className="meta">

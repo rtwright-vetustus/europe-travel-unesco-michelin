@@ -126,7 +126,7 @@ function hotelCountry(countryCode, countryName) {
   return HOTEL_COUNTRY[countryCode] || slugify(countryName) || countryCode
 }
 
-export async function loadNearbyMichelin({ site, apiKey, cacheDir, refresh = false }) {
+export async function loadNearbyMichelin({ site, apiKey, cacheDir, store = null, refresh = false }) {
   if (!site?.representative) {
     return {
       siteId: site.id,
@@ -139,19 +139,27 @@ export async function loadNearbyMichelin({ site, apiKey, cacheDir, refresh = fal
     }
   }
 
-  const cachePath = join(cacheDir, `${site.id}.json`)
-  const cached = !refresh && (await fileExists(cachePath)) ? await readJson(cachePath) : null
+  const storeKey = `michelin/${site.id}.json`
+  const cachePath = cacheDir ? join(cacheDir, `${site.id}.json`) : ''
+  const cached = !refresh
+    ? store
+      ? await store.getJson(storeKey)
+      : cachePath && (await fileExists(cachePath))
+        ? await readJson(cachePath)
+        : null
+    : null
   if (cached && Date.now() - Date.parse(cached.retrievedAt) < CACHE_MS) return cached
 
   if (!apiKey) {
     if (cached) return cached
-    throw new Error('Set ANAKIN_API_KEY in .env, then restart the app.')
+    throw new Error('Set ANAKIN_API_KEY on the server to enable MICHELIN Guide lookups.')
   }
 
   const place = await reverseGeocode({
     lat: site.representative.lat,
     lon: site.representative.lon,
     cacheDir,
+    store,
   })
   const countryCode = place.countryCode || site.isoCodes?.[0] || ''
   const city = place.city
@@ -163,6 +171,7 @@ export async function loadNearbyMichelin({ site, apiKey, cacheDir, refresh = fal
     lat: site.representative.lat,
     lon: site.representative.lon,
     cacheDir,
+    store,
     language: 'en',
   })
 
@@ -216,6 +225,7 @@ export async function loadNearbyMichelin({ site, apiKey, cacheDir, refresh = fal
     source: 'anakin-michelin',
     license: 'MICHELIN Guide material is for personal, non-commercial use. Link to the official Guide page.',
   }
-  await writeJson(cachePath, result)
+  if (store) await store.putJson(storeKey, result)
+  else if (cachePath) await writeJson(cachePath, result)
   return result
 }

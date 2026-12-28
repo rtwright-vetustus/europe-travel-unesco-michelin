@@ -4,7 +4,13 @@ import type { NearbyMichelin } from './loadMichelin'
 export async function cachedGuides(ids: string[], signal: AbortSignal) {
   const guides: NearbyMichelin[] = []
   for (let start = 0; start < ids.length; start += 40) {
-    const response = await fetch(`/api/michelin/cached?ids=${ids.slice(start, start + 40).join(',')}`, { signal })
+    const response = await fetch(`/api/michelin/cached?ids=${ids.slice(start, start + 40).join(',')}`, {
+      signal,
+      credentials: 'same-origin',
+    })
+    if (response.status === 401 || response.status === 403 || response.status === 404 || response.status === 503) {
+      return []
+    }
     if (!response.ok) throw new Error('Guide unavailable')
     guides.push(...await response.json() as NearbyMichelin[])
   }
