@@ -2,10 +2,16 @@ import { distance, formatKm, type Point } from './area.ts'
 import { getBrowserStorage, userStorageKey, type StorageLike } from './auth.ts'
 import type { FeatureCollection } from './loadParks.ts'
 import {
+  getConfirmedEntrances,
+  getPreferredRoutingPoint,
+  type LocalFeature,
+} from './localFeatures.ts'
+import {
   USER_ROUTES_NAMESPACE,
   type TripStop,
   type VerifiedEntrance,
 } from './trips.ts'
+import type { Site } from './types.ts'
 
 export type RouteMode = 'walking' | 'driving'
 
@@ -130,6 +136,54 @@ export function lookupConfirmedEntrance(
   const map = provider as Record<string, VerifiedEntrance>
   const found = map[placeKey]
   return found && found.verified !== false ? found : null
+}
+
+/**
+ * Bridges Stage 2's verified local features (`src/data/localFeatures.ts`) and
+ * `getPreferredRoutingPoint()` into Stage 3A's `ConfirmedEntranceProvider` contract.
+ * Only resolves confirmed visitor entrances for UNESCO sites (`site:<id>`);
+ * city-only listings remain unconfirmed until explicitly confirmed by the user.
+ */
+export function createLocalFeaturesEntranceProvider(
+  features: readonly LocalFeature[],
+  sites: readonly Pick<Site, 'id' | 'name' | 'components' | 'representative'>[] = [],
+): ConfirmedEntranceProvider {
+  const sitesById = new Map(sites.map((site) => [site.id, site]))
+  return {
+    getEntrance(placeKey: string): VerifiedEntrance | null {
+      if (!placeKey.startsWith('site:')) return null
+      const siteId = placeKey.slice('site:'.length).trim()
+      if (!siteId) return null
+
+      const site = sitesById.get(siteId)
+      if (site) {
+        const preferred = getPreferredRoutingPoint(site, features)
+        if (preferred.precision === 'verified-entrance' && preferred.point) {
+          return {
+            lat: preferred.point.lat,
+            lon: preferred.point.lon,
+            label: preferred.label,
+            source: preferred.source,
+            verified: true,
+          }
+        }
+        return null
+      }
+
+      const entrances = getConfirmedEntrances(siteId, features)
+      if (entrances.length > 0) {
+        const primary = entrances[0]
+        return {
+          lat: primary.point.lat,
+          lon: primary.point.lon,
+          label: primary.name,
+          source: primary.source,
+          verified: true,
+        }
+      }
+      return null
+    },
+  }
 }
 
 /**

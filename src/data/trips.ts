@@ -288,7 +288,9 @@ export function migrateLegacyStops(
     const validPoint = isValidPoint(legacy.point)
       ? { lat: legacy.point.lat, lon: legacy.point.lon }
       : undefined
-    const locationPrecision: LocationPrecision = validPoint ? 'confirmed' : 'city-only'
+    const explicitPrecision = (legacy as { coordinatePrecision?: string }).coordinatePrecision
+    const locationPrecision: LocationPrecision =
+      explicitPrecision === 'city-only' ? 'city-only' : validPoint ? 'confirmed' : 'city-only'
 
     if (!existingStopKeys.has(legacy.key)) {
       trip.stops.push({

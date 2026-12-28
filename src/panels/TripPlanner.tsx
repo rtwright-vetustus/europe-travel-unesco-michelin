@@ -11,6 +11,7 @@ import {
   formatRouteDistance,
   formatRouteDuration,
   isRouteStale,
+  lookupConfirmedEntrance,
   resolveStopRoutingPoint,
   type ConfirmedEntranceProvider,
   type PlannedRoute,
@@ -489,21 +490,24 @@ export function TripPlanner({
                 <button
                   type="button"
                   className="primary"
-                  onClick={() =>
+                  onClick={() => {
+                    const siteKey = `site:${selectedSite.id}`
+                    const entrance = lookupConfirmedEntrance(siteKey, entranceProvider) ?? undefined
                     onCommit(
                       (current) =>
                         addStopToTrip(current, activeTrip?.id ?? '', {
-                          key: `site:${selectedSite.id}`,
+                          key: siteKey,
                           name: selectedSite.name,
                           kind: 'UNESCO',
                           point: selectedSite.representative!,
+                          confirmedEntrance: entrance,
                           url: selectedSite.unescoUrl,
                           locationPrecision: 'confirmed',
                         }),
                       'add-stop',
                       `Added ${selectedSite.name}`,
                     )
-                  }
+                  }}
                 >
                   <Icon name="plus" size={16} /> Add selected: {selectedSite.name}
                 </button>
@@ -549,6 +553,7 @@ export function TripPlanner({
                       key={item.key}
                       className="quick-add-row"
                       onClick={() => {
+                        const entrance = lookupConfirmedEntrance(item.key, entranceProvider) ?? undefined
                         onCommit(
                           (current) =>
                             addStopToTrip(current, activeTrip?.id ?? '', {
@@ -556,6 +561,7 @@ export function TripPlanner({
                               name: item.name,
                               kind: item.kind,
                               point: item.point,
+                              confirmedEntrance: entrance,
                               url: item.url,
                               locationPrecision: 'confirmed',
                             }),

@@ -1,5 +1,8 @@
 import assert from 'node:assert/strict'
+import { readFile } from 'node:fs/promises'
+import { dirname, join } from 'node:path'
 import test from 'node:test'
+import { fileURLToPath } from 'node:url'
 import { createVercelAuthEndpoint } from '../api/auth/[route].mjs'
 import { createVercelRoutesEndpoint } from '../api/routes/[route].mjs'
 import { createVercelTripsEndpoint } from '../api/trips/[route].mjs'
@@ -17,6 +20,7 @@ import {
   signOut,
   userStorageKey,
 } from '../src/data/auth.ts'
+import { getPreferredRoutingPoint } from '../src/data/localFeatures.ts'
 import {
   buildExternalRouteLinks,
   buildExternalStopLinks,
@@ -24,6 +28,7 @@ import {
   CityConfirmationRequiredError,
   computeRouteBounds,
   computeStraightLineSummary,
+  createLocalFeaturesEntranceProvider,
   findUnconfirmedStops,
   isRouteStale,
   resolveStopRoutingPoint,
@@ -959,4 +964,132 @@ test('optional self-hosted Valhalla provider decodes polyline6 geometry and incl
   assert.equal(route.geometry.coordinates.length, 2)
   assert.equal(route.totalRoutedDistanceKm, 12.4)
   assert.equal(route.totalRoutedDurationMin, 16)
+})
+
+test('Stage 2 verified entrances from local-features.json wire directly into Stage 3A routing via getPreferredRoutingPoint', async () => {
+  const rootDir = join(dirname(fileURLToPath(import.meta.url)), '..')
+  const sites = JSON.parse(await readFile(join(rootDir, 'public/data/sites.core.json'), 'utf8'))
+  const localDataset = JSON.parse(await readFile(join(rootDir, 'public/data/local-features.json'), 'utf8'))
+  const features = localDataset.features
+
+  const provider = createLocalFeaturesEntranceProvider(features, sites)
+  const versailles = sites.find((s) => s.id === '83')
+  const rome = sites.find((s) => s.id === '91')
+  const prague = sites.find((s) => s.id === '616')
+  assert.ok(versailles && rome && prague)
+
+  // Verify provider matches Stage 2's getPreferredRoutingPoint for Versailles, Rome, and Prague.
+  for (const site of [versailles, rome, prague]) {
+    const preferred = getPreferredRoutingPoint(site, features)
+    assert.equal(preferred.precision, 'verified-entrance')
+    assert.ok(preferred.point)
+    const stop = {
+      id: `stop_${site.id}`,
+      key: `site:${site.id}`,
+      name: site.name,
+      kind: 'UNESCO',
+      url: site.unescoUrl,
+      point: site.representative,
+      locationPrecision: 'confirmed',
+      notes: '',
+      revision: 1,
+      addedAt: '2026-12-28T18:00:00.000Z',
+      updatedAt: '2026-12-28T18:00:00.000Z',
+    }
+    const resolved = resolveStopRoutingPoint(stop, provider)
+    assert.equal(resolved.source, 'verified-entrance')
+    assert.deepEqual(resolved.point, preferred.point)
+    assert.equal(resolved.entranceLabel, preferred.label)
+  }
+
+  // City-only MICHELIN suggestion stays unconfirmed even when local features are loaded.
+  const cityOnlyStop = {
+    id: 'stop_city',
+    key: 'Restaurant:paris-bistro',
+    name: 'Paris Bistro',
+    kind: 'Restaurant',
+    url: 'https://guide.michelin.com',
+    city: 'Paris',
+    locationPrecision: 'city-only',
+    cityOnlyConfirmed: false,
+    notes: '',
+    revision: 1,
+    addedAt: '2026-12-28T18:00:00.000Z',
+    updatedAt: '2026-12-28T18:00:00.000Z',
+  }
+  assert.equal(resolveStopRoutingPoint(cityOnlyStop, provider).needsConfirmation, true)
+
+  // End-to-end online route between Versailles and Rome uses real Stage 2 verified entrance coordinates.
+  const store = createMemoryPrivateStore()
+  const env = {
+    PRIVATE_SESSION_SECRET: 'stage2-stage3-bridge-secret',
+    INVITE_CODES: 'BRIDGE-2026',
+    ORS_API_KEY: 'ors-bridge-key',
+  }
+  const authHandler = createAuthHandler({ env, store })
+  const tripsHandler = createTripsHandler({ env, store })
+  const sentCoords = []
+  const routingHandler = createRoutingHandler({
+    env,
+    store,
+    fetchImpl: async (_url, init) => {
+      const parsed = JSON.parse(init.body)
+      sentCoords.push(parsed.coordinates)
+      return new Response(
+        JSON.stringify({
+          type: 'FeatureCollection',
+          features: [
+            {
+              type: 'Feature',
+              geometry: { type: 'LineString', coordinates: parsed.coordinates },
+              properties: {
+                segments: [{ distance: 1420000, duration: 50400, steps: [{ instruction: 'Drive southeast', distance: 1420000, duration: 50400 }] }],
+              },
+            },
+          ],
+        }),
+        { status: 200 },
+      )
+    },
+  })
+
+  const jar = { cookie: '' }
+  const appFetch = createHandlerFetch({ authHandler, tripsHandler, routingHandler }, jar)
+  await appFetch('/api/auth/register', {
+    method: 'POST',
+    body: JSON.stringify({ email: 'bridge@example.com', password: 'password123', inviteCode: 'BRIDGE-2026' }),
+  })
+
+  let state = createTrip(createEmptyPersonalState(), 'Europe Grand Tour').state
+  const tripId = state.trips[0].id
+  state = addStopToTrip(state, tripId, {
+    key: `site:${versailles.id}`,
+    name: versailles.name,
+    kind: 'UNESCO',
+    point: versailles.representative,
+    url: versailles.unescoUrl,
+  })
+  state = addStopToTrip(state, tripId, {
+    key: `site:${rome.id}`,
+    name: rome.name,
+    kind: 'UNESCO',
+    point: rome.representative,
+    url: rome.unescoUrl,
+  })
+
+  const route = await calculateOnlineRoute({
+    tripId,
+    mode: 'driving',
+    stops: state.trips[0].stops,
+    entranceProvider: provider,
+    fetchImpl: appFetch,
+  })
+  const expectedStart = getPreferredRoutingPoint(versailles, features).point
+  const expectedEnd = getPreferredRoutingPoint(rome, features).point
+  assert.deepEqual(sentCoords[0], [
+    [expectedStart.lon, expectedStart.lat],
+    [expectedEnd.lon, expectedEnd.lat],
+  ])
+  assert.equal(route.legs[0].fromSource, 'verified-entrance')
+  assert.equal(route.legs[0].toSource, 'verified-entrance')
 })

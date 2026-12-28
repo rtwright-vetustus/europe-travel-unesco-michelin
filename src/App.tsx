@@ -24,7 +24,7 @@ import {
 import { citationFromReport, loadParkTrails, loadParks, type FeatureCollection, type Park, type ParksReport } from './data/loadParks'
 import { loadSites } from './data/loadSites'
 import { loadLocalFeatures, type LocalFeature } from './data/localFeatures'
-import { isRouteStale } from './data/routing'
+import { createLocalFeaturesEntranceProvider, isRouteStale } from './data/routing'
 import type { Filters, Site } from './data/types'
 import { usePersonalTravel } from './data/usePersonalTravel'
 import { HeritageMap } from './map/HeritageMap'
@@ -126,7 +126,13 @@ export default function App() {
       .finally(() => setLoading(false))
   }, [])
 
+  const verifiedEntranceProvider = useMemo(
+    () => createLocalFeaturesEntranceProvider(localFeatures, sites),
+    [localFeatures, sites],
+  )
+
   const personal = usePersonalTravel({
+    entranceProvider: verifiedEntranceProvider,
     onAuthChange: () => {
       setParksLoading(true)
       setParkError('')
@@ -288,8 +294,10 @@ export default function App() {
     if (!personal.activeRoute) return false
     const trip = personal.travelState.trips.find((item) => item.id === personal.activeRoute?.tripId)
     if (!trip) return true
-    return isRouteStale(personal.activeRoute, trip.stops).stale
-  }, [personal.activeRoute, personal.travelState.trips])
+    return isRouteStale(personal.activeRoute, trip.stops, {
+      entranceProvider: verifiedEntranceProvider,
+    }).stale
+  }, [personal.activeRoute, personal.travelState.trips, verifiedEntranceProvider])
   const busy = isSites ? loading : parksLoading
   const parkUnavailableMessage = parksRestricted
     ? 'National park records require private access and are excluded from the public atlas.'
@@ -446,6 +454,7 @@ export default function App() {
               parks={parks}
               selectedSite={selected}
               selectedPark={selectedPark}
+              entranceProvider={verifiedEntranceProvider}
               onCommit={personal.commitTravelState}
               onSyncNow={personal.syncNow}
               onResolveConflict={personal.resolveConflict}
