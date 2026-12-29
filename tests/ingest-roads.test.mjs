@@ -4,6 +4,8 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import test from 'node:test'
 import { ingestRoad } from '../scripts/ingest-roads.mjs'
+import { buildNavigationAsset, buildRoadGpx } from '../scripts/roads-navigation.mjs'
+import { roadDirectionsUrl } from '../src/data/roadMatch.ts'
 import {
   countrySearchSpec,
   kmMismatch,
@@ -301,4 +303,66 @@ test('a failed stop geocode keeps the named start, via, and end', async () => {
   assert.equal(endMiss.record.end.name, 'Wassen')
   assert.equal(endMiss.record.end.lat, null)
   assert.notEqual(endMiss.record.end.name, 'Susten Pass')
+
+  const viaMissApp = toAppRoad(viaMiss.record)
+  assert.equal(viaMissApp.startName, 'Innertkirchen')
+  assert.equal(viaMissApp.endName, 'Wassen')
+  assert.deepEqual(viaMissApp.viaNames, ['Susten Pass'])
+  assert.equal(viaMissApp.start.lat, 46.7053798)
+  assert.equal(viaMissApp.via[0].name, 'Susten Pass')
+  assert.equal(viaMissApp.via[0].lat, null)
+  assert.equal(viaMissApp.via[0].lon, null)
+  assert.notEqual(viaMissApp.via[0].lat, 0)
+  assert.notEqual(viaMissApp.via[0].lon, 0)
+  assert.equal(viaMissApp.end.lat, 46.7068488)
+  const viaMissNav = buildNavigationAsset([viaMissApp], { type: 'FeatureCollection', features: [] })
+  assert.doesNotMatch(JSON.stringify(viaMissNav), /(?:^|[^\d.])0,0(?:[^\d.]|$)/)
+  assert.doesNotMatch(viaMissNav.roads[0].mapsUrl || '', /origin=0(?:%2C|,)0/)
+  assert.doesNotMatch(viaMissNav.roads[0].gpx || '', /lat="0" lon="0"/)
+  assert.doesNotMatch(roadDirectionsUrl(viaMissApp) || '', /(?:^|[^\d.])0,0(?:[^\d.]|$)/)
+
+  const endMissApp = toAppRoad(endMiss.record)
+  assert.equal(endMissApp.end.name, 'Wassen')
+  assert.equal(endMissApp.end.lat, null)
+  assert.equal(endMissApp.end.lon, null)
+  assert.notEqual(endMissApp.end.lat, 0)
+  assert.equal(endMissApp.via[0].name, 'Susten Pass')
+  assert.equal(endMissApp.via[0].lat, 46.7291199)
+  const endMissNav = buildNavigationAsset([endMissApp], { type: 'FeatureCollection', features: [] })
+  assert.equal(endMissNav.roads[0].mapsUrl, null)
+  assert.doesNotMatch(endMissNav.roads[0].gpx || '', /lat="0" lon="0"/)
+  assert.match(roadDirectionsUrl(endMissApp) || '', /Wassen/)
+  assert.doesNotMatch(roadDirectionsUrl(endMissApp) || '', /(?:^|[^\d.])0(?:%2C|,)0(?:[^\d.]|$)/)
+
+  await writeGeocodeCache(cacheDir, road, {
+    Innertkirchen: { ok: false },
+    'Susten Pass': {
+      ok: true,
+      lat: 46.7291199,
+      lon: 8.4465197,
+      displayName: 'Susten Pass, Switzerland',
+      country: 'Switzerland',
+      countryCode: 'ch',
+    },
+    Wassen: {
+      ok: true,
+      lat: 46.7068488,
+      lon: 8.5995804,
+      displayName: 'Wassen, Switzerland',
+      country: 'Switzerland',
+      countryCode: 'ch',
+    },
+  })
+  const startMiss = await ingestRoad(road, cacheDir)
+  const startMissApp = toAppRoad(startMiss.record)
+  assert.equal(startMissApp.start.name, 'Innertkirchen')
+  assert.equal(startMissApp.start.lat, null)
+  assert.equal(startMissApp.start.lon, null)
+  assert.notEqual(startMissApp.start.lat, 0)
+  assert.equal(startMissApp.via[0].name, 'Susten Pass')
+  assert.equal(startMissApp.end.name, 'Wassen')
+  const startMissNav = buildNavigationAsset([startMissApp], { type: 'FeatureCollection', features: [] })
+  assert.equal(startMissNav.roads[0].mapsUrl, null)
+  assert.doesNotMatch(startMissNav.roads[0].gpx || '', /lat="0" lon="0"/)
+  assert.equal(buildRoadGpx(startMissApp, null)?.gpx.includes('lat="0"'), false)
 })
