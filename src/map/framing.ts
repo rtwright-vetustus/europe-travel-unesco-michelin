@@ -1,4 +1,5 @@
 import { anchorComponent, distance, type Area, type Point } from '../data/area.ts'
+import type { ArchaeologySite } from '../data/archaeologyTypes.ts'
 import { componentsForView } from '../data/geography.ts'
 import type { FeatureCollection, Park } from '../data/loadParks'
 import type { ComponentPoint, MapView, Site } from '../data/types'
@@ -50,6 +51,7 @@ export type FramingSource =
   | 'place-fallback'
   | 'park-bounds'
   | 'park-fallback'
+  | 'archaeology-fallback'
 
 export type PlaceScale = 'monument' | 'estate' | 'landscape' | 'natural-park'
 
@@ -326,6 +328,37 @@ export function computeParkFraming(park: Park, outlines: FeatureCollection): Cam
     }
   }
   return null
+}
+
+export function computeArchaeologyFraming(
+  site: Pick<ArchaeologySite, 'lat' | 'lon' | 'tier' | 'areaHa' | 'osmAreaHa'>,
+): CameraTarget | null {
+  if (!Number.isFinite(site.lat) || !Number.isFinite(site.lon)) return null
+  const areaHa = site.areaHa ?? site.osmAreaHa
+  let radiusKm: number
+  let maxZoom: number
+  if (areaHa != null && areaHa > 0) {
+    const equivRadiusKm = Math.sqrt(areaHa / 100 / Math.PI)
+    radiusKm = Math.max(0.6, Math.min(8, equivRadiusKm * 3.5))
+    maxZoom = areaHa >= 100 ? 13 : areaHa >= 10 ? 14 : 15
+  } else if (site.tier >= 5) {
+    radiusKm = 2.5
+    maxZoom = 13.5
+  } else if (site.tier === 4) {
+    radiusKm = 1.5
+    maxZoom = 14
+  } else if (site.tier === 3) {
+    radiusKm = 1.0
+    maxZoom = 14.5
+  } else {
+    radiusKm = 0.65
+    maxZoom = 15
+  }
+  return {
+    bounds: boundsAroundPoint({ lat: site.lat, lon: site.lon }, radiusKm),
+    maxZoom,
+    source: 'archaeology-fallback',
+  }
 }
 
 /**

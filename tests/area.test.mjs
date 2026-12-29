@@ -3,6 +3,7 @@ import { readFileSync } from 'node:fs'
 import test from 'node:test'
 import {
   anchorComponent,
+  archaeologyInArea,
   circle,
   countLocations,
   distance,
@@ -65,6 +66,21 @@ test('park marker inclusion is inclusive at the edge, excluding missing and dist
   const area = { ...base, km: distance(base, near) }
   const parks = [near, far, null].map((representative) => ({ representative }))
   assert.deepEqual(parksInArea(parks, area).map((item) => item.representative), [near])
+})
+
+test('archaeologyInArea filters by radius and orders by tier descending then distance ascending', () => {
+  const area = { ...base, km: 5 }
+  const sites = [
+    { id: 'Q1', name: 'Near Tier 2', lat: 0.005, lon: 0, tier: 2 },
+    { id: 'Q2', name: 'Farther Tier 5', lat: 0.03, lon: 0, tier: 5 },
+    { id: 'Q3', name: 'Nearer Tier 4', lat: 0.01, lon: 0, tier: 4 },
+    { id: 'Q4', name: 'Farther Tier 4', lat: 0.02, lon: 0, tier: 4 },
+    { id: 'Q5', name: 'Outside Radius', lat: 2, lon: 0, tier: 5 },
+    { id: 'Q6', name: 'Invalid Coord', lat: Number.NaN, lon: 0, tier: 5 },
+  ]
+  const result = archaeologyInArea(sites, area)
+  assert.deepEqual(result.map((s) => s.id), ['Q2', 'Q3', 'Q4', 'Q1'])
+  assert.ok(result[1].distance < result[2].distance)
 })
 
 test('city suggestions are distinct from exact listings; distance is relative to this base', () => {

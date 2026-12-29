@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { Icon } from '../Icon'
 import { mapLink } from '../data/area'
+import { ARCHAEOLOGY_ERA_LABELS } from '../data/archaeologyTypes'
 import {
   resolveSiteBoundarySummary,
   type VerifiedBoundaryRecord,
@@ -185,6 +186,21 @@ export function SiteDetail({
   const siteLocalFeatures = localFeaturesForSite(site.id, localFeatures).filter(
     (item) => item.kind !== 'entrance',
   )
+  const namedEras = (site.eras ?? []).filter((era) => era !== 'other')
+  const erasLabel = namedEras.length
+    ? namedEras.map((era) => ARCHAEOLOGY_ERA_LABELS[era] ?? era).join(', ')
+    : ''
+  const pleiadesId = site.pleiadesId || site.pleiades?.id || null
+  const pleiadesUrl = pleiadesId
+    ? `https://pleiades.stoa.org/places/${encodeURIComponent(pleiadesId)}`
+    : null
+  const hasArchaeologyMeta = Boolean(
+    erasLabel ||
+    (site.cultures && site.cultures.length > 0) ||
+    (site.periods && site.periods.length > 0) ||
+    site.tier != null ||
+    pleiadesUrl,
+  )
 
   return (
     <article className="detail-body">
@@ -338,6 +354,37 @@ export function SiteDetail({
           <p className="meta">
             Local access features © <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a> (ODbL 1.0).
           </p>
+        </section>
+      ) : null}
+      {hasArchaeologyMeta ? (
+        <section>
+          <h3>Period &amp; heritage tier</h3>
+          {site.tier != null ? (
+            <p className="arch-detail-meta">
+              <span className={`arch-tier-badge arch-tier-${site.tier}`}>Tier {site.tier}</span>
+              {site.sizeScore != null && site.materialityScore != null ? (
+                <span className="meta">
+                  Size {site.sizeScore}/5 · Materiality {site.materialityScore}/5
+                </span>
+              ) : null}
+            </p>
+          ) : null}
+          {erasLabel ? <p>Era: {erasLabel}</p> : null}
+          {site.periods && site.periods.length > 0 ? <p>Periods: {site.periods.join(', ')}</p> : null}
+          {site.cultures && site.cultures.length > 0 ? <p>Cultures: {site.cultures.join(', ')}</p> : null}
+          {pleiadesUrl ? (
+            <p>
+              Pleiades:{' '}
+              <a href={pleiadesUrl} target="_blank" rel="noreferrer">
+                {site.pleiades?.title ? `${site.pleiades.title} (${pleiadesId})` : `Place ${pleiadesId}`}
+              </a>
+            </p>
+          ) : null}
+          {pleiadesUrl ? (
+            <p className="meta">
+              Gazetteer links from <a href="https://pleiades.stoa.org" target="_blank" rel="noreferrer">Pleiades</a> (CC BY 3.0).
+            </p>
+          ) : null}
         </section>
       ) : null}
       <section>

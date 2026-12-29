@@ -32,6 +32,8 @@ export const PUBLIC_DATA_ALLOWED_FILES = Object.freeze([
   'open-national-parks.json',
   'open-national-parks.geojson',
   'local-features.json',
+  'archaeology.core.json',
+  'archaeology-report.json',
 ])
 
 const RESTRICTED_PUBLIC_PATTERNS = [

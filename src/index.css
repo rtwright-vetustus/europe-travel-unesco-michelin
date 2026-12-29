@@ -97,13 +97,14 @@ h1 { font-size: 29px; letter-spacing: -1px; white-space: nowrap; }
 }
 .dataset-switch {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 24px;
+  gap: 0 20px;
   padding: 0 var(--gutter);
   border-bottom: 1px solid var(--line);
 }
 .dataset-switch button {
-  height: 64px;
+  height: 54px;
   color: var(--muted);
   font-size: 15px;
   border-radius: 0;
@@ -207,6 +208,7 @@ input::placeholder { color: #627380; opacity: 1; }
 .natural { background: var(--natural); }
 .mixed { background: var(--mixed); }
 .park { background: var(--park); }
+.archaeology { background: var(--archaeology); }
 .danger { border: 2px solid var(--danger); }
 
 /* Map controls */
@@ -366,8 +368,8 @@ dialog p { margin-top: 16px; color: var(--muted); font-size: 15px; }
   .map-wrap { grid-row: 1; }
   .panel { grid-row: 2; border-top: 1px solid var(--line); scroll-padding-top: 60px; }
   .results { overflow: visible; min-height: auto; }
-  .dataset-switch { gap: 12px; padding-right: 4px; position: sticky; top: 0; background: var(--paper); z-index: 1; }
-  .dataset-switch button { height: 52px; gap: 6px; }
+  .dataset-switch { gap: 0 12px; padding-right: 4px; position: sticky; top: 0; background: var(--paper); z-index: 1; }
+  .dataset-switch button { height: 48px; gap: 6px; }
   .dataset-switch button:last-child { margin-left: auto; min-width: 44px; }
   .filters { padding-top: 14px; }
   .search input, .field input, .field select { font-size: 16px; }

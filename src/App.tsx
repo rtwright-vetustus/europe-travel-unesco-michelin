@@ -1,16 +1,30 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Icon } from './Icon'
-import { parksInArea, sitesInArea, type Area } from './data/area'
+import { archaeologyInArea, parksInArea, sitesInArea, type Area } from './data/area'
+import {
+  countHiddenLowerTierSites,
+  filterArchaeologySites,
+  isArchaeologyInView,
+  uniqueArchaeologyCountries,
+} from './data/archaeologyFilters'
+import {
+  DEFAULT_ARCHAEOLOGY_MIN_TIER,
+  type ArchaeologySite,
+} from './data/archaeologyTypes'
 import {
   createBoundaryProvider,
   loadVerifiedBoundaries,
   type VerifiedBoundaryRecord,
 } from './data/boundaries'
+import { loadArchaeology } from './data/loadArchaeology'
 import { AreaPlanner } from './panels/AreaPlanner'
+import { ArchaeologyDetail } from './panels/ArchaeologyDetail'
+import { ArchaeologyList } from './panels/ArchaeologyList'
 import {
   activeDataset,
   applyFilters,
   applyParkFilters,
+  archaeologyVisible,
   filtersFromSearch,
   parksVisible,
   searchFromFilters,
@@ -97,6 +111,10 @@ export default function App() {
       ),
     [terrain3d, buildings3d, capability3D, runtime3DFallback],
   )
+  const [archaeology, setArchaeology] = useState<ArchaeologySite[]>([])
+  const [archaeologyMissing, setArchaeologyMissing] = useState(false)
+  const [archaeologyMessage, setArchaeologyMessage] = useState<string | null>(null)
+  const [archaeologyLoading, setArchaeologyLoading] = useState(true)
   const [error, setError] = useState('')
   const [parkError, setParkError] = useState('')
   const [loading, setLoading] = useState(true)
@@ -124,7 +142,7 @@ export default function App() {
   const listButton = useRef<HTMLButtonElement>(null)
   const returnTo = useRef<HTMLElement | null>(null)
   const [sheet, setSheet] = useState<'map' | 'list' | 'detail'>(() => {
-    if (filters.site || filters.park) return 'detail'
+    if (filters.site || filters.park || filters.arch) return 'detail'
     return smallScreen.matches && !filters.insights ? 'map' : 'list'
   })
 
@@ -277,6 +295,16 @@ export default function App() {
     loadLocalFeatures(controller.signal)
       .then((dataset) => setLocalFeatures(dataset.features))
       .catch(() => {})
+    loadArchaeology(controller.signal)
+      .then((data) => {
+        if (controller.signal.aborted) return
+        setArchaeology(data.sites)
+        setArchaeologyMissing(data.missing)
+        setArchaeologyMessage(data.message)
+      })
+      .finally(() => {
+        if (!controller.signal.aborted) setArchaeologyLoading(false)
+      })
     return () => controller.abort()
   }, [])
 
@@ -292,7 +320,7 @@ export default function App() {
       setPicking(false)
       setArea(null)
       setFilters(next)
-      setSheet(next.site || next.park ? 'detail' : next.insights || !smallScreen.matches ? 'list' : 'map')
+      setSheet(next.site || next.park || next.arch ? 'detail' : next.insights || !smallScreen.matches ? 'list' : 'map')
     }
     window.addEventListener('popstate', onPop)
     return () => window.removeEventListener('popstate', onPop)
@@ -327,10 +355,49 @@ export default function App() {
   const regionSites = useMemo(() => sitesForView(sites, filters.view), [sites, filters.view])
   const matches = useMemo(() => area ? sitesInArea(sites, area) : [], [sites, area])
   const nearbyParks = useMemo(() => area ? parksInArea(parks, area) : [], [parks, area])
+  const nearbyArchaeology = useMemo(() => area ? archaeologyInArea(archaeology, area) : [], [archaeology, area])
   const visible = useMemo(() => area ? matches : applyFilters(sites, filters), [area, matches, sites, filters])
   const summary = useMemo(() => summarizeSites(visible), [visible])
   const visibleParks = useMemo(() => applyParkFilters(parks, filters), [parks, filters])
   const dataset = activeDataset(filters)
+  const archFilterState = useMemo(() => ({
+    query: filters.archQ,
+    country: filters.archCountry,
+    era: filters.archEra,
+    minTier: filters.archMinTier,
+  }), [filters.archQ, filters.archCountry, filters.archEra, filters.archMinTier])
+  const regionArchaeology = useMemo(
+    () => archaeology.filter((site) => isArchaeologyInView(site, filters.view)),
+    [archaeology, filters.view],
+  )
+  const visibleArchaeology = useMemo(
+    () => filterArchaeologySites(archaeology, archFilterState, filters.view),
+    [archaeology, archFilterState, filters.view],
+  )
+  const hiddenLowerTierCount = useMemo(
+    () => countHiddenLowerTierSites(archaeology, archFilterState, filters.view),
+    [archaeology, archFilterState, filters.view],
+  )
+  const selectedArchaeology = archaeology.find((site) => site.id === filters.arch) ?? null
+  const mapArchaeology = useMemo(() => {
+    const base = area
+      ? nearbyArchaeology
+      : dataset === 'archaeology'
+        ? filterArchaeologySites(
+            archaeology,
+            {
+              ...archFilterState,
+              // Let map zoom rules reveal tiers 1-2 at zoom >= 9 unless the user explicitly narrowed above default tier 3
+              minTier: archFilterState.minTier > DEFAULT_ARCHAEOLOGY_MIN_TIER ? archFilterState.minTier : 1,
+            },
+            filters.view,
+          )
+        : regionArchaeology
+    if (selectedArchaeology && !base.some((item) => item.id === selectedArchaeology.id)) {
+      return [...base, selectedArchaeology]
+    }
+    return base
+  }, [area, nearbyArchaeology, dataset, archaeology, archFilterState, filters.view, regionArchaeology, selectedArchaeology])
   const mapParks = area ? nearbyParks : dataset === 'parks' ? visibleParks : parks
   const mapParkIds = useMemo(() => new Set(mapParks.map((park) => park.id)), [mapParks])
   const visibleParkPolygons = useMemo(() => filterParkCollection(parkPolygons, mapParkIds), [parkPolygons, mapParkIds])
@@ -348,9 +415,11 @@ export default function App() {
   const visibleTrailsStatus = trailsReady ? trailsStatus : ''
   const countries = useMemo(() => uniqueCountries(regionSites), [regionSites])
   const parkCountries = useMemo(() => uniqueParkCountries(parks), [parks])
+  const archaeologyCountries = useMemo(() => uniqueArchaeologyCountries(regionArchaeology), [regionArchaeology])
   const years = useMemo(() => (regionSites.length ? yearBounds(regionSites) : { min: 1978, max: 2026 }), [regionSites])
   const showParkLayers = parksVisible(filters)
   const showSiteLayers = sitesVisible(filters)
+  const showArchaeologyLayers = archaeologyVisible(filters)
 
   function update(patch: Partial<Filters>) {
     setFilters((current) => ({ ...current, ...patch }))
@@ -358,13 +427,19 @@ export default function App() {
 
   function selectSite(id: string) {
     returnTo.current = document.activeElement as HTMLElement
-    update({ site: id, park: '', dataset: 'sites' })
+    update({ site: id, park: '', arch: '', dataset: 'sites' })
     setSheet('detail')
   }
 
   function selectPark(id: string) {
     returnTo.current = document.activeElement as HTMLElement
-    update({ park: id, site: '', dataset: 'parks' })
+    update({ park: id, site: '', arch: '', dataset: 'parks' })
+    setSheet('detail')
+  }
+
+  function selectArchaeology(id: string) {
+    returnTo.current = document.activeElement as HTMLElement
+    update({ arch: id, site: '', park: '', dataset: 'archaeology' })
     setSheet('detail')
   }
 
@@ -376,11 +451,17 @@ export default function App() {
     setRegionFitKey((current) => current + 1)
     const nextCountries = uniqueCountries(sitesForView(sites, view))
     const country = filters.country && nextCountries.includes(filters.country) ? filters.country : ''
-    if (view === 'north-america') {
-      update({ view, country, site: '', park: '', dataset: 'sites' })
+    const nextArchCountries = uniqueArchaeologyCountries(
+      archaeology.filter((site) => isArchaeologyInView(site, view)),
+    )
+    const archCountry = filters.archCountry && nextArchCountries.includes(filters.archCountry)
+      ? filters.archCountry
+      : ''
+    if (view === 'north-america' && filters.dataset === 'parks') {
+      update({ view, country, archCountry, site: '', park: '', arch: '', dataset: 'sites' })
       return
     }
-    update({ view, country, site: '', park: '' })
+    update({ view, country, archCountry, site: '', park: '', arch: '' })
   }
 
   const { cultural, natural, mixed, danger, unmapped, locations: locationTotal } = summary
@@ -400,6 +481,8 @@ export default function App() {
     : ''
 
   const isSites = dataset === 'sites'
+  const isParks = dataset === 'parks'
+  const isArch = dataset === 'archaeology'
   const showDetail = sheet === 'detail'
   const showList = !picking && !showDetail && (!mobile || sheet === 'list')
   const showInsights = isSites && filters.insights && showList && !planning && !tripsOpen && !offlineOpen
@@ -411,24 +494,31 @@ export default function App() {
       entranceProvider: verifiedEntranceProvider,
     }).stale
   }, [personal.activeRoute, personal.travelState.trips, verifiedEntranceProvider])
-  const busy = isSites ? loading : parksLoading
+  const busy = isSites ? loading : isParks ? parksLoading : archaeologyLoading
   const parkUnavailableMessage = parksRestricted
     ? 'National park records require private access and are excluded from the public atlas.'
     : 'Park records are missing from private storage. Run npm run ingest:parks, then reload.'
-  const failure = isSites ? error : parkError || (parksMissing ? parkUnavailableMessage : '')
-  const total = isSites ? summary.sites : visibleParks.length
-  const resultCount = `${total.toLocaleString()} ${isSites ? 'site' : 'park'}${total === 1 ? '' : 's'}`
+  const failure = isSites ? error : isParks ? parkError || (parksMissing ? parkUnavailableMessage : '') : ''
+  const total = isSites ? summary.sites : isParks ? visibleParks.length : visibleArchaeology.length
+  const resultCount = `${total.toLocaleString()} ${isParks ? 'park' : 'site'}${total === 1 ? '' : 's'}`
   const locationCount = `${locationTotal.toLocaleString()} ${locationTotal === 1 ? 'location' : 'locations'}`
   const filtered = isSites
-    ? filters.q || filters.country || filters.category || filters.danger || filters.yearFrom || filters.yearTo
-    : filters.parkQ || filters.parkCountry
+    ? Boolean(filters.q || filters.country || filters.category || filters.danger || filters.yearFrom || filters.yearTo)
+    : isParks
+      ? Boolean(filters.parkQ || filters.parkCountry)
+      : Boolean(
+          filters.archQ ||
+          filters.archCountry ||
+          filters.archEra !== 'all' ||
+          filters.archMinTier !== DEFAULT_ARCHAEOLOGY_MIN_TIER,
+        )
 
   useEffect(() => {
     if (showDetail) {
       detail.current?.scrollTo(0, 0)
       detail.current?.querySelector('button')?.focus({ preventScroll: true })
     }
-  }, [showDetail, filters.site, filters.park, busy])
+  }, [showDetail, filters.site, filters.park, filters.arch, busy])
 
   function openList() {
     setPicking(false)
@@ -443,7 +533,7 @@ export default function App() {
 
   function closeDetail() {
     const fromList = returnTo.current && index.current?.contains(returnTo.current)
-    update({ site: '', park: '' })
+    update({ site: '', park: '', arch: '' })
     setSheet(mobile && !fromList && !planning ? 'map' : 'list')
     requestAnimationFrame(() => {
       if (fromList) returnTo.current?.focus()
@@ -465,12 +555,29 @@ export default function App() {
     previousDataset.current = filters.dataset
     setTripsOpen(false)
     setOfflineOpen(false)
-    const point = selected?.components.length === 1 ? selected.components[0] : selectedPark?.representative
+    const point =
+      selected?.components.length === 1
+        ? selected.components[0]
+        : selectedPark?.representative
+          ? selectedPark.representative
+          : selectedArchaeology
+            ? { lat: selectedArchaeology.lat, lon: selectedArchaeology.lon }
+            : null
     if (point) {
-      setArea({ lat: point.lat, lon: point.lon, km: 50, name: selected?.name || selectedPark?.nameEnglish || selectedPark?.name || 'Map point' })
+      setArea({
+        lat: point.lat,
+        lon: point.lon,
+        km: 50,
+        name:
+          selected?.name ||
+          selectedPark?.nameEnglish ||
+          selectedPark?.name ||
+          selectedArchaeology?.name ||
+          'Map point',
+      })
     }
     setPlanning(true)
-    update({ site: '', park: '' })
+    update({ site: '', park: '', arch: '' })
     openList()
     index.current?.scrollTo(0, 0)
   }
@@ -479,7 +586,7 @@ export default function App() {
     setPlanning(false)
     setPicking(false)
     setArea(null)
-    update({ site: '', park: '', dataset: previousDataset.current })
+    update({ site: '', park: '', arch: '', dataset: previousDataset.current })
     setSheet(mobile ? 'map' : 'list')
     setRegionFitKey((key) => key + 1)
     requestAnimationFrame(() => launch.current?.focus())
@@ -490,7 +597,11 @@ export default function App() {
       <Icon name="warning" />
       <div>{failure}<button type="button" onClick={() => window.location.reload()}>Reload</button></div>
     </div>
-  ) : busy ? <p className="notice" role="status">{isSites ? 'Loading sites…' : 'Loading parks…'}</p> : null
+  ) : busy ? (
+    <p className="notice" role="status">
+      {isSites ? 'Loading sites…' : isParks ? 'Loading parks…' : 'Loading archaeological sites…'}
+    </p>
+  ) : null
 
   return (
     <div className={`app ${mapExpanded ? 'map-expanded' : ''}`}>
@@ -643,9 +754,11 @@ export default function App() {
               onSelectSite={selectSite}
             />
           ) : planning ? <AreaPlanner active={showList} area={area} sites={sites} matches={matches} parks={nearbyParks}
+            archaeology={nearbyArchaeology}
             localFeatures={localFeatures}
             siteStatus={loading ? 'Loading sites…' : error}
             parkStatus={parksLoading ? 'Loading parks…' : parkError || (parksMissing ? (parksRestricted ? 'European national parks require private access.' : 'European park records are unavailable.') : '')}
+            archaeologyStatus={archaeologyLoading ? 'Loading archaeological sites…' : archaeologyMissing ? (archaeologyMessage || 'Archaeological site records are unavailable.') : ''}
             online={personal.online}
             offlinePacks={offline.packs}
             offlineEstimate={areaOfflineEstimate}
@@ -662,44 +775,91 @@ export default function App() {
               setPicking(true)
               requestAnimationFrame(() => document.querySelector<HTMLElement>('.maplibregl-canvas')?.focus())
             }}
-            onClose={closePlanner} onSite={selectSite} onPark={selectPark} /> : <>
+            onClose={closePlanner} onSite={selectSite} onPark={selectPark} onArchaeology={selectArchaeology} /> : <>
           <div className="dataset-switch" role="group" aria-label="Dataset">
-            <button aria-pressed={isSites} onClick={() => update({ dataset: 'sites', park: '' })}>
+            <button aria-pressed={isSites} onClick={() => update({ dataset: 'sites', park: '', arch: '' })}>
               <Icon name="heritage" /> World Heritage sites
             </button>
             {filters.view !== 'north-america' && (
-              <button aria-pressed={!isSites} onClick={() => update({ dataset: 'parks', site: '' })}>
+              <button aria-pressed={isParks} onClick={() => update({ dataset: 'parks', site: '', arch: '' })}>
                 <Icon name="park" /> National parks
               </button>
             )}
+            <button aria-pressed={isArch} onClick={() => update({ dataset: 'archaeology', site: '', park: '' })}>
+              <Icon name="archaeology" /> Archaeological sites
+            </button>
             {mobile && <button aria-label="Hide list" onClick={hideList}><Icon name="close" /></button>}
           </div>
-          <SearchFilters key={dataset} dataset={dataset} filters={filters} countries={isSites ? countries : parkCountries}
-            yearMin={years.min} yearMax={years.max} onChange={update} />
+          <SearchFilters
+            key={dataset}
+            dataset={dataset}
+            filters={filters}
+            countries={isSites ? countries : isParks ? parkCountries : archaeologyCountries}
+            yearMin={years.min}
+            yearMax={years.max}
+            onChange={update}
+          />
           {notice ?? <>
-            <div className="summary" role="status">
-              <h2>{resultCount}</h2>
-              {isSites && <span>{locationCount}</span>}
-              {isSites && unmapped > 0 && <span>{unmapped} without a map location</span>}
-              {!isSites && parksReport && <span>{parksReport.polygonCount} with a boundary</span>}
-              {filtered && <button onClick={() => update(isSites
-                ? { q: '', country: '', category: '', danger: false, yearFrom: '', yearTo: '' }
-                : { parkQ: '', parkCountry: '' })}>Clear filters</button>}
-            </div>
+            {!(isArch && archaeologyMissing) && (
+              <div className="summary" role="status">
+                <h2>{resultCount}</h2>
+                {isSites && <span>{locationCount}</span>}
+                {isSites && unmapped > 0 && <span>{unmapped} without a map location</span>}
+                {isParks && parksReport && <span>{parksReport.polygonCount} with a boundary</span>}
+                {isArch && (
+                  <span>
+                    {filters.archMinTier <= 1 ? 'All tiers (1–5)' : `Tier ${filters.archMinTier}–5`}
+                  </span>
+                )}
+                {filtered && <button onClick={() => update(isSites
+                  ? { q: '', country: '', category: '', danger: false, yearFrom: '', yearTo: '' }
+                  : isParks
+                    ? { parkQ: '', parkCountry: '' }
+                    : { archQ: '', archCountry: '', archEra: 'all', archMinTier: DEFAULT_ARCHAEOLOGY_MIN_TIER })}>Clear filters</button>}
+              </div>
+            )}
             <div className="results" ref={results}>
               {isSites && filters.insights && total > 0 && <Insights sites={visible} />}
-              {isSites
-                ? <SiteList sites={visible} selectedId={filters.site} onSelect={selectSite} />
-                : <ParkList parks={visibleParks} selectedId={filters.park} onSelect={selectPark} />}
+              {isSites ? (
+                <SiteList sites={visible} selectedId={filters.site} onSelect={selectSite} />
+              ) : isParks ? (
+                <ParkList parks={visibleParks} selectedId={filters.park} onSelect={selectPark} />
+              ) : (
+                <ArchaeologyList
+                  sites={visibleArchaeology}
+                  selectedId={filters.arch}
+                  onSelect={selectArchaeology}
+                  missing={archaeologyMissing}
+                  missingMessage={archaeologyMessage}
+                  minTier={filters.archMinTier}
+                  hiddenLowerTierCount={hiddenLowerTierCount}
+                  onShowAllTiers={() => update({ archMinTier: 1 })}
+                  onResetFilters={() => update({
+                    archQ: '',
+                    archCountry: '',
+                    archEra: 'all',
+                    archMinTier: DEFAULT_ARCHAEOLOGY_MIN_TIER,
+                  })}
+                />
+              )}
             </div>
           </>}
           </>}
         </aside>
         {showDetail && (
           <aside className="panel detail" ref={detail} aria-label="Place details">
-            {notice || !(isSites ? selected : selectedPark) ? <>
-              <button className="return" onClick={closeDetail}><Icon name="back" />{isSites ? 'Close site' : 'Close park'}</button>
-              {notice ?? <p className="notice">This {isSites ? 'site' : 'park'} is unavailable.</p>}
+            {notice || !(isSites ? selected : isParks ? selectedPark : selectedArchaeology) ? <>
+              <button className="return" onClick={closeDetail}>
+                <Icon name="back" />
+                {isSites ? 'Close site' : isParks ? 'Close park' : 'Close archaeological site'}
+              </button>
+              {notice ?? (
+                <p className="notice">
+                  {isArch && archaeologyMissing
+                    ? archaeologyMessage || 'Archaeological site records are unavailable.'
+                    : `This ${isParks ? 'park' : 'site'} is unavailable.`}
+                </p>
+              )}
             </> : isSites ? (
               <SiteDetail
                 key={selected?.id}
@@ -710,9 +870,16 @@ export default function App() {
                 localFeatures={localFeatures}
                 onClose={closeDetail}
               />
-            ) : (
+            ) : isParks ? (
               <ParkDetail key={selectedPark?.id} park={selectedPark} report={parksReport}
                 trailsStatus={visibleTrailsStatus || 'Loading trails…'} geometrySource={parkGeometrySource} onClose={closeDetail} />
+            ) : (
+              <ArchaeologyDetail
+                key={selectedArchaeology?.id}
+                site={selectedArchaeology}
+                onClose={closeDetail}
+                onSelectUnescoSite={selectSite}
+              />
             )}
           </aside>
         )}
@@ -735,9 +902,14 @@ export default function App() {
             parkFitOutlines={parkOutlines}
             parkTrails={visibleTrails}
             selectedParkId={filters.park}
+            archaeology={mapArchaeology}
+            selectedArchaeologyId={filters.arch}
+            activeDataset={dataset}
             showSites={showSiteLayers}
             showParks={area ? filters.parkLayer : showParkLayers}
+            showArchaeology={showArchaeologyLayers}
             onSelectPark={selectPark}
+            onSelectArchaeology={selectArchaeology}
             hasPanel={showList || showDetail}
             isMobile={mobile}
             mapShellRef={mapWrapRef}
@@ -775,6 +947,9 @@ export default function App() {
                       ? 'Private Protected Planet parks'
                       : undefined
                 }
+                archLayer={filters.archLayer}
+                onToggleArchLayer={() => update({ archLayer: !filters.archLayer })}
+                archaeologyUnavailable={archaeologyMissing}
                 showLocalFeatures={showLocalFeatures}
                 onToggleLocalFeatures={() => setShowLocalFeatures((value) => !value)}
                 terrain3d={terrain3d}
@@ -821,13 +996,14 @@ export default function App() {
               <span><i className="swatch danger" />In danger <b>{danger}</b></span>
             </>}
             {showParkLayers && !parksMissing && !parkError && <span><i className="swatch park" />National park</span>}
-            {!showSiteLayers && (!showParkLayers || parksMissing || parkError) && <span>No layers visible</span>}
+            {showArchaeologyLayers && !archaeologyMissing && <span><i className="swatch archaeology" />Archaeology</span>}
+            {!showSiteLayers && (!showParkLayers || parksMissing || parkError) && (!showArchaeologyLayers || archaeologyMissing) && <span>No layers visible</span>}
           </div>
           {mobile && !showList && !planning && (
             <div className="mobile-tools">
               {!showDetail && notice}
               <button ref={listButton} onClick={openList}><Icon name="list" />Show list{!notice && <span>{resultCount}</span>}</button>
-              {(selected || selectedPark) && <button onClick={() => setSheet(showDetail ? 'map' : 'detail')}>
+              {(selected || selectedPark || selectedArchaeology) && <button onClick={() => setSheet(showDetail ? 'map' : 'detail')}>
                 {showDetail ? 'Hide details' : 'Show details'}
               </button>}
             </div>
@@ -851,7 +1027,7 @@ export default function App() {
             <Icon name="close" />
           </button>
         </header>
-        <p>Heritage sites and national parks in Europe and North America</p>
+        <p>Heritage sites, archaeological sites, and national parks in Europe and North America</p>
         <p>
         World Heritage List facts and coordinates from the{' '}
         <a href="https://data.unesco.org/explore/dataset/whc001/">UNESCO Open Data Hub (whc001)</a>,
@@ -860,11 +1036,23 @@ export default function App() {
         Derived site data is published under CC BY-SA 4.0. Official site pages at{' '}
         <a href="https://whc.unesco.org">whc.unesco.org</a>.
         </p>
-        <p>Pictures from Wikimedia Commons. Extracts from Wikipedia.
+        <p>
+        Archaeological site records and structured facts from{' '}
+        <a href="https://www.wikidata.org">Wikidata</a> (<a href="https://creativecommons.org/publicdomain/zero/1.0/">CC0 1.0</a>).
+        Ancient place names, types, and connections from the{' '}
+        <a href="https://pleiades.stoa.org">Pleiades</a> gazetteer community (Ancient World Mapping Center, Institute for the Study of the Ancient World, Stoa Consortium, and contributors), licensed{' '}
+        <a href="https://creativecommons.org/licenses/by/3.0/">CC BY 3.0</a>.
+        </p>
+        <p>
+        Pictures from Wikimedia Commons. Extracts and article links from{' '}
+        <a href="https://en.wikipedia.org">Wikipedia</a> (<a href="https://creativecommons.org/licenses/by-sa/4.0/">CC BY-SA 4.0</a>).
         Nearby restaurants and hotels from the MICHELIN Guide, for personal use.
         </p>
         {citation && <p>{citation}</p>}
-        <p>Map data © <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a> (ODbL 1.0), © OpenMapTiles, OpenFreeMap. Offline regional vector packs use <a href="https://docs.protomaps.com/basemaps/downloads">Protomaps Basemaps v4</a> (ODbL 1.0 Produced Work).</p>
+        <p>
+        Map data and archaeological footprint geometry ©{' '}
+        <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a> (<a href="https://opendatacommons.org/licenses/odbl/">ODbL 1.0</a>), © OpenMapTiles, OpenFreeMap. Offline regional vector packs use <a href="https://docs.protomaps.com/basemaps/downloads">Protomaps Basemaps v4</a> (ODbL 1.0 Produced Work).
+        </p>
         <p>Satellite basemap: <a href="https://s2maps.eu">Sentinel-2 cloudless</a> by <a href="https://eox.at">EOX IT Services GmbH</a> (Contains modified Copernicus Sentinel data 2016 &amp; 2017, CC BY 4.0). Elevation &amp; terrain relief: <a href="https://mapterhorn.com/attribution">© Mapterhorn</a>.</p>
       </dialog>
     </div>
