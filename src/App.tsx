@@ -175,6 +175,10 @@ export default function App() {
   const [trailsParkId, setTrailsParkId] = useState('')
   const initialTravel = restoreTravelFromLocation(window.location.search)
   const [filters, setFilters] = useState<Filters>(() => initialTravel.filters)
+  const [gpxDownloadFailed, setGpxDownloadFailed] = useState(() => {
+    const params = new URLSearchParams(window.location.search)
+    return params.get('gpxError') === '1' && Boolean(params.get('road'))
+  })
   const [regionFitKey, setRegionFitKey] = useState(0)
   const [planning, setPlanning] = useState(initialTravel.planning || Boolean(initialTravel.area))
   const [tripsOpen, setTripsOpen] = useState(Boolean(initialTravel.tripId) || Boolean(initialTravel.shareToken))
@@ -686,6 +690,7 @@ export default function App() {
 
   function selectRoad(id: string) {
     returnTo.current = document.activeElement as HTMLElement
+    setGpxDownloadFailed(false)
     update({ road: id, site: '', park: '', arch: '', dataset: 'roads', roadLayer: true })
     setSheet('detail')
   }
@@ -817,6 +822,7 @@ export default function App() {
 
   function closeDetail() {
     const fromList = returnTo.current && index.current?.contains(returnTo.current)
+    setGpxDownloadFailed(false)
     update({ site: '', park: '', arch: '', road: '' })
     setSheet(mobile && !fromList && !planning ? 'map' : 'list')
     requestAnimationFrame(() => {
@@ -1318,6 +1324,7 @@ export default function App() {
                 roads={roads}
                 navigation={roadNavigation.find((item) => item.id === selectedRoad?.id) ?? null}
                 navigationFailed={roadNavigationFailed}
+                gpxDownloadFailed={gpxDownloadFailed}
                 mobile={mobile}
                 onClose={closeDetail}
                 onSelectRoad={selectRoad}

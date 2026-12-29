@@ -59,14 +59,23 @@ function gpxHasPoint(gpx, point) {
   return tags.some((tag) => tag.includes(`lat="${lat}"`) && tag.includes(`lon="${lon}"`))
 }
 
-function mapsUrlWaypointCount(url) {
-  if (!url) return 0
+function mapsUrlWaypoints(url) {
+  if (!url) return []
   try {
     const waypoints = new URL(url).searchParams.get('waypoints') || ''
-    return waypoints ? waypoints.split('|').filter(Boolean).length : 0
+    return waypoints ? waypoints.split('|').filter(Boolean) : []
   } catch {
-    return 0
+    return []
   }
+}
+
+function mapsUrlWaypointCount(url) {
+  return mapsUrlWaypoints(url).length
+}
+
+function mapsUrlHasExtraVia(url, via) {
+  const allowed = new Set((via || []).map((point) => `${point.lat},${point.lon}`))
+  return mapsUrlWaypoints(url).some((waypoint) => !allowed.has(waypoint))
 }
 
 function lineGeometryById(lines) {
@@ -87,11 +96,15 @@ function storedNavigationIsStale(stored, rawRoads, lines) {
     const nav = byId.get(String(road?.id || ''))
     if (!nav) return true
     if (typeof nav.gpx !== 'string' || !nav.gpx.trim()) return true
-    const { via } = roadWaypoints(road)
+    const { start, via, end } = roadWaypoints(road)
     if (via.some((point) => !mapsUrlHasVia(nav.mapsUrl, point))) return true
+    if (mapsUrlHasExtraVia(nav.mapsUrl, via)) return true
     if (mobileSafeVias(via).some((point) => !mapsUrlHasVia(nav.mapsUrlMobile, point))) return true
     if (mapsUrlWaypointCount(nav.mapsUrlMobile) > MAPS_MOBILE_WAYPOINT_MAX) return true
-    if (!road?.mapped && via.some((point) => !gpxHasPoint(nav.gpx, point))) return true
+    if (!road?.mapped) {
+      const required = [start, ...via, end].filter(Boolean)
+      if (required.some((point) => !gpxHasPoint(nav.gpx, point))) return true
+    }
     if (road?.mapped) {
       const expected = buildRoadGpx(road, geometryById.get(String(road?.id || '')))
       if (!expected || nav.gpx !== expected.gpx) return true
@@ -122,6 +135,22 @@ function sendGpx(res, filename, gpx) {
   res.end(gpx)
 }
 
+function gpxRequestId(url) {
+  const id = String(url.searchParams.get('id') || '').trim()
+  return /^[a-z0-9-]+$/.test(id) ? id : ''
+}
+
+function redirectGpxFailure(res, roadId) {
+  const params = new URLSearchParams()
+  params.set('dataset', 'roads')
+  if (roadId) params.set('road', roadId)
+  params.set('gpxError', '1')
+  res.statusCode = 302
+  res.setHeader('Location', `/?${params.toString()}`)
+  applyPrivateHeaders(res)
+  res.end()
+}
+
 export function createRoadsHandler(options = {}) {
   const {
     env = process.env,
@@ -146,18 +175,33 @@ export function createRoadsHandler(options = {}) {
       return false
     }
 
+    const gpxRequest = url.pathname === '/api/roads/gpx'
+    const gpxId = gpxRequest ? gpxRequestId(url) : ''
+
     if (req.method !== 'GET') {
+      if (gpxRequest) {
+        redirectGpxFailure(res, gpxId)
+        return true
+      }
       sendJson(res, 405, { error: 'Use GET.' })
       return true
     }
 
     const auth = await authorizePrivateRequest(req, { env, allowLocalDev, verifySession })
     if (!auth.ok) {
+      if (gpxRequest) {
+        redirectGpxFailure(res, gpxId)
+        return true
+      }
       sendJson(res, auth.status, { error: auth.error, code: auth.code })
       return true
     }
 
     if (store.driver === 'unconfigured') {
+      if (gpxRequest) {
+        redirectGpxFailure(res, gpxId)
+        return true
+      }
       sendJson(res, 503, {
         error: 'Private storage is not configured on this deployment.',
         code: 'PRIVATE_STORAGE_UNCONFIGURED',
@@ -205,26 +249,29 @@ export function createRoadsHandler(options = {}) {
         return true
       }
 
-      if (url.pathname === '/api/roads/gpx') {
-        const id = String(url.searchParams.get('id') || '').trim()
-        if (!/^[a-z0-9-]+$/.test(id)) {
-          sendJson(res, 400, { error: 'Pass a valid road id.' })
+      if (gpxRequest) {
+        if (!gpxId) {
+          redirectGpxFailure(res, '')
           return true
         }
         const sources = await loadRoadSources(store)
         const asset = navigationAsset(sources)
-        const road = asset?.roads?.find((item) => item.id === id)
+        const road = asset?.roads?.find((item) => item.id === gpxId)
         if (!road?.gpx) {
-          sendJson(res, 404, { error: 'No GPX is stored for that road.' })
+          redirectGpxFailure(res, gpxId)
           return true
         }
-        sendGpx(res, `${id}.gpx`, road.gpx)
+        sendGpx(res, `${gpxId}.gpx`, road.gpx)
         return true
       }
 
       sendJson(res, 404, { error: 'Unknown roads route.' })
       return true
     } catch (error) {
+      if (gpxRequest) {
+        redirectGpxFailure(res, gpxId)
+        return true
+      }
       const message = sanitizeErrorMessage(error, 'Road lookup failed.', secrets)
       const missingKey = /PRIVATE_STORAGE_UNCONFIGURED/i.test(message)
       sendJson(res, missingKey ? 503 : 502, { error: message })

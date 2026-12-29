@@ -13,9 +13,16 @@ type Props = {
   roads: readonly Road[]
   navigation?: RoadNavigation | null
   navigationFailed?: boolean
+  gpxDownloadFailed?: boolean
   mobile?: boolean
   onClose: () => void
   onSelectRoad: (id: string) => void
+}
+
+function gpxResponseIsFile(response: Response): boolean {
+  if (!response.ok || response.redirected) return false
+  const type = response.headers.get('content-type') || ''
+  return /(?:gpx|xml)/i.test(type)
 }
 
 function listed(value: string | number | null | undefined): string {
@@ -48,23 +55,24 @@ export function RoadDetail({
   roads,
   navigation = null,
   navigationFailed = false,
+  gpxDownloadFailed = false,
   mobile = false,
   onClose,
   onSelectRoad,
 }: Props) {
-  const [downloadError, setDownloadError] = useState('')
+  const [downloadError, setDownloadError] = useState(
+    gpxDownloadFailed ? 'Could not download the GPX file.' : '',
+  )
   const [gpxReady, setGpxReady] = useState(false)
   const gpxHref = road ? `/api/roads/gpx?id=${encodeURIComponent(road.id)}` : ''
   const gpxKind = navigation?.gpxKind ?? null
 
   useEffect(() => {
-    setDownloadError('')
-    setGpxReady(false)
     if (!road || navigationFailed || !gpxKind) return
     const controller = new AbortController()
-    fetch(gpxHref, { credentials: 'same-origin', signal: controller.signal })
+    fetch(gpxHref, { credentials: 'same-origin', redirect: 'manual', signal: controller.signal })
       .then((response) => {
-        if (!response.ok) throw new Error('Could not download the GPX file.')
+        if (!gpxResponseIsFile(response)) throw new Error('Could not download the GPX file.')
         setGpxReady(true)
       })
       .catch((error: Error) => {
@@ -72,7 +80,7 @@ export function RoadDetail({
         setDownloadError('Could not download the GPX file.')
       })
     return () => controller.abort()
-  }, [road?.id, navigationFailed, gpxKind, gpxHref])
+  }, [road, navigationFailed, gpxKind, gpxHref])
 
   if (!road) {
     return (
@@ -152,7 +160,7 @@ export function RoadDetail({
           <p className="notice" role="status">Could not load navigation for this road.</p>
         ) : gpxKind && gpxReady ? (
           <p>
-            <a href={gpxHref} download={`${road.id}.gpx`}>
+            <a href={gpxHref}>
               {gpxKind === 'track' ? 'Download GPX track' : 'Download GPX route'}
             </a>
           </p>
