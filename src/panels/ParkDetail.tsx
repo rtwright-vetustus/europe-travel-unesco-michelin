@@ -1,5 +1,7 @@
 import { useEffect, useState } from 'react'
 import { Icon } from '../Icon'
+import { parkPlaceKey } from '../data/placeKeys'
+import type { PersonalTravelState } from '../data/trips'
 import {
   citationFromReport,
   loadParkImage,
@@ -7,16 +9,24 @@ import {
   type ParkImage,
   type ParksReport,
 } from '../data/loadParks'
+import { PlaceActions } from './PlaceActions'
+import { PlaceAudio } from './PlaceAudio'
 
 type Props = {
   park: Park | null
   report: ParksReport | null
   trailsStatus: string
   geometrySource: string
+  travelState: PersonalTravelState
+  onCommit: (
+    updater: (current: PersonalTravelState) => PersonalTravelState,
+    kind: string,
+    summary: string,
+  ) => void
   onClose: () => void
 }
 
-export function ParkDetail({ park, report, trailsStatus, geometrySource, onClose }: Props) {
+export function ParkDetail({ park, report, trailsStatus, geometrySource, travelState, onCommit, onClose }: Props) {
   const [image, setImage] = useState<ParkImage | null>(null)
   const [imageError, setImageError] = useState('')
   const [imageLoading, setImageLoading] = useState(Boolean(park))
@@ -58,7 +68,7 @@ export function ParkDetail({ park, report, trailsStatus, geometrySource, onClose
           onError={() => setImageError('The park picture could not load.')}
           alt={image.title}
           width={640}
-          height={180}
+          height={280}
         />
       ) : null}
       {!isPublicOsmPark && !imageLoading && !image && !imageError ? (
@@ -67,11 +77,43 @@ export function ParkDetail({ park, report, trailsStatus, geometrySource, onClose
       {imageError ? <p className="empty">{imageError}</p> : null}
       <h2>{park.nameEnglish || park.name}</h2>
       <p className="meta">{park.countries.join(', ')} · {park.designation}</p>
+      <PlaceActions
+        place={{
+          key: parkPlaceKey(park.id),
+          name: park.nameEnglish || park.name,
+          kind: 'Park',
+          url: park.osmUrl || park.protectedPlanetUrl,
+          city: park.countries[0],
+          point: park.representative ?? undefined,
+          locationPrecision: park.representative ? 'confirmed' : 'city-only',
+        }}
+        travelState={travelState}
+        onCommit={onCommit}
+      />
+      <PlaceAudio text={`${park.nameEnglish || park.name}. ${park.countries.join(', ')}. ${park.designation}.`} />
       <section>
-        <h3>Facts</h3>
+        <h3>Visit facts</h3>
         <p>IUCN category: {park.iucnCategory || 'Not listed'}</p>
         <p>Legal status: {park.legalStatus || 'Not listed'}</p>
         <p>Reported area: {park.reportedArea != null ? `${park.reportedArea} km²` : 'Not listed'}</p>
+        {park.openingHours ? <p>Opening hours: {park.openingHours}</p> : null}
+        {park.fee ? <p>Fee: {park.fee === 'yes' ? 'Paid' : park.fee === 'no' ? 'Free' : park.fee}</p> : null}
+        {park.website ? (
+          <p>
+            Website:{' '}
+            <a href={park.website} target="_blank" rel="noreferrer">
+              {park.website}
+            </a>
+          </p>
+        ) : null}
+        {park.wikidataId ? (
+          <p>
+            Wikidata:{' '}
+            <a href={`https://www.wikidata.org/wiki/${park.wikidataId}`} target="_blank" rel="noreferrer">
+              {park.wikidataId}
+            </a>
+          </p>
+        ) : null}
         <p>Geometry source: {geometrySource}</p>
         {isPublicOsmPark ? (
           <p className="meta">

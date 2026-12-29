@@ -15,6 +15,10 @@ export type Park = {
   gisArea: number | null
   protectedPlanetUrl: string
   osmUrl?: string
+  wikidataId?: string | null
+  openingHours?: string | null
+  fee?: string | null
+  website?: string | null
   realm: string | null
   representative: { lat: number; lon: number } | null
   bounds: { south: number; west: number; north: number; east: number } | null

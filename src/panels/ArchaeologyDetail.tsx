@@ -1,10 +1,20 @@
 import { Icon } from '../Icon'
 import { formatAreaHa } from '../data/archaeologyFilters'
 import { ARCHAEOLOGY_ERA_LABELS, type ArchaeologySite } from '../data/archaeologyTypes'
+import { archaeologyPlaceKey } from '../data/placeKeys'
+import type { PersonalTravelState } from '../data/trips'
+import { PlaceActions } from './PlaceActions'
+import { PlaceAudio } from './PlaceAudio'
 import './archaeology.css'
 
 export type ArchaeologyDetailProps = {
   site: ArchaeologySite | null
+  travelState: PersonalTravelState
+  onCommit: (
+    updater: (current: PersonalTravelState) => PersonalTravelState,
+    kind: string,
+    summary: string,
+  ) => void
   onClose: () => void
   onSelectUnescoSite?: (unescoId: string) => void
 }
@@ -14,7 +24,7 @@ function unescoListNumber(unescoId: string): string {
   return match ? match[0] : unescoId.trim()
 }
 
-export function ArchaeologyDetail({ site, onClose, onSelectUnescoSite }: ArchaeologyDetailProps) {
+export function ArchaeologyDetail({ site, travelState, onCommit, onClose, onSelectUnescoSite }: ArchaeologyDetailProps) {
   if (!site) {
     return (
       <div className="detail-body">
@@ -49,6 +59,25 @@ export function ArchaeologyDetail({ site, onClose, onSelectUnescoSite }: Archaeo
         <span>{site.country}</span>
         <span>· {erasText}</span>
       </p>
+      <PlaceActions
+        place={{
+          key: archaeologyPlaceKey(site.id),
+          name: site.name,
+          kind: 'Archaeology',
+          url: site.wikipediaUrl || `https://www.wikidata.org/wiki/${site.id}`,
+          city: site.country,
+          point: { lat: site.lat, lon: site.lon },
+          locationPrecision: 'confirmed',
+        }}
+        travelState={travelState}
+        onCommit={onCommit}
+      />
+      <PlaceAudio text={`${site.name}. ${site.country}. ${erasText}.`} />
+
+      <section>
+        <h3>Visit facts</h3>
+        <p>{erasText}{site.unescoId ? ` · Linked World Heritage property ${site.unescoId}` : ''}</p>
+      </section>
 
       <section>
         <h3>Tier and scoring</h3>

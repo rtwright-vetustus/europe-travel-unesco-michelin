@@ -43,8 +43,14 @@ export type NearbyMichelin = {
   note?: string
 }
 
-export async function loadNearbyMichelin(siteId: string, signal?: AbortSignal): Promise<NearbyMichelin> {
-  const response = await fetch(`/api/michelin/nearby?id=${encodeURIComponent(siteId)}`, {
+export async function loadNearbyMichelin(
+  siteId: string,
+  signal?: AbortSignal,
+  componentIndex?: number | null,
+): Promise<NearbyMichelin> {
+  const params = new URLSearchParams({ id: siteId })
+  if (componentIndex != null) params.set('c', String(componentIndex))
+  const response = await fetch(`/api/michelin/nearby?${params}`, {
     signal,
     credentials: 'same-origin',
   })

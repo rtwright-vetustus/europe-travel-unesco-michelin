@@ -42,11 +42,26 @@ export type TripStop = {
   updatedAt: string
 }
 
+export type TripDay = {
+  id: string
+  title: string
+  date: string
+  stopIds: string[]
+}
+
+export type TripMember = {
+  userId: string
+  email: string
+  role: 'owner' | 'editor'
+}
+
 export type Trip = {
   id: string
   name: string
   notes: string
   stops: TripStop[]
+  days: TripDay[]
+  members?: TripMember[]
   revision: number
   createdAt: string
   updatedAt: string
@@ -76,7 +91,7 @@ export type VisitedPlace = {
 }
 
 export type PersonalTravelState = {
-  schemaVersion: 1
+  schemaVersion: 2
   revision: number
   updatedAt: string
   activeTripId: string
@@ -134,7 +149,7 @@ export type StopInput = {
 }
 
 export type UserTravelExportBundle = {
-  schemaVersion: 1
+  schemaVersion: 2
   userId: string
   exportedAt: string
   state: PersonalTravelState
@@ -166,13 +181,100 @@ function isValidPoint(point: unknown): point is Point {
 
 export function createEmptyPersonalState(nowIso = new Date().toISOString()): PersonalTravelState {
   return {
-    schemaVersion: 1,
+    schemaVersion: 2,
     revision: 0,
     updatedAt: nowIso,
     activeTripId: '',
     trips: [],
     savedPlaces: [],
     visitedPlaces: {},
+  }
+}
+
+export function ensureTripDays(trip: Trip, nowIso = new Date().toISOString()): Trip {
+  const stopIds = trip.stops.map((stop) => stop.id)
+  const existing = Array.isArray(trip.days) ? trip.days : []
+  if (!existing.length) {
+    return {
+      ...trip,
+      days: [
+        {
+          id: `${trip.id}_day_1`,
+          title: '',
+          date: '',
+          stopIds,
+        },
+      ],
+    }
+  }
+  const known = new Set(stopIds)
+  const seen = new Set<string>()
+  const days = existing.map((day) => ({
+    id: day.id || makeId('day'),
+    title: typeof day.title === 'string' ? day.title : '',
+    date: typeof day.date === 'string' ? day.date : '',
+    stopIds: (Array.isArray(day.stopIds) ? day.stopIds : []).filter((id) => {
+      if (!known.has(id) || seen.has(id)) return false
+      seen.add(id)
+      return true
+    }),
+  }))
+  const missing = stopIds.filter((id) => !seen.has(id))
+  if (missing.length) {
+    const last = days[days.length - 1]
+    days[days.length - 1] = { ...last, stopIds: [...last.stopIds, ...missing] }
+  }
+  void nowIso
+  return { ...trip, days }
+}
+
+export function syncTripStopsToDays(trip: Trip): Trip {
+  const next = ensureTripDays(trip)
+  const byId = new Map(next.stops.map((stop) => [stop.id, stop]))
+  const ordered = next.days.flatMap((day) =>
+    day.stopIds.map((id) => byId.get(id)).filter((stop): stop is TripStop => Boolean(stop)),
+  )
+  const seen = new Set(ordered.map((stop) => stop.id))
+  return {
+    ...next,
+    stops: [...ordered, ...next.stops.filter((stop) => !seen.has(stop.id))],
+  }
+}
+
+function sortDayStopsToTripOrder(trip: Trip): Trip {
+  const order = new Map(trip.stops.map((stop, index) => [stop.id, index]))
+  return {
+    ...trip,
+    days: trip.days.map((day) => ({
+      ...day,
+      stopIds: [...day.stopIds].sort((left, right) => (order.get(left) ?? 0) - (order.get(right) ?? 0)),
+    })),
+  }
+}
+
+export function normalizePersonalState(
+  raw: PersonalTravelState | (Omit<PersonalTravelState, 'schemaVersion' | 'trips'> & { schemaVersion?: number; trips?: Trip[] }) | null | undefined,
+  nowIso = new Date().toISOString(),
+): PersonalTravelState {
+  if (!raw || typeof raw !== 'object') return createEmptyPersonalState(nowIso)
+  const trips = (Array.isArray(raw.trips) ? raw.trips : []).map((trip) =>
+    ensureTripDays(
+      {
+        ...trip,
+        stops: Array.isArray(trip.stops) ? trip.stops : [],
+        days: Array.isArray(trip.days) ? trip.days : [],
+      },
+      nowIso,
+    ),
+  )
+  return {
+    schemaVersion: 2,
+    revision: Number.isFinite(raw.revision) ? raw.revision : 0,
+    updatedAt: typeof raw.updatedAt === 'string' ? raw.updatedAt : nowIso,
+    activeTripId: typeof raw.activeTripId === 'string' ? raw.activeTripId : (trips[0]?.id ?? ''),
+    trips,
+    savedPlaces: Array.isArray(raw.savedPlaces) ? raw.savedPlaces : [],
+    visitedPlaces: raw.visitedPlaces && typeof raw.visitedPlaces === 'object' ? raw.visitedPlaces : {},
   }
 }
 
@@ -273,6 +375,7 @@ export function migrateLegacyStops(
       name: options.tripName || 'My trip',
       notes: 'Migrated from saved device bookmarks.',
       stops: [],
+      days: [{ id: `${targetTripId}_day_1`, title: '', date: '', stopIds: [] }],
       revision: 1,
       createdAt: nowIso,
       updatedAt: nowIso,
@@ -349,15 +452,20 @@ export function createTrip(
   nowIso = new Date().toISOString(),
 ): { state: PersonalTravelState; trip: Trip } {
   const cleanName = name.trim() || 'Untitled trip'
-  const trip: Trip = {
-    id: makeId('trip'),
-    name: cleanName,
-    notes: notes.trim(),
-    stops: [],
-    revision: 1,
-    createdAt: nowIso,
-    updatedAt: nowIso,
-  }
+  const tripId = makeId('trip')
+  const trip: Trip = ensureTripDays(
+    {
+      id: tripId,
+      name: cleanName,
+      notes: notes.trim(),
+      stops: [],
+      days: [],
+      revision: 1,
+      createdAt: nowIso,
+      updatedAt: nowIso,
+    },
+    nowIso,
+  )
   return {
     trip,
     state: {
@@ -433,13 +541,16 @@ export function addStopToTrip(
   const stop = buildStopFromInput(input, nowIso)
   const trips = nextState.trips.map((trip) => {
     if (trip.id !== targetTripId) return trip
-    if (trip.stops.some((existing) => existing.key === stop.key)) return trip
-    return {
-      ...trip,
-      stops: [...trip.stops, stop],
-      revision: trip.revision + 1,
-      updatedAt: nowIso,
-    }
+    if (trip.stops.some((existing) => existing.key === stop.key)) return ensureTripDays(trip, nowIso)
+    return ensureTripDays(
+      {
+        ...trip,
+        stops: [...trip.stops, stop],
+        revision: trip.revision + 1,
+        updatedAt: nowIso,
+      },
+      nowIso,
+    )
   })
 
   const alreadySaved = nextState.savedPlaces.some((place) => place.key === stop.key)
@@ -483,10 +594,115 @@ export function removeStopFromTrip(
       if (trip.id !== tripId) return trip
       const stops = trip.stops.filter((stop) => stop.id !== stopId)
       if (stops.length === trip.stops.length) return trip
+      return ensureTripDays(
+        {
+          ...trip,
+          stops,
+          revision: trip.revision + 1,
+          updatedAt: nowIso,
+        },
+        nowIso,
+      )
+    }),
+  }
+}
+
+export function addTripDay(
+  state: PersonalTravelState,
+  tripId: string,
+  title = '',
+  date = '',
+  nowIso = new Date().toISOString(),
+): PersonalTravelState {
+  return {
+    ...state,
+    updatedAt: nowIso,
+    trips: state.trips.map((trip) => {
+      if (trip.id !== tripId) return trip
+      const next = ensureTripDays(trip, nowIso)
       return {
-        ...trip,
-        stops,
-        revision: trip.revision + 1,
+        ...next,
+        days: [
+          ...next.days,
+          { id: makeId('day'), title: title.trim(), date: date.trim(), stopIds: [] },
+        ],
+        revision: next.revision + 1,
+        updatedAt: nowIso,
+      }
+    }),
+  }
+}
+
+export function moveStopToDay(
+  state: PersonalTravelState,
+  tripId: string,
+  stopId: string,
+  dayId: string,
+  nowIso = new Date().toISOString(),
+): PersonalTravelState {
+  return {
+    ...state,
+    updatedAt: nowIso,
+    trips: state.trips.map((trip) => {
+      if (trip.id !== tripId) return trip
+      const next = ensureTripDays(trip, nowIso)
+      if (!next.days.some((day) => day.id === dayId) || !next.stops.some((stop) => stop.id === stopId)) {
+        return next
+      }
+      return {
+        ...syncTripStopsToDays({
+          ...next,
+          days: next.days.map((day) => ({
+            ...day,
+            stopIds:
+              day.id === dayId
+                ? [...day.stopIds.filter((id) => id !== stopId), stopId]
+                : day.stopIds.filter((id) => id !== stopId),
+          })),
+        }),
+        revision: next.revision + 1,
+        updatedAt: nowIso,
+      }
+    }),
+  }
+}
+
+export function reorderStopInDay(
+  state: PersonalTravelState,
+  tripId: string,
+  dayId: string,
+  fromIndex: number,
+  toIndex: number,
+  nowIso = new Date().toISOString(),
+): PersonalTravelState {
+  return {
+    ...state,
+    updatedAt: nowIso,
+    trips: state.trips.map((trip) => {
+      if (trip.id !== tripId) return trip
+      const next = ensureTripDays(trip, nowIso)
+      const reordered = {
+        ...next,
+        days: next.days.map((day) => {
+          if (day.id !== dayId) return day
+          if (
+            fromIndex === toIndex ||
+            fromIndex < 0 ||
+            toIndex < 0 ||
+            fromIndex >= day.stopIds.length ||
+            toIndex >= day.stopIds.length
+          ) {
+            return day
+          }
+          const stopIds = [...day.stopIds]
+          const [moved] = stopIds.splice(fromIndex, 1)
+          stopIds.splice(toIndex, 0, moved)
+          return { ...day, stopIds }
+        }),
+      }
+      return {
+        ...syncTripStopsToDays(reordered),
+        revision: next.revision + 1,
         updatedAt: nowIso,
       }
     }),
@@ -517,9 +733,9 @@ export function reorderTripStop(
       const nextStops = [...trip.stops]
       const [moved] = nextStops.splice(fromIndex, 1)
       nextStops.splice(toIndex, 0, moved)
+      const next = sortDayStopsToTripOrder(ensureTripDays({ ...trip, stops: nextStops }, nowIso))
       return {
-        ...trip,
-        stops: nextStops,
+        ...next,
         revision: trip.revision + 1,
         updatedAt: nowIso,
       }
@@ -691,14 +907,27 @@ export function mergePersonalStates(
       }
     }
 
-    tripsById.set(localTrip.id, {
-      ...structuredClone(serverTrip),
-      name: preferLocal ? localTrip.name : serverTrip.name,
-      notes: preferLocal ? localTrip.notes : serverTrip.notes,
-      stops: mergedStops,
-      revision: Math.max(localTrip.revision, serverTrip.revision) + 1,
-      updatedAt: nowIso,
-    })
+    const preferDays =
+      (preferLocal ? localTrip.days : serverTrip.days) ??
+      localTrip.days ??
+      serverTrip.days ??
+      []
+    tripsById.set(
+      localTrip.id,
+      ensureTripDays(
+        {
+          ...structuredClone(serverTrip),
+          name: preferLocal ? localTrip.name : serverTrip.name,
+          notes: preferLocal ? localTrip.notes : serverTrip.notes,
+          stops: mergedStops,
+          days: preferDays.length ? preferDays : (serverTrip.days ?? localTrip.days ?? []),
+          members: preferLocal ? localTrip.members ?? serverTrip.members : serverTrip.members ?? localTrip.members,
+          revision: Math.max(localTrip.revision, serverTrip.revision) + 1,
+          updatedAt: nowIso,
+        },
+        nowIso,
+      ),
+    )
   }
 
   const savedByKey = new Map<string, SavedPlace>()
@@ -740,7 +969,7 @@ export function mergePersonalStates(
       : (mergedTrips[0]?.id ?? '')
 
   return {
-    schemaVersion: 1,
+    schemaVersion: 2,
     revision: Math.max(localState.revision, serverState.revision) + 1,
     updatedAt: nowIso,
     activeTripId,
@@ -776,10 +1005,11 @@ export function readCachedPersonalState(
   userId: string,
   storage: StorageLike | null = getBrowserStorage(),
 ): PersonalTravelState | null {
-  return readJsonFromStorage<PersonalTravelState>(
+  const stored = readJsonFromStorage<PersonalTravelState>(
     userStorageKey(userId, USER_TRIPS_NAMESPACE),
     storage,
   )
+  return stored ? normalizePersonalState(stored) : null
 }
 
 export function writeCachedPersonalState(
@@ -793,7 +1023,8 @@ export function writeCachedPersonalState(
 export function readGuestPersonalState(
   storage: StorageLike | null = getBrowserStorage(),
 ): PersonalTravelState | null {
-  return readJsonFromStorage<PersonalTravelState>(GUEST_TRIPS_KEY, storage)
+  const stored = readJsonFromStorage<PersonalTravelState>(GUEST_TRIPS_KEY, storage)
+  return stored ? normalizePersonalState(stored) : null
 }
 
 export function writeGuestPersonalState(
@@ -1067,6 +1298,76 @@ export async function resolvePersonalSyncConflict(options: {
   }
 }
 
+export type CompanionTripRecord = {
+  tripId: string
+  ownerId: string
+  members: TripMember[]
+  revision: number
+  trip: Trip
+}
+
+export function companionOwnedTrip(trip: Trip, userId: string): boolean {
+  const members = trip.members ?? []
+  if (members.length < 2) return false
+  const owner = members.find((member) => member.role === 'owner')
+  return Boolean(owner && owner.userId !== userId && members.some((member) => member.userId === userId))
+}
+
+export async function fetchCompanionTrips(fetchImpl: typeof fetch = fetch): Promise<CompanionTripRecord[]> {
+  const response = await fetchImpl('/api/trips/companion', {
+    credentials: 'same-origin',
+    headers: { Accept: 'application/json' },
+  })
+  if (!response.ok) return []
+  const body = (await response.json()) as { trips?: CompanionTripRecord[] }
+  return Array.isArray(body.trips) ? body.trips : []
+}
+
+export function mergeCompanionTrips(state: PersonalTravelState, records: CompanionTripRecord[], userId: string): PersonalTravelState {
+  let next = state
+  for (const record of records) {
+    if (!record?.trip || record.ownerId === userId) continue
+    const exists = next.trips.some((trip) => trip.id === record.trip.id)
+    next = {
+      ...next,
+      trips: exists
+        ? next.trips.map((trip) => (trip.id === record.trip.id ? record.trip : trip))
+        : [...next.trips, record.trip],
+    }
+  }
+  return next
+}
+
+export async function pushCompanionTripEdits(options: {
+  userId: string
+  state: PersonalTravelState
+  revisions: Map<string, number>
+  fetchImpl?: typeof fetch
+}): Promise<{ conflictTrip?: Trip; revisions: Map<string, number> }> {
+  const fetchImpl = options.fetchImpl ?? fetch
+  const revisions = new Map(options.revisions)
+  for (const trip of options.state.trips) {
+    if (!companionOwnedTrip(trip, options.userId)) continue
+    const baseRevision = revisions.get(trip.id) ?? 0
+    const response = await fetchImpl('/api/trips/companion', {
+      method: 'PUT',
+      credentials: 'same-origin',
+      headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+      body: JSON.stringify({ tripId: trip.id, baseRevision, trip }),
+    })
+    if (response.status === 409) {
+      const body = (await response.json().catch(() => ({}))) as { trip?: Trip; serverRevision?: number }
+      if (typeof body.serverRevision === 'number') revisions.set(trip.id, body.serverRevision)
+      return { conflictTrip: body.trip, revisions }
+    }
+    if (response.ok) {
+      const body = (await response.json().catch(() => ({}))) as { revision?: number }
+      if (typeof body.revision === 'number') revisions.set(trip.id, body.revision)
+    }
+  }
+  return { revisions }
+}
+
 /**
  * Stage 3B offline-pack hook: exports a user's isolated saved trips, saved places,
  * visited dates, and permitted saved routes for inclusion in a local offline region pack.
@@ -1081,7 +1382,7 @@ export function exportUserTravelBundle(
     storage,
   )
   return {
-    schemaVersion: 1,
+    schemaVersion: 2,
     userId,
     exportedAt: new Date().toISOString(),
     state,

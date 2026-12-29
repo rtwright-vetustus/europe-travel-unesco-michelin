@@ -22,15 +22,20 @@ import {
 import {
   createEmptyPersonalState,
   enqueueLocalMutation,
+  fetchCompanionTrips,
   hasMigratedLegacyForUser,
   markLegacyMigratedForUser,
+  mergeCompanionTrips,
+  mergePersonalStates,
   migrateLegacyStops,
+  pushCompanionTripEdits,
   readCachedPersonalState,
   readGuestPersonalState,
   readLegacyStopsFromStorage,
   readOfflineQueue,
   resolvePersonalSyncConflict,
   syncPersonalState,
+  writeCachedPersonalState,
   writeGuestPersonalState,
   type PersonalTravelState,
   type SyncConflict,
@@ -40,6 +45,35 @@ export type SyncBannerState = {
   state: 'idle' | 'syncing' | 'synced' | 'offline' | 'queued' | 'conflict' | 'error'
   message: string
   pendingCount: number
+}
+
+function personalStateHasData(state: PersonalTravelState | null | undefined): boolean {
+  if (!state) return false
+  return Boolean(
+    state.trips.length ||
+      state.savedPlaces.length ||
+      Object.keys(state.visitedPlaces || {}).length,
+  )
+}
+
+function consumeGuestStateIntoUser(userId: string): {
+  imported: boolean
+  conflictLocal: PersonalTravelState | null
+} {
+  const guest = readGuestPersonalState()
+  if (!personalStateHasData(guest)) return { imported: false, conflictLocal: null }
+  const cached = readCachedPersonalState(userId)
+  if (!personalStateHasData(cached)) {
+    const next = mergePersonalStates(guest!, cached ?? createEmptyPersonalState())
+    writeCachedPersonalState(userId, next)
+    enqueueLocalMutation(userId, {
+      kind: 'import-guest',
+      summary: 'Imported trips saved on this device before sign-in.',
+      nextState: next,
+    })
+    return { imported: true, conflictLocal: null }
+  }
+  return { imported: false, conflictLocal: mergePersonalStates(guest!, cached!) }
 }
 
 function loadInitialGuestState(): PersonalTravelState {
@@ -85,6 +119,7 @@ export function usePersonalTravel(options: {
     onAuthChangeRef.current = options.onAuthChange
   }, [options.onAuthChange])
   const userIdRef = useRef<string | null>(null)
+  const companionRevisionsRef = useRef(new Map<string, number>())
 
   const runSyncForUser = useCallback(async (userId: string) => {
     setSyncBanner((current) => ({
@@ -127,8 +162,18 @@ export function usePersonalTravel(options: {
           }
         }
       }
+      const companionRecords = await fetchCompanionTrips()
+      if (userIdRef.current !== userId) return
+      for (const record of companionRecords) {
+        companionRevisionsRef.current.set(record.tripId, record.revision)
+      }
+      nextState = mergeCompanionTrips(nextState, companionRecords, userId)
+      writeCachedPersonalState(userId, nextState)
       setTravelState(nextState)
       setSyncConflict(null)
+      if (personalStateHasData(readGuestPersonalState())) {
+        writeGuestPersonalState(createEmptyPersonalState())
+      }
       setSyncBanner({
         state: 'synced',
         message: 'All trips synced.',
@@ -174,8 +219,21 @@ export function usePersonalTravel(options: {
       if (nextSession.authenticated && nextSession.user) {
         const userId = nextSession.user.id
         userIdRef.current = userId
+        const guestMerge = consumeGuestStateIntoUser(userId)
+        if (guestMerge.conflictLocal) {
+          writeCachedPersonalState(userId, guestMerge.conflictLocal)
+          enqueueLocalMutation(userId, {
+            kind: 'import-guest',
+            summary: 'Imported guest trips from this device.',
+            nextState: guestMerge.conflictLocal,
+          })
+        }
         const cached = readCachedPersonalState(userId)
-        if (cached) setTravelState(cached)
+        if (guestMerge.conflictLocal) {
+          setTravelState(guestMerge.conflictLocal)
+        } else if (cached) {
+          setTravelState(cached)
+        }
         setSavedRoutes(readCachedUserRoutes(userId))
         void runSyncForUser(userId)
       } else {
@@ -264,7 +322,26 @@ export function usePersonalTravel(options: {
             pendingCount: queue.length,
           })
           if (online) {
-            void runSyncForUser(userId)
+            void (async () => {
+              const pushed = await pushCompanionTripEdits({
+                userId,
+                state: next,
+                revisions: companionRevisionsRef.current,
+              })
+              companionRevisionsRef.current = pushed.revisions
+              if (pushed.conflictTrip) {
+                setTravelState((current) => ({
+                  ...current,
+                  trips: current.trips.map((trip) => (trip.id === pushed.conflictTrip!.id ? pushed.conflictTrip! : trip)),
+                }))
+                setSyncBanner({
+                  state: 'conflict',
+                  message: 'This shared trip was modified on another device. The latest shared copy is now open.',
+                  pendingCount: 0,
+                })
+              }
+              await runSyncForUser(userId)
+            })()
           }
         } else {
           writeGuestPersonalState(next)
@@ -280,8 +357,17 @@ export function usePersonalTravel(options: {
       const user = await signInRequest(input)
       userIdRef.current = user.id
       setSession((current) => ({ ...current, authenticated: true, configured: true, user }))
+      const guestMerge = consumeGuestStateIntoUser(user.id)
+      if (guestMerge.conflictLocal) {
+        writeCachedPersonalState(user.id, guestMerge.conflictLocal)
+        enqueueLocalMutation(user.id, {
+          kind: 'import-guest',
+          summary: 'Imported guest trips from this device.',
+          nextState: guestMerge.conflictLocal,
+        })
+      }
       const cached = readCachedPersonalState(user.id)
-      setTravelState(cached ?? createEmptyPersonalState())
+      setTravelState(guestMerge.conflictLocal ?? cached ?? createEmptyPersonalState())
       setSavedRoutes(readCachedUserRoutes(user.id))
       setActiveRoute(null)
       setSyncConflict(null)
@@ -297,7 +383,17 @@ export function usePersonalTravel(options: {
       const user = await registerWithInvite(input)
       userIdRef.current = user.id
       setSession((current) => ({ ...current, authenticated: true, configured: true, user }))
-      setTravelState(createEmptyPersonalState())
+      const guestMerge = consumeGuestStateIntoUser(user.id)
+      if (guestMerge.conflictLocal) {
+        writeCachedPersonalState(user.id, guestMerge.conflictLocal)
+        enqueueLocalMutation(user.id, {
+          kind: 'import-guest',
+          summary: 'Imported guest trips from this device.',
+          nextState: guestMerge.conflictLocal,
+        })
+      }
+      const cached = readCachedPersonalState(user.id)
+      setTravelState(guestMerge.conflictLocal ?? cached ?? createEmptyPersonalState())
       setSavedRoutes([])
       setActiveRoute(null)
       setSyncConflict(null)

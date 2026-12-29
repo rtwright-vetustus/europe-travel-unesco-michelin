@@ -187,6 +187,7 @@ export function createBoundaryProvider(
             source: best.source,
           }
         }
+        return null
       }
 
       const primaryRecords = siteRecords.filter((item) => item.precision !== 'buffer-zone')

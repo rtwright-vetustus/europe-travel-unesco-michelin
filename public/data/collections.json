@@ -1,0 +1,30 @@
+{
+  "schemaVersion": 1,
+  "collections": [
+    {
+      "id": "inscribed-1978",
+      "title": "Inscribed in 1978",
+      "siteIds": ["3", "4", "24", "27", "28", "29", "32"]
+    },
+    {
+      "id": "in-danger",
+      "title": "Sites in danger",
+      "siteIds": ["76", "135", "196", "527", "724", "865", "1182", "1411", "1552", "1703"]
+    },
+    {
+      "id": "roman-frontiers",
+      "title": "Roman frontiers",
+      "siteIds": ["430", "1608", "1631", "1718"]
+    },
+    {
+      "id": "loire-weekend",
+      "title": "Loire weekend",
+      "siteIds": ["933"]
+    },
+    {
+      "id": "rome-weekend",
+      "title": "Rome weekend",
+      "siteIds": ["91", "907", "1025"]
+    }
+  ]
+}

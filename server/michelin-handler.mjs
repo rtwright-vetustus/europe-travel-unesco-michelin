@@ -86,6 +86,16 @@ export function createMichelinHandler(options = {}) {
       return true
     }
 
+    const rawComponent = url.searchParams.get('c')
+    let componentIndex = null
+    if (rawComponent != null && rawComponent !== '') {
+      if (!/^\d+$/.test(rawComponent)) {
+        sendJson(res, 400, { error: 'Pass a numeric component index.' })
+        return true
+      }
+      componentIndex = Number(rawComponent)
+    }
+
     try {
       const sites = await readSites()
       const site = Array.isArray(sites) ? sites.find((item) => String(item.id) === siteId) : null
@@ -93,11 +103,19 @@ export function createMichelinHandler(options = {}) {
         sendJson(res, 404, { error: 'Unknown site id.' })
         return true
       }
+      if (
+        componentIndex != null &&
+        (!Array.isArray(site.components) || !site.components[componentIndex])
+      ) {
+        sendJson(res, 400, { error: 'Unknown component index.' })
+        return true
+      }
       const result = await loadNearbyMichelinImpl({
         site,
         apiKey: effectiveApiKey,
         store,
         refresh: url.searchParams.get('refresh') === '1',
+        componentIndex,
       })
       sendJson(res, 200, result)
       return true
