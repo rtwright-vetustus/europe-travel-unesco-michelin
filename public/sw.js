@@ -50,7 +50,7 @@ function isPrivateOrForbiddenUrl(url, origin) {
     if (/parks(\.[^/]+)?\.(json|geojson)$/i.test(url.pathname) && !url.pathname.includes('open-national-parks')) {
       return true
     }
-    if (/roads(\.[^/]+)?\.(json|geojson)$/i.test(url.pathname) || /roads-report\.json$/i.test(url.pathname)) {
+    if (/roads(\.[^/]+)?\.(json|geojson)$/i.test(url.pathname) || /roads-report\.json$/i.test(url.pathname) || /\/roads\//i.test(url.pathname)) {
       return true
     }
     if (/michelin|wdpa|wdpca|protected[-_]?planet/i.test(url.pathname)) return true

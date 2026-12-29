@@ -49,7 +49,7 @@ export function RoadDetail({ road, roads, onClose, onSelectRoad }: Props) {
   }
 
   const directions = roadDirectionsUrl(road)
-  const route = [road.startName, ...road.viaNames, road.endName].filter(Boolean).join(' → ')
+  const route = [road.startName, ...(road.viaNames ?? []), road.endName].filter(Boolean).join(' → ')
 
   return (
     <article className="detail-body">

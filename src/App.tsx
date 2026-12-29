@@ -1041,7 +1041,7 @@ export default function App() {
               onOpenAccount={() => setAccountOpen(true)}
               onClose={() => {
                 setTripsOpen(false)
-                if (filters.site || filters.park || filters.arch) setSheet('detail')
+                if (filters.site || filters.park || filters.arch || filters.road) setSheet('detail')
               }}
               onSelectSite={selectSite}
             />
@@ -1075,6 +1075,7 @@ export default function App() {
           <div className="dataset-switch" role="group" aria-label="Dataset">
             <button
               aria-pressed={isSites}
+              aria-label="World Heritage sites"
               onClick={() => update({
                 dataset: 'sites',
                 park: '',
@@ -1090,6 +1091,7 @@ export default function App() {
             {filters.view !== 'north-america' && (
               <button
                 aria-pressed={isParks}
+                aria-label="National parks"
                 onClick={() => update({
                   dataset: 'parks',
                   site: '',
@@ -1105,6 +1107,7 @@ export default function App() {
             )}
             <button
               aria-pressed={isArch}
+              aria-label="Archaeological sites"
               onClick={() => update({
                 dataset: 'archaeology',
                 site: '',

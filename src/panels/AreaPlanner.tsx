@@ -21,14 +21,14 @@ import {
 } from '../data/localFeatures'
 import type { Site } from '../data/types'
 import type { Park } from '../data/loadParks'
+import { roadDirectionsUrl } from '../data/roadMatch'
+import type { Road } from '../data/roadTypes'
 import {
   addStopToTrip,
   removeStopFromTrip,
   reorderTripStop,
   type PersonalTravelState,
 } from '../data/trips'
-import { roadDirectionsUrl } from '../data/roadMatch'
-import type { Road } from '../data/roadTypes'
 import type { PublicRegionPack } from '../offline/packStore'
 import {
   formatBytes,
@@ -225,8 +225,8 @@ function roadTripPoint(road: Road) {
   return road.representative
     ?? road.start
     ?? road.end
-    ?? road.via[0]
-    ?? road.routePoints[0]
+    ?? road.via?.[0]
+    ?? road.routePoints?.[0]
     ?? undefined
 }
 

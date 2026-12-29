@@ -281,9 +281,9 @@ export function HeritageMap({
   const onSelectRef = useRef(onSelect)
   const onSelectParkRef = useRef(onSelectPark)
   const onSelectArchaeologyRef = useRef(onSelectArchaeology)
+  const onSelectRoadRef = useRef(onSelectRoad)
   const onViewportChangeRef = useRef(onViewportChange)
   const onComponentSelectRef = useRef(onComponentSelect)
-  const onSelectRoadRef = useRef(onSelectRoad)
   const pickRef = useRef(onPick)
   const measuringRef = useRef(activeMeasuring)
   const isExpandedRef = useRef(isExpanded)
@@ -364,9 +364,9 @@ export function HeritageMap({
     onSelectRef.current = onSelect
     onSelectParkRef.current = onSelectPark
     onSelectArchaeologyRef.current = onSelectArchaeology
+    onSelectRoadRef.current = onSelectRoad
     onViewportChangeRef.current = onViewportChange
     onComponentSelectRef.current = onComponentSelect
-    onSelectRoadRef.current = onSelectRoad
     pickRef.current = onPick
     measuringRef.current = activeMeasuring
     isExpandedRef.current = isExpanded
@@ -425,9 +425,9 @@ export function HeritageMap({
     onSelect,
     onSelectPark,
     onSelectArchaeology,
+    onSelectRoad,
     onViewportChange,
     onComponentSelect,
-    onSelectRoad,
     onPick,
     activeMeasuring,
     isExpanded,

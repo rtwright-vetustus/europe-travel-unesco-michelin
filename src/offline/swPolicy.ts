@@ -59,7 +59,11 @@ export function isPrivateOrForbiddenSwUrl(rawUrl: string, appOrigin = 'https://g
     ) {
       return true
     }
-    if (/roads(\.[^/]+)?\.(json|geojson)$/i.test(url.pathname) || /roads-report\.json$/i.test(url.pathname)) {
+    if (
+      /roads(\.[^/]+)?\.(json|geojson)$/i.test(url.pathname) ||
+      /roads-report\.json$/i.test(url.pathname) ||
+      /\/roads\//i.test(url.pathname)
+    ) {
       return true
     }
     if (/michelin|wdpa|wdpca|protected[-_]?planet/i.test(url.pathname)) return true

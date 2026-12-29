@@ -45,7 +45,7 @@ A Vite build safeguard (`public-boundary-guard` in `vite.config.ts`) fails the b
    - Copy `Europe top 100 driving roads.xlsx` to gitignored `data/raw/roads/`. The Windows source path is `C:\Users\rtwri\OneDrive - Vetustus\Documents\Travel\Europe top 100 driving roads.xlsx`. Do not commit the xlsx.
    - Run `npm run ingest:roads` (or `npm run ingest:roads -- --refresh`). The script reads workbook values, not formulas, geocodes `place, region, country` with Nominatim, and routes with via points on the public OSRM demo.
    - Keep one thread, an identifying User-Agent, and at most 1 request/second to Nominatim and OSRM. Cache every lookup under `data/raw/roads/`. Do not call those public services from the running app.
-   - Review `data/private/roads-report.json` for failed geocodes, failed routes, and km mismatches (absolute difference over 15 km or relative difference over 20%). Flagged roads stay in the list. A confident line is drawn only after the mismatch is resolved. Spreadsheet km is not replaced with the OSRM length.
+   - Review `data/private/roads/report.json` for failed geocodes, failed routes, and km mismatches (absolute difference over 15 km or relative difference over 20%). Flagged roads stay in the list. A confident line is drawn only after the mismatch is resolved. Spreadsheet km is not replaced with the OSRM length.
 
 ## Archaeological sites and tiering
 
