@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { pickGarageNominatimHit, garageHitMatchesBusiness, garageHitMatchesCity, garageHitMatchesListingPlace, garageHitNearPoint, photonFeatureToHit } from '../scripts/sources/garage-nominatim.mjs'
+import { pickGarageNominatimHit, garageHitMatchesBusiness, garageHitMatchesCity, garageHitMatchesHouseNumber, garageHitMatchesListingPlace, garageHitNearPoint, photonFeatureToHit } from '../scripts/sources/garage-nominatim.mjs'
 import { pickNominatimHit } from '../scripts/sources/nominatim.mjs'
 import { garagesInArea } from '../src/data/area.ts'
 import { applyGarageFilters, isGarageInView, uniqueGarageCountries } from '../src/data/garageFilters.ts'
@@ -282,9 +282,21 @@ test('garage city match accepts Lisboa and rejects a same-name hit in another to
     name: 'Porsche Centre Silverstone',
   }, 'Porsche Experience Centre Silverstone', 'Towcester'), false)
   assert.equal(garageHitMatchesBusiness({
-    display_name: 'Porsche Experience Centre, Towcester, United Kingdom',
+    display_name: 'Porsche Experience Centre, Hangar Straight, Silverstone Circuit, Towcester, England, United Kingdom',
     name: 'Porsche Experience Centre',
   }, 'Porsche Experience Centre Silverstone', 'Towcester'), true)
+  assert.equal(garageHitMatchesBusiness({
+    display_name: 'Porsche Studio, Tokyo, Japan',
+    name: 'Porsche Studio',
+  }, 'Porsche Studio Ginza', 'Tokyo'), false)
+  assert.equal(garageHitMatchesBusiness({
+    display_name: 'Porsche Studio Ginza, Shiodome Street, Tokyo, Japan',
+    name: 'Porsche Studio Ginza',
+  }, 'Porsche Studio Ginza', 'Tokyo'), true)
+  assert.equal(garageHitMatchesBusiness({
+    display_name: 'Porsche Studio Nihombashi, Tokyo, Japan',
+    name: 'Porsche Studio Nihombashi',
+  }, 'Porsche Studio Ginza', 'Tokyo'), false)
   assert.equal(garageHitMatchesBusiness({
     display_name: 'Porsche Centre Silverstone, A43, Towcester, United Kingdom',
     name: 'Porsche Centre Silverstone',
@@ -525,7 +537,7 @@ test('garage picker does not confirm Porsche Centre Silverstone for the Experien
     },
   }
   const experience = {
-    display_name: 'Porsche Experience Centre, Towcester, United Kingdom',
+    display_name: 'Porsche Experience Centre, Hangar Straight, Silverstone Circuit, Towcester, England, United Kingdom',
     name: 'Porsche Experience Centre',
     class: 'amenity',
     type: 'driving_school',
@@ -561,6 +573,92 @@ test('garage picker does not confirm Porsche Centre Silverstone for the Experien
   }
   assert.equal(pickGarageNominatimHit([centre, experience, towcesterTown], expected).name, 'Porsche Experience Centre')
   assert.equal(pickGarageNominatimHit([centre, towcesterTown], expected).name, 'Towcester')
+})
+
+test('garage picker prefers named Ginza over a generic Porsche Studio hit', () => {
+  const generic = {
+    display_name: 'Porsche Studio, Tokyo, Japan',
+    name: 'Porsche Studio',
+    class: 'shop',
+    type: 'car',
+    addresstype: 'shop',
+    importance: 0.7,
+    lat: '35.6800000',
+    lon: '139.7600000',
+    address: { country: 'Japan', country_code: 'jp', city: 'Tokyo', shop: 'Porsche Studio' },
+  }
+  const ginza = {
+    display_name: 'Porsche Studio Ginza, Shiodome Street, Tokyo, Japan',
+    name: 'Porsche Studio Ginza',
+    class: 'shop',
+    type: 'car',
+    addresstype: 'shop',
+    importance: 0.5,
+    lat: '35.6661672',
+    lon: '139.7610887',
+    address: {
+      country: 'Japan',
+      country_code: 'jp',
+      city: 'Tokyo',
+      road: 'Shiodome Street',
+      shop: 'Porsche Studio Ginza',
+    },
+  }
+  const nihombashi = {
+    display_name: 'Porsche Studio Nihombashi, Tokyo, Japan',
+    name: 'Porsche Studio Nihombashi',
+    class: 'shop',
+    type: 'car',
+    addresstype: 'shop',
+    importance: 0.6,
+    lat: '35.6805000',
+    lon: '139.7730000',
+    address: { country: 'Japan', country_code: 'jp', city: 'Tokyo', shop: 'Porsche Studio Nihombashi' },
+  }
+  const tokyoTown = {
+    display_name: 'Tokyo, Japan',
+    name: 'Tokyo',
+    class: 'place',
+    type: 'city',
+    addresstype: 'city',
+    importance: 0.8,
+    lat: '35.6895',
+    lon: '139.6917',
+    address: { country: 'Japan', country_code: 'jp', city: 'Tokyo' },
+  }
+  const expected = {
+    countryCodes: ['jp'],
+    countryNames: ['Japan', '日本'],
+    businessName: 'Porsche Studio Ginza',
+    city: 'Tokyo',
+    preferCountryCode: 'jp',
+  }
+  assert.equal(pickGarageNominatimHit([generic, ginza, tokyoTown], expected).name, 'Porsche Studio Ginza')
+  assert.equal(pickGarageNominatimHit([nihombashi], expected), null)
+  assert.equal(pickGarageNominatimHit([nihombashi, tokyoTown], expected).name, 'Tokyo')
+})
+
+test('street address house numbers match as whole tokens', () => {
+  assert.equal(garageHitMatchesHouseNumber({
+    display_name: 'Porsche Leipzig, 1, Porschestraße, Leipzig, Germany',
+    address: { house_number: '1', road: 'Porschestraße' },
+  }, '1'), true)
+  assert.equal(garageHitMatchesHouseNumber({
+    display_name: 'Porschestraße 10, Leipzig, Germany',
+    address: { house_number: '10', road: 'Porschestraße' },
+  }, '1'), false)
+  assert.equal(garageHitMatchesHouseNumber({
+    display_name: 'Porschestraße 21, Leipzig, Germany',
+    address: { house_number: '21', road: 'Porschestraße' },
+  }, '1'), false)
+  assert.equal(garageHitMatchesHouseNumber({
+    display_name: '460 Scarborough Beach Road, Osborne Park, Perth, Australia',
+    address: { house_number: '460', road: 'Scarborough Beach Road' },
+  }, '460'), true)
+  assert.equal(garageHitMatchesHouseNumber({
+    display_name: '1460 Scarborough Beach Road, Osborne Park, Perth, Australia',
+    address: { house_number: '1460', road: 'Scarborough Beach Road' },
+  }, '460'), false)
 })
 
 test('garage picker does not confirm the former Nedlands Perth site', () => {

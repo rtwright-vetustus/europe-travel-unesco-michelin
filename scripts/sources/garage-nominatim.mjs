@@ -84,13 +84,44 @@ function poiHasToken(poi, token) {
   return ` ${poi} `.includes(` ${token} `)
 }
 
-function distinctiveTokensMatch(poi, distinctive) {
-  const facilityTokens = distinctive.filter((token) => DEALER_NAME_TOKENS.includes(token))
-  const placeTokens = distinctive.filter((token) => !DEALER_NAME_TOKENS.includes(token))
-  if (facilityTokens.length) {
-    return facilityTokens.every((token) => poiHasToken(poi, token))
-  }
-  return placeTokens.every((token) => poiHasToken(poi, token))
+function hitMatchText(hit, poi) {
+  return normalizeText([
+    poi,
+    hit?.name,
+    hit?.display_name,
+    hit?.address?.shop,
+    hit?.address?.amenity,
+    hit?.address?.craft,
+    hit?.address?.office,
+    hit?.address?.road,
+    hit?.address?.street,
+    hit?.address?.suburb,
+    hit?.address?.city_district,
+    hit?.address?.quarter,
+    hit?.address?.neighbourhood,
+    hit?.address?.city,
+    hit?.address?.town,
+    hit?.address?.village,
+  ].filter(Boolean).join(' '))
+}
+
+function distinctiveTokensMatch(hit, poi, distinctive) {
+  const hay = hitMatchText(hit, poi)
+  return distinctive.every((token) => poiHasToken(poi, token) || poiHasToken(hay, token))
+}
+
+export function garageHitMatchesHouseNumber(hit, housenumber) {
+  const expected = normalizeText(housenumber)
+  if (!expected) return true
+  const house = normalizeText(hit?.address?.house_number)
+  if (house && poiHasToken(house, expected)) return true
+  const hay = normalizeText([
+    hit?.display_name,
+    hit?.name,
+    hit?.address?.house_number,
+    hit?.address?.road,
+  ].filter(Boolean).join(' '))
+  return poiHasToken(hay, expected)
 }
 
 function hitCityText(hit) {
@@ -233,7 +264,7 @@ export function garageHitMatchesBusiness(hit, businessName, city = '') {
   const distinctive = businessTokens(businessName).filter((token) => (
     token !== 'porsche' && !cityTokens.has(token)
   ))
-  if (distinctive.length && distinctiveTokensMatch(poi, distinctive)) {
+  if (distinctive.length && distinctiveTokensMatch(hit, poi, distinctive)) {
     return true
   }
 
@@ -248,7 +279,7 @@ export function garageHitMatchesBusiness(hit, businessName, city = '') {
   if (!distinctive.length) {
     return listingDealerTokens.some((token) => poiHasToken(poi, token))
   }
-  return distinctiveTokensMatch(poi, distinctive)
+  return distinctiveTokensMatch(hit, poi, distinctive)
 }
 
 export function garageHitMatchesBarePorscheDealer(hit, businessName) {
@@ -630,13 +661,7 @@ export async function searchGarageStreetAddress({
     if (!garageHitMatchesCity(hit, city)) return false
     if (!garageHitMatchesListingPlace(hit, expected)) return false
     if (!housenumber) return true
-    const hay = normalizeText([
-      hit?.display_name,
-      hit?.name,
-      hit?.address?.house_number,
-      hit?.address?.road,
-    ].filter(Boolean).join(' '))
-    return hay.includes(normalizeText(housenumber))
+    return garageHitMatchesHouseNumber(hit, housenumber)
   })
   const result = match
     ? {
