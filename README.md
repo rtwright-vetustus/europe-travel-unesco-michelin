@@ -15,6 +15,7 @@ Only cleared public atlas data is stored in `public/data/` and emitted into `dis
 ### Restricted / private data (excluded from `public/`, `dist/`, git, and offline packs)
 The following sources are never committed to git, never written to `public/`, never copied into `dist/`, and must be excluded from any downloadable offline packs:
 - **Protected Planet / WDPCA park records and geometry** (`parks/core.json`, `parks/polygons.geojson`, `parks/points.geojson`, `parks/report.json`): written only to private storage (`data/private/` locally or Vercel Blob/KV), never to `public/data/`. Protected Planet terms prohibit non-commercial redistribution, sub-licensing, and offering WDPCA records as downloads.
+- **Personal driving-roads ranking** (`roads.core.json`, `roads.geojson`, `roads.points.geojson`, `roads-report.json`, `roads.notes.json`): written only to private storage. Personal scores, GT3 notes, and the ranking must not enter `public/data` or a public `dist/`. The source workbook stays out of git.
 - **MICHELIN Guide caches** (`michelin/<siteId>.json`): stored only in private storage, never written to `public/` or `dist/`, and never packed for offline download. The public atlas reads live Guide restaurants, accommodations, and tourism through `/api/michelin/*`. Each listing links to the official Guide, Tablet, or travel-guide page.
 - **Europeana park picture lookups** (`/api/parks/europeana`) and **park trail/outline caches** (`parks/osm-outlines.geojson`, `osm/trails/<parkId>.json`): served only through `/api/parks/*` using server-side keys and private storage.
 - **Unlicensed or non-commercial/no-derivatives photos**: rejected during ingestion (`scripts/sources/commons.mjs` and `scripts/sources/europeana.mjs`).
@@ -40,6 +41,11 @@ A Vite build safeguard (`public-boundary-guard` in `vite.config.ts`) fails the b
    - Set `ANAKIN_API_KEY` in `.env` for live MICHELIN Guide lookups.
    - Set `PROTECTED_PLANET_TOKEN` and `EUROPEANA_API_KEY` for private park features.
    - Ingest European national parks into private storage (`data/private/`) with `npm run ingest:parks` (or `npm run ingest:parks -- --refresh`).
+6. Optional private driving-roads ingest:
+   - Copy `Europe top 100 driving roads.xlsx` to gitignored `data/raw/roads/`. The Windows source path is `C:\Users\rtwri\OneDrive - Vetustus\Documents\Travel\Europe top 100 driving roads.xlsx`. Do not commit the xlsx.
+   - Run `npm run ingest:roads` (or `npm run ingest:roads -- --refresh`). The script reads workbook values, not formulas, geocodes `place, region, country` with Nominatim, and routes with via points on the public OSRM demo.
+   - Keep one thread, an identifying User-Agent, and at most 1 request/second to Nominatim and OSRM. Cache every lookup under `data/raw/roads/`. Do not call those public services from the running app.
+   - Review `data/private/roads-report.json` for failed geocodes, failed routes, and km mismatches (absolute difference over 15 km or relative difference over 20%). Flagged roads stay in the list. A confident line is drawn only after the mismatch is resolved. Spreadsheet km is not replaced with the OSRM length.
 
 ## Archaeological sites and tiering
 
@@ -85,3 +91,4 @@ To enable live MICHELIN Guide lookups and private park routes on Vercel, configu
 - **Protected Planet (WDPCA)** *(private only — excluded from public builds and offline packs)*: Non-commercial use only; no redistribution or download access. Displays the required UNEP-WCMC & IUCN citation with release month/year and link to `https://www.protectedplanet.net`.
 - **MICHELIN Guide via Anakin** *(live `/api/michelin/*` lookups — caches excluded from public builds and offline packs)*: Restaurants, accommodations, and tourism listings link to `https://guide.michelin.com`, the official Tablet hotel page, or the city travel-guide page.
 - **Europeana** *(private API route)*: Metadata is CC0; images are filtered to `reusability=open` (Public Domain, CC0, CC BY, CC BY-SA) excluding `previewNoDistribute`, with provider, rights URL, and Europeana record link displayed.
+- **Personal driving-roads ranking** *(private only)*: scored list maintained locally. Geocodes use Nominatim and routes use the public OSRM demo at ingest time only. Map data `© OpenStreetMap contributors` ([copyright](https://www.openstreetmap.org/copyright), [fixthemap](https://www.openstreetmap.org/fixthemap)).
