@@ -2,6 +2,7 @@ const paths = {
   heritage: 'M2 8 12 3l10 5H2Zm2 11h16M2 22h20M6 11v5m4-5v5m4-5v5m4-5v5',
   park: 'm2 19 7-14 5 10 3-6 6 10H2ZM6 11l3 2 3-2',
   archaeology: 'M3 6h18v3H3V6Zm3 3v12h3V9m6 0v12h3V9M2 21h20',
+  road: 'M4 20 9 4h6l5 16M9.5 12h5M8 16h8',
   insights: 'M3 3v18h18M8 16v-5m5 5V5m5 11V8',
   search: 'M17 10.5a6.5 6.5 0 1 1-13 0 6.5 6.5 0 1 1 13 0ZM15 15l6 6',
   filters: 'M3 7h4m4 0h10M3 17h10m4 0h4M11 7a2 2 0 1 1-4 0 2 2 0 1 1 4 0Zm6 10a2 2 0 1 1-4 0 2 2 0 1 1 4 0Z',
