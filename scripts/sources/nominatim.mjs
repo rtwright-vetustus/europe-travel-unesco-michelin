@@ -43,8 +43,12 @@ export async function reverseGeocode({ lat, lon, cacheDir, store = null, languag
     displayName: body.display_name || '',
   }
   cache[key] = place
-  if (store) await store.putJson(storeKey, cache)
-  else if (path) await writeJson(path, cache)
+  try {
+    if (store) await store.putJson(storeKey, cache)
+    else if (path) await writeJson(path, cache)
+  } catch {
+    // Live reverse geocoding still returns the place when the private cache write fails.
+  }
   await sleep(1100)
   return place
 }

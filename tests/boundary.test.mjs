@@ -225,8 +225,12 @@ test('private storage adapters validate keys, isolate filesystem paths, and supp
     fetchImpl: async (url, init) => {
       blobCalls.push({ url, init })
       if (init.method === 'PUT') {
-        const pathname = new URL(url).pathname.replace(/^\/+/, '')
-        assert.equal(init.headers['x-access'], 'private')
+        const parsed = new URL(url)
+        const pathname = parsed.searchParams.get('pathname')
+        assert.equal(parsed.origin + parsed.pathname.replace(/\/$/, ''), 'https://vercel.com/api/blob')
+        assert.equal(init.headers['x-api-version'], '13')
+        assert.equal(init.headers['x-vercel-blob-access'], 'private')
+        assert.equal(init.headers['x-allow-overwrite'], '1')
         blobData.set(pathname, init.body)
         return new Response(JSON.stringify({ url: `https://blob.internal/${pathname}` }), { status: 200 })
       }
@@ -236,7 +240,9 @@ test('private storage adapters validate keys, isolate filesystem paths, and supp
         return new Response(JSON.stringify({ blobs }), { status: 200 })
       }
       if (init.method === 'GET' && url.startsWith('https://blob.internal/')) {
-        const pathname = new URL(url).pathname.replace(/^\/+/, '')
+        const parsed = new URL(url)
+        const pathname = parsed.pathname.replace(/^\/+/, '')
+        assert.equal(parsed.searchParams.get('cache'), '0')
         return new Response(blobData.get(pathname), { status: 200 })
       }
       return new Response('{}', { status: 200 })
