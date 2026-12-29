@@ -567,9 +567,23 @@ export default function App() {
         : dataset === 'garages'
           ? filters.garageQ
           : filters.q
+  const countries = useMemo(() => uniqueCountries(regionSites), [regionSites])
+  const parkCountries = useMemo(() => uniqueParkCountries(parks), [parks])
+  const archaeologyCountries = useMemo(() => uniqueArchaeologyCountries(regionArchaeology), [regionArchaeology])
+  const garageCountries = useMemo(() => uniqueGarageCountries(regionGarages), [regionGarages])
+  const roadCountries = useMemo(() => uniqueRoadCountries(roads), [roads])
+  const suggestionCountries = dataset === 'parks'
+    ? parkCountries
+    : dataset === 'archaeology'
+      ? archaeologyCountries
+      : dataset === 'roads'
+        ? roadCountries
+        : dataset === 'garages'
+          ? garageCountries
+          : countries
   const searchSuggestions = useMemo(
-    () => typedSearch(searchQuery, sites, parks, regionArchaeology, regionGarages),
-    [searchQuery, sites, parks, regionArchaeology, regionGarages],
+    () => typedSearch(searchQuery, sites, parks, regionArchaeology, regionGarages, 12, suggestionCountries),
+    [searchQuery, sites, parks, regionArchaeology, regionGarages, suggestionCountries],
   )
   const siteDistances = useMemo(
     () => (userLocation ? distanceMap(visible, (site) => site.id, (site) => siteDistanceKm(site, userLocation)) : undefined),
@@ -656,11 +670,6 @@ export default function App() {
   const trailsReady = Boolean(filters.park) && trailsParkId === filters.park
   const visibleTrails = trailsReady ? parkTrails : EMPTY
   const visibleTrailsStatus = trailsReady ? trailsStatus : ''
-  const countries = useMemo(() => uniqueCountries(regionSites), [regionSites])
-  const parkCountries = useMemo(() => uniqueParkCountries(parks), [parks])
-  const archaeologyCountries = useMemo(() => uniqueArchaeologyCountries(regionArchaeology), [regionArchaeology])
-  const garageCountries = useMemo(() => uniqueGarageCountries(regionGarages), [regionGarages])
-  const roadCountries = useMemo(() => uniqueRoadCountries(roads), [roads])
   const roadRegions = useMemo(() => uniqueRoadRegions(roads), [roads])
   const roadEvidenceOptions = useMemo(() => uniqueRoadEvidence(roads), [roads])
   const years = useMemo(() => (regionSites.length ? yearBounds(regionSites) : { min: 1978, max: 2026 }), [regionSites])

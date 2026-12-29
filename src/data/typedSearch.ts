@@ -21,6 +21,7 @@ export function typedSearch(
   archaeology: readonly ArchaeologySite[],
   garages: readonly Garage[] = [],
   limit = 12,
+  countryNames?: readonly string[],
 ): SearchHit[] {
   const q = normal(query.trim())
   if (q.length < 1) return []
@@ -49,8 +50,16 @@ export function typedSearch(
         })
       }
     })
-    for (const state of site.states) {
-      if (normal(state).includes(q)) countries.add(state)
+    if (!countryNames) {
+      for (const state of site.states) {
+        if (normal(state).includes(q)) countries.add(state)
+      }
+    }
+  }
+
+  if (countryNames) {
+    for (const country of countryNames) {
+      if (normal(country).includes(q)) countries.add(country)
     }
   }
 

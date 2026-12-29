@@ -4,6 +4,7 @@ import { pickGarageNominatimHit, garageHitMatchesBusiness, garageHitMatchesCity,
 import { pickNominatimHit } from '../scripts/sources/nominatim.mjs'
 import { garagesInArea } from '../src/data/area.ts'
 import { applyGarageFilters, isGarageInView, uniqueGarageCountries } from '../src/data/garageFilters.ts'
+import { typedSearch } from '../src/data/typedSearch.ts'
 import {
   DEFAULT_FILTERS,
   activeDataset,
@@ -909,6 +910,52 @@ test('garage search folds accents so Munchen finds Porsche Zentrum München', ()
     garageQ: 'Munchen',
   })
   assert.deepEqual(found.map((row) => row.id), ['porsche-zentrum-muenchen'])
+})
+
+test('United Kingdom garage country suggestion writes garageCountry United Kingdom', () => {
+  const ukGarage = {
+    id: 'porsche-centre-mayfair',
+    name: 'Porsche Centre Mayfair',
+    kind: 'official',
+    city: 'London',
+    country: 'United Kingdom',
+    region: 'europe',
+    lat: 51.5,
+    lon: -0.15,
+    mapped: true,
+    coordinatePrecision: 'confirmed',
+    note: 'Official Porsche Centre in London.',
+  }
+  const ukSite = {
+    id: 'uk-site',
+    name: 'Sample UK site',
+    states: ['United Kingdom of Great Britain and Northern Ireland'],
+    components: [],
+  }
+  const garageCountries = uniqueGarageCountries([ukGarage])
+  const hits = typedSearch('United Kingdom', [ukSite], [], [], [ukGarage], 12, garageCountries)
+  const countryHit = hits.find((hit) => hit.type === 'country')
+  assert.ok(countryHit)
+  assert.equal(countryHit.id, 'United Kingdom')
+  assert.equal(countryHit.label, 'United Kingdom')
+  const next = {
+    ...DEFAULT_FILTERS,
+    dataset: 'garages',
+    garageQ: 'United Kingdom',
+    ...countrySuggestionPatch('garages', countryHit.id),
+  }
+  assert.equal(next.garageCountry, 'United Kingdom')
+  assert.equal(next.garageQ, '')
+  assert.equal(next.country, '')
+  const params = new URLSearchParams(searchFromFilters(next))
+  assert.equal(params.get('garageCountry'), 'United Kingdom')
+  assert.notEqual(params.get('garageCountry'), 'United Kingdom of Great Britain and Northern Ireland')
+  const matched = applyGarageFilters([ukGarage], next, 'europe')
+  assert.deepEqual(matched.map((row) => row.id), ['porsche-centre-mayfair'])
+
+  const unescoHits = typedSearch('United Kingdom', [ukSite], [], [], [])
+  const unescoCountry = unescoHits.find((hit) => hit.type === 'country')
+  assert.equal(unescoCountry?.id, 'United Kingdom of Great Britain and Northern Ireland')
 })
 
 test('country search suggestions set the active dataset country filter', () => {
