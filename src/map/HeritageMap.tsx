@@ -1202,7 +1202,7 @@ export function HeritageMap({
     const map = mapRef.current
     if (!map) return
 
-    const fitCurrentView = (duration: number) => {
+    const fitCurrentView = (duration: number, frameFilteredGarages = false) => {
       map.resize()
       const { clientWidth, clientHeight } = map.getContainer()
       if (!clientHeight || !clientWidth) return
@@ -1215,6 +1215,41 @@ export function HeritageMap({
         hasPanel,
         isFullscreen: isExpanded,
       })
+
+      const fitMappedGarages = () => {
+        if (activeDataset !== 'garages' || selectedGarageId) return false
+        const mappedGarages = garagesRef.current.filter(
+          (garage) => garage.mapped && garage.lat != null && garage.lon != null,
+        )
+        if (mappedGarages.length === 1) {
+          const target = computeGarageFraming(mappedGarages[0])
+          if (target) {
+            fittedViewRef.current = view
+            map.fitBounds(
+              [
+                [target.bounds.west, target.bounds.south],
+                [target.bounds.east, target.bounds.north],
+              ],
+              { padding, maxZoom: target.maxZoom, duration: 0 },
+            )
+            return true
+          }
+        }
+        if (mappedGarages.length) {
+          fittedViewRef.current = view
+          const garageLons = mappedGarages.map((garage) => garage.lon as number)
+          const garageLats = mappedGarages.map((garage) => garage.lat as number)
+          map.fitBounds(
+            [
+              [Math.min(...garageLons), Math.min(...garageLats)],
+              [Math.max(...garageLons), Math.max(...garageLats)],
+            ],
+            { padding, duration: 0 },
+          )
+          return true
+        }
+        return false
+      }
 
       const selectedGarage = garagesRef.current.find((garage) => garage.id === selectedGarageId)
       if (selectedGarage) {
@@ -1358,6 +1393,8 @@ export function HeritageMap({
         return
       }
 
+      if (frameFilteredGarages && fitMappedGarages()) return
+
       const bounds = viewBounds(view)
       if (bounds) {
         fittedViewRef.current = view
@@ -1365,38 +1402,7 @@ export function HeritageMap({
         return
       }
 
-      if (activeDataset === 'garages' && !selectedGarageId) {
-        const mappedGarages = garagesRef.current.filter(
-          (garage) => garage.mapped && garage.lat != null && garage.lon != null,
-        )
-        if (mappedGarages.length === 1) {
-          const target = computeGarageFraming(mappedGarages[0])
-          if (target) {
-            fittedViewRef.current = view
-            map.fitBounds(
-              [
-                [target.bounds.west, target.bounds.south],
-                [target.bounds.east, target.bounds.north],
-              ],
-              { padding, maxZoom: target.maxZoom, duration: 0 },
-            )
-            return
-          }
-        }
-        if (mappedGarages.length) {
-          fittedViewRef.current = view
-          const garageLons = mappedGarages.map((garage) => garage.lon as number)
-          const garageLats = mappedGarages.map((garage) => garage.lat as number)
-          map.fitBounds(
-            [
-              [Math.min(...garageLons), Math.min(...garageLats)],
-              [Math.max(...garageLons), Math.max(...garageLats)],
-            ],
-            { padding, duration: 0 },
-          )
-          return
-        }
-      }
+      if (fitMappedGarages()) return
 
       if (!mapped.length) return
       fittedViewRef.current = view
@@ -1486,7 +1492,8 @@ export function HeritageMap({
       garageListChanged ||
       (hasSelection && selectionChanged)
     if (shouldFit && !cameraHoldRef.current) {
-      fitCurrentView(duration)
+      const frameFilteredGarages = garageListChanged && !viewChanged && !regionFitRequested
+      fitCurrentView(duration, frameFilteredGarages)
     }
 
     const onResize = () => {

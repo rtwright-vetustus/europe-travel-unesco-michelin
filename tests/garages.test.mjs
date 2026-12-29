@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { pickGarageNominatimHit, garageHitMatchesBusiness, garageHitMatchesCity, garageHitMatchesHouseNumber, garageHitMatchesListingPlace, garageHitNearPoint, photonFeatureToHit } from '../scripts/sources/garage-nominatim.mjs'
+import { pickGarageNominatimHit, garageHitMatchesBusiness, garageHitMatchesCity, garageHitMatchesHouseNumber, garageHitMatchesListingPlace, garageHitNearPoint, photonFeatureToHit, preferGarageGeocodePlace } from '../scripts/sources/garage-nominatim.mjs'
 import { pickNominatimHit } from '../scripts/sources/nominatim.mjs'
 import { garagesInArea } from '../src/data/area.ts'
 import { applyGarageFilters, isGarageInView, uniqueGarageCountries } from '../src/data/garageFilters.ts'
@@ -704,6 +704,80 @@ test('garage picker does not confirm the former Nedlands Perth site', () => {
   }
   assert.equal(garageHitMatchesListingPlace(nedlands, expected), false)
   assert.equal(pickGarageNominatimHit([nedlands, perthTown], expected).name, 'Perth')
+})
+
+test('town fallback requires the seed city and does not return another town', () => {
+  const nedlands = {
+    display_name: 'Nedlands, Western Australia, Australia',
+    name: 'Nedlands',
+    class: 'place',
+    type: 'suburb',
+    addresstype: 'suburb',
+    importance: 0.5,
+    lat: '-31.981',
+    lon: '115.807',
+    address: { country: 'Australia', country_code: 'au', suburb: 'Nedlands', city: 'Perth' },
+  }
+  const osbornePark = {
+    display_name: 'Osborne Park, Western Australia, Australia',
+    name: 'Osborne Park',
+    class: 'place',
+    type: 'suburb',
+    addresstype: 'suburb',
+    importance: 0.45,
+    lat: '-31.901',
+    lon: '115.811',
+    address: { country: 'Australia', country_code: 'au', suburb: 'Osborne Park', city: 'Perth' },
+  }
+  const expected = {
+    countryCodes: ['au'],
+    countryNames: ['Australia'],
+    businessName: '',
+    city: 'Osborne Park',
+    preferCountryCode: 'au',
+  }
+  assert.equal(garageHitMatchesCity(nedlands, 'Osborne Park'), false)
+  assert.equal(pickGarageNominatimHit([nedlands], expected), null)
+  assert.equal(pickGarageNominatimHit([nedlands, osbornePark], expected).name, 'Osborne Park')
+})
+
+test('Nominatim business hits stay ahead of unconfirmed Photon town hits', () => {
+  const nominatimBusiness = {
+    ok: true,
+    source: 'nominatim',
+    lat: 52.5123409,
+    lon: -2.0099916,
+    displayName: 'Ramus Porscha, West Bromwich, United Kingdom',
+    precision: 'city-only',
+    businessMatch: true,
+    cityMatch: false,
+  }
+  const photonTown = {
+    ok: true,
+    source: 'photon',
+    lat: 52.519,
+    lon: -1.995,
+    displayName: 'West Bromwich, United Kingdom',
+    precision: 'city-only',
+    businessMatch: false,
+    cityMatch: true,
+  }
+  const photonBusiness = {
+    ok: true,
+    source: 'photon',
+    lat: 52.5123409,
+    lon: -2.0099916,
+    displayName: 'Ramus Porscha, West Bromwich, United Kingdom',
+    precision: 'confirmed',
+    businessMatch: true,
+    cityMatch: true,
+  }
+  assert.equal(preferGarageGeocodePlace(nominatimBusiness, photonTown).source, 'nominatim')
+  assert.equal(preferGarageGeocodePlace(nominatimBusiness, photonTown).lat, 52.5123409)
+  assert.equal(preferGarageGeocodePlace(nominatimBusiness, photonBusiness).source, 'photon')
+  assert.equal(preferGarageGeocodePlace(nominatimBusiness, photonBusiness).precision, 'confirmed')
+  assert.equal(preferGarageGeocodePlace(nominatimBusiness, { ok: false, source: 'photon' }).source, 'nominatim')
+  assert.equal(preferGarageGeocodePlace(null, photonTown).source, 'photon')
 })
 
 test('town fallback prefers the town locator over an unrelated business', () => {

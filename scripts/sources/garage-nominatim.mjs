@@ -337,7 +337,9 @@ export function pickGarageNominatimHit(hits, expected) {
     if (confirmableHits.length) {
       return [...confirmableHits].sort((a, b) => garageHitScore(b, expected) - garageHitScore(a, expected))[0]
     }
-    const townHits = list.filter((hit) => isTownCentroidHit(hit))
+    const townHits = list.filter((hit) => (
+      isTownCentroidHit(hit) && (!expected?.city || garageHitMatchesCity(hit, expected.city))
+    ))
     if (townHits.length) {
       return [...townHits].sort((a, b) => garageHitScore(b, expected) - garageHitScore(a, expected))[0]
     }
@@ -346,10 +348,6 @@ export function pickGarageNominatimHit(hits, expected) {
   const townHits = list.filter((hit) => isTownCentroidHit(hit) && (!expected?.city || garageHitMatchesCity(hit, expected.city)))
   if (townHits.length) {
     return [...townHits].sort((a, b) => garageHitScore(b, expected) - garageHitScore(a, expected))[0]
-  }
-  const cityTownHits = list.filter((hit) => isTownCentroidHit(hit))
-  if (cityTownHits.length) {
-    return [...cityTownHits].sort((a, b) => garageHitScore(b, expected) - garageHitScore(a, expected))[0]
   }
   return null
 }
@@ -542,6 +540,14 @@ function isConfirmedPlace(place) {
   return Boolean(place?.ok && place.precision === 'confirmed')
 }
 
+export function preferGarageGeocodePlace(nominatimPlace, photonPlace) {
+  if (isConfirmedPlace(photonPlace)) return photonPlace
+  if (nominatimPlace?.ok && nominatimPlace.businessMatch) return nominatimPlace
+  if (photonPlace?.ok) return photonPlace
+  if (nominatimPlace?.ok) return nominatimPlace
+  return photonPlace || nominatimPlace
+}
+
 export async function searchGaragePlace({
   query,
   countryCodes = [],
@@ -605,9 +611,7 @@ export async function searchGaragePlace({
     if (path) await writeJson(path, cache)
     return miss
   }
-  const place = isConfirmedPlace(photonPlace)
-    ? photonPlace
-    : (photonPlace.ok ? photonPlace : (nominatimPlace?.ok ? nominatimPlace : (photonPlace || nominatimPlace)))
+  const place = preferGarageGeocodePlace(nominatimPlace, photonPlace)
   cache[key] = place
   if (path) await writeJson(path, cache)
   return place

@@ -110,17 +110,17 @@ async function geocodeSeed(seed, refresh) {
 
   if (business.countryMismatch && !business.ok) {
     const town = await townFallback(seed, refresh)
-    if (town.ok) {
+    if (town.ok && town.cityMatch) {
       return { geo: { ...town, precision: 'city-only' }, fallback: true, mismatch: false }
     }
     return { geo: business, fallback: false, mismatch: true }
   }
 
   const town = await townFallback(seed, refresh)
-  if (business.ok && business.businessMatch && business.listingMatch !== false && town.ok && garageHitNearPoint(business, town)) {
+  if (business.ok && business.businessMatch && business.listingMatch !== false && town.ok && town.cityMatch && garageHitNearPoint(business, town)) {
     return { geo: await snapConfirmedToStreetAddress(seed, { ...business, precision: 'confirmed', cityMatch: true }, refresh), fallback: false, mismatch: false }
   }
-  if (town.ok) {
+  if (town.ok && town.cityMatch) {
     return { geo: { ...town, precision: 'city-only' }, fallback: true, mismatch: false }
   }
   if (business.countryMismatch || town.countryMismatch) {
