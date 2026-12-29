@@ -338,7 +338,11 @@ export async function loadNearbyMichelin({ site, apiKey, cacheDir, store = null,
     source: 'anakin-michelin',
     license: 'MICHELIN Guide material is for personal, non-commercial use. Link to the official Guide page.',
   }
-  if (store) await store.putJson(storeKey, result)
-  else if (cachePath) await writeJson(cachePath, result)
+  try {
+    if (store) await store.putJson(storeKey, result)
+    else if (cachePath) await writeJson(cachePath, result)
+  } catch {
+    // Live Guide lookups still return listings when the private cache write fails.
+  }
   return result
 }
