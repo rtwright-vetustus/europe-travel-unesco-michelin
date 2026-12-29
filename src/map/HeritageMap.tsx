@@ -43,7 +43,7 @@ import {
 import { measurementToGeoJSON, summarizeMeasurement, type MeasurementPoint } from './measurement'
 import { resolveExpandedArchaeologyHit } from './archaeologyHit'
 import { mapClickPriority } from './clickPriority'
-import { uniqueGarageHitIds } from './garageHits'
+import { garageChooserAfterCameraChange, uniqueGarageHitIds, type GarageChooser } from './garageHits'
 import {
   ClusterTooltipPill,
   MapPreviewCard,
@@ -268,7 +268,7 @@ export function HeritageMap({
   // Hover / focus / tap preview state
   const [preview, setPreview] = useState<PreviewTarget | null>(null)
   const [clusterTooltip, setClusterTooltip] = useState<ClusterTooltip | null>(null)
-  const [garageChooser, setGarageChooser] = useState<{ ids: string[]; x: number; y: number } | null>(null)
+  const [garageChooser, setGarageChooser] = useState<GarageChooser | null>(null)
   const [containerSize, setContainerSize] = useState({ width: 800, height: 600 })
   const garageChooserRef = useRef<HTMLDivElement | null>(null)
 
@@ -762,6 +762,20 @@ export function HeritageMap({
         east: bounds.getEast(),
         north: bounds.getNorth(),
       })
+    })
+    let chooserCamera = {
+      zoom: map.getZoom(),
+      lng: map.getCenter().lng,
+      lat: map.getCenter().lat,
+    }
+    map.on('move', () => {
+      const nextCamera = {
+        zoom: map.getZoom(),
+        lng: map.getCenter().lng,
+        lat: map.getCenter().lat,
+      }
+      setGarageChooser((current) => garageChooserAfterCameraChange(current, chooserCamera, nextCamera))
+      chooserCamera = nextCamera
     })
     map.on('moveend', () => {
       const bounds = map.getBounds()

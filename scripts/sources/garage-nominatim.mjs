@@ -642,10 +642,16 @@ export async function searchGarageTown({
   })
 }
 
+function garageStreetAddressMatchesPlace(hit, expected) {
+  if (garageHitMatchesCity(hit, expected.city)) return true
+  if (!expected?.district) return false
+  return garageHitMatchesCity(hit, expected.district) || garageHitMatchesListingPlace(hit, { district: expected.district })
+}
+
 function pickGarageStreetAddressHit(hits, expected, housenumber) {
   return hits.find((hit) => {
     if (!nominatimHitMatchesCountry(hit, expected)) return false
-    if (!garageHitMatchesCity(hit, expected.city)) return false
+    if (!garageStreetAddressMatchesPlace(hit, expected)) return false
     if (!garageHitMatchesListingPlace(hit, expected)) return false
     if (!housenumber) return true
     return garageHitMatchesHouseNumber(hit, housenumber)
@@ -672,6 +678,7 @@ export async function searchGarageStreetAddress({
   street,
   housenumber = '',
   city,
+  district = '',
   state = '',
   country,
   countryCodes = [],
@@ -689,7 +696,7 @@ export async function searchGarageStreetAddress({
 
   const searchNominatim = lookups.nominatimSearch || nominatimSearch
   const searchPhoton = lookups.photonSearch || photonSearch
-  const expected = { countryCodes, countryNames, city, street }
+  const expected = { countryCodes, countryNames, city, street, district }
   const nominatim = await searchNominatim(query, countryCodes, 5)
   const nominatimMatch = pickGarageStreetAddressHit(nominatim?.hits || [], expected, housenumber)
   if (nominatimMatch) {

@@ -15,7 +15,7 @@ import {
 } from '../src/data/filters.ts'
 import { garagePlaceKey } from '../src/data/placeKeys.ts'
 import { mapClickPriority } from '../src/map/clickPriority.ts'
-import { uniqueGarageHitIds } from '../src/map/garageHits.ts'
+import { garageChooserAfterCameraChange, uniqueGarageHitIds } from '../src/map/garageHits.ts'
 import { computeGarageFraming, computeMappedGaragesFraming, garageListIsFiltered, shouldReframeFilteredGaragesOnResize } from '../src/map/framing.ts'
 import { geocodeSeed } from '../scripts/ingest-garages.mjs'
 import { garageCollection, selectedLabelCollection } from '../src/map/overlays.ts'
@@ -1257,6 +1257,104 @@ test('street lookup does not confirm a street segment without the seed house num
   assert.equal(result.geo.lon, 115.8605784)
 })
 
+test('street lookup accepts an Osborne Park house-number hit that omits Perth', async () => {
+  const osborneParkHit = {
+    display_name: '460, Scarborough Beach Road, Osborne Park, Stirling, Western Australia, 6017, Australia',
+    name: 'Scarborough Beach Road',
+    lat: '-31.905',
+    lon: '115.812',
+    address: {
+      house_number: '460',
+      road: 'Scarborough Beach Road',
+      suburb: 'Osborne Park',
+      city: 'Stirling',
+      state: 'Western Australia',
+      postcode: '6017',
+      country: 'Australia',
+      country_code: 'au',
+    },
+  }
+  assert.equal(garageHitMatchesCity(osborneParkHit, 'Perth'), false)
+  const accepted = await searchGarageStreetAddress({
+    street: 'Scarborough Beach Road',
+    housenumber: '460',
+    city: 'Perth',
+    district: 'Osborne Park',
+    country: 'Australia',
+    countryCodes: ['au'],
+    countryNames: ['Australia'],
+    lookups: {
+      nominatimSearch: async () => ({ source: 'nominatim', hits: [osborneParkHit] }),
+      photonSearch: async () => ({ source: 'photon', hits: [] }),
+    },
+  })
+  assert.equal(accepted.ok, true)
+  assert.equal(accepted.house_number, '460')
+  assert.equal(accepted.lat, -31.905)
+  assert.equal(accepted.lon, 115.812)
+
+  const streetSegment = await searchGarageStreetAddress({
+    street: 'Scarborough Beach Road',
+    housenumber: '460',
+    city: 'Perth',
+    district: 'Osborne Park',
+    country: 'Australia',
+    countryCodes: ['au'],
+    countryNames: ['Australia'],
+    lookups: {
+      nominatimSearch: async () => ({
+        source: 'nominatim',
+        hits: [{
+          display_name: 'Scarborough Beach Road, Osborne Park, Stirling, Western Australia, Australia',
+          name: 'Scarborough Beach Road',
+          lat: '-31.9135446',
+          lon: '115.8187931',
+          address: {
+            road: 'Scarborough Beach Road',
+            suburb: 'Osborne Park',
+            city: 'Stirling',
+            country: 'Australia',
+            country_code: 'au',
+          },
+        }],
+      }),
+      photonSearch: async () => ({ source: 'photon', hits: [] }),
+    },
+  })
+  assert.equal(streetSegment.ok, false)
+
+  const nedlands = await searchGarageStreetAddress({
+    street: 'Scarborough Beach Road',
+    housenumber: '460',
+    city: 'Perth',
+    district: 'Osborne Park',
+    country: 'Australia',
+    countryCodes: ['au'],
+    countryNames: ['Australia'],
+    lookups: {
+      nominatimSearch: async () => ({
+        source: 'nominatim',
+        hits: [{
+          display_name: 'Porsche Centre Perth, 101, Stirling Highway, Nedlands, Perth, Australia',
+          name: 'Porsche Centre Perth',
+          lat: '-31.9790123',
+          lon: '115.80173',
+          address: {
+            house_number: '101',
+            road: 'Stirling Highway',
+            suburb: 'Nedlands',
+            city: 'Perth',
+            country: 'Australia',
+            country_code: 'au',
+          },
+        }],
+      }),
+      photonSearch: async () => ({ source: 'photon', hits: [] }),
+    },
+  })
+  assert.equal(nedlands.ok, false)
+})
+
 test('street lookup falls back to Photon when Nominatim has no house-number hit', async () => {
   const result = await searchGarageStreetAddress({
     street: 'Porschestraße',
@@ -1333,6 +1431,19 @@ test('stacked garage map hits keep every unique listing id', () => {
   assert.deepEqual(uniqueGarageHitIds([{ properties: { id: 'porsche-centre-willoughby' } }]), [
     'porsche-centre-willoughby',
   ])
+})
+
+test('stacked garage chooser clears when the map moves', () => {
+  const chooser = {
+    ids: ['pr-technology', 'porsche-centre-sydney-south', 'autohaus-hamilton'],
+    x: 492,
+    y: 728,
+  }
+  const camera = { zoom: 12.4, lng: 151.2082848, lat: -33.8698439 }
+  assert.deepEqual(garageChooserAfterCameraChange(chooser, camera, camera), chooser)
+  assert.equal(garageChooserAfterCameraChange(chooser, camera, { ...camera, zoom: 11.2 }), null)
+  assert.equal(garageChooserAfterCameraChange(chooser, camera, { ...camera, lng: 151.21 }), null)
+  assert.equal(garageChooserAfterCameraChange(null, camera, { ...camera, zoom: 11.2 }), null)
 })
 
 test('garagesInArea uses mapped points only and orders by distance', () => {
