@@ -14,6 +14,7 @@ import {
 } from '../src/data/filters.ts'
 import { garagePlaceKey } from '../src/data/placeKeys.ts'
 import { mapClickPriority } from '../src/map/clickPriority.ts'
+import { uniqueGarageHitIds } from '../src/map/garageHits.ts'
 import { computeGarageFraming } from '../src/map/framing.ts'
 import { garageCollection, selectedLabelCollection } from '../src/map/overlays.ts'
 import { GARAGE_COLOR } from '../src/map/symbols.ts'
@@ -962,6 +963,21 @@ test('single garage framing uses a non-zero locator box', () => {
 test('garage click priority wins in the Garages dataset and stays last otherwise', () => {
   assert.deepEqual(mapClickPriority('garages'), ['garages', 'sites', 'archaeology', 'parks', 'roads'])
   assert.equal(mapClickPriority('sites').at(-1), 'garages')
+})
+
+test('stacked garage map hits keep every unique listing id', () => {
+  assert.deepEqual(
+    uniqueGarageHitIds([
+      { properties: { id: 'pr-technology' } },
+      { properties: { id: 'porsche-centre-sydney-south' } },
+      { properties: { id: 'autohaus-hamilton' } },
+      { properties: { id: 'pr-technology' } },
+    ]),
+    ['pr-technology', 'porsche-centre-sydney-south', 'autohaus-hamilton'],
+  )
+  assert.deepEqual(uniqueGarageHitIds([{ properties: { id: 'porsche-centre-willoughby' } }]), [
+    'porsche-centre-willoughby',
+  ])
 })
 
 test('garagesInArea uses mapped points only and orders by distance', () => {

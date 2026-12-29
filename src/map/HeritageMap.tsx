@@ -41,6 +41,7 @@ import {
 import { measurementToGeoJSON, summarizeMeasurement, type MeasurementPoint } from './measurement'
 import { resolveExpandedArchaeologyHit } from './archaeologyHit'
 import { mapClickPriority } from './clickPriority'
+import { uniqueGarageHitIds } from './garageHits'
 import {
   ClusterTooltipPill,
   MapPreviewCard,
@@ -263,7 +264,9 @@ export function HeritageMap({
   // Hover / focus / tap preview state
   const [preview, setPreview] = useState<PreviewTarget | null>(null)
   const [clusterTooltip, setClusterTooltip] = useState<ClusterTooltip | null>(null)
+  const [garageChooser, setGarageChooser] = useState<{ ids: string[]; x: number; y: number } | null>(null)
   const [containerSize, setContainerSize] = useState({ width: 800, height: 600 })
+  const garageChooserRef = useRef<HTMLDivElement | null>(null)
 
   const measurementSummary = useMemo(
     () => summarizeMeasurement(activeMeasuring ? measurePoints : []),
@@ -529,6 +532,11 @@ export function HeritageMap({
         setPreview(null)
         return
       }
+      if (garageChooser) {
+        event.preventDefault()
+        setGarageChooser(null)
+        return
+      }
       if (nativeFullscreen) {
         event.preventDefault()
         void exitNativeFullscreen()
@@ -541,7 +549,19 @@ export function HeritageMap({
     }
     window.addEventListener('keydown', onKeyDown)
     return () => window.removeEventListener('keydown', onKeyDown)
-  }, [activeMeasuring, preview, nativeFullscreen, fallbackExpanded])
+  }, [activeMeasuring, preview, garageChooser, nativeFullscreen, fallbackExpanded])
+
+  useEffect(() => {
+    if (!garageChooser) return
+    garageChooserRef.current?.querySelector<HTMLButtonElement>('li button')?.focus()
+  }, [garageChooser])
+
+  const garageChooserScope = `${activeDataset}:${selectedGarageId}`
+  const [garageChooserScopeState, setGarageChooserScopeState] = useState(garageChooserScope)
+  if (garageChooserScopeState !== garageChooserScope) {
+    setGarageChooserScopeState(garageChooserScope)
+    if (garageChooser) setGarageChooser(null)
+  }
 
   // Sync native fullscreen change events
   useEffect(() => {
@@ -918,10 +938,17 @@ export function HeritageMap({
       const tryHitGarages = async (): Promise<boolean> => {
         if (!showGaragesRef.current || !garageLayers.length) return false
         const garageHits = map.queryRenderedFeatures(event.point, { layers: garageLayers })
-        const garageId = garageHits.find((feature) => feature.properties?.id)?.properties?.id
-        if (garageId) {
+        const garageIds = uniqueGarageHitIds(garageHits)
+        if (garageIds.length === 1) {
           setPreview(null)
-          onSelectGarageRef.current?.(String(garageId))
+          setGarageChooser(null)
+          onSelectGarageRef.current?.(garageIds[0])
+          return true
+        }
+        if (garageIds.length > 1) {
+          setPreview(null)
+          setClusterTooltip(null)
+          setGarageChooser({ ids: garageIds, x: event.point.x, y: event.point.y })
           return true
         }
         return false
@@ -937,6 +964,7 @@ export function HeritageMap({
       }
 
       setPreview(null)
+      setGarageChooser(null)
     })
 
     // Hover photo preview for sites/components & breakdown pill for clusters
@@ -1659,8 +1687,48 @@ export function HeritageMap({
         />
       )}
 
-      {clusterTooltip && !preview && !activeMeasuring && !onPick && (
+      {clusterTooltip && !preview && !garageChooser && !activeMeasuring && !onPick && (
         <ClusterTooltipPill tooltip={clusterTooltip} containerWidth={containerSize.width} />
+      )}
+
+      {garageChooser && !preview && !activeMeasuring && !onPick && (
+        <div
+          ref={garageChooserRef}
+          className="map-garage-chooser"
+          role="dialog"
+          aria-label="Garages at this location"
+          style={{
+            left: Math.max(12, Math.min(containerSize.width - 252, garageChooser.x - 120)),
+            top: Math.max(12, Math.min(containerSize.height - 220, garageChooser.y + 16)),
+          }}
+        >
+          <div className="map-garage-chooser-head">
+            <p>Garages at this location</p>
+            <button type="button" onClick={() => setGarageChooser(null)} aria-label="Close garage list">
+              Close
+            </button>
+          </div>
+          <ul>
+            {garageChooser.ids.map((id) => {
+              const garage = garages.find((item) => item.id === id)
+              if (!garage) return null
+              return (
+                <li key={id}>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setGarageChooser(null)
+                      onSelectGarage?.(id)
+                    }}
+                  >
+                    <strong>{garage.name}</strong>
+                    <span>{garage.city}, {garage.country}</span>
+                  </button>
+                </li>
+              )
+            })}
+          </ul>
+        </div>
       )}
 
       {onPick && (
