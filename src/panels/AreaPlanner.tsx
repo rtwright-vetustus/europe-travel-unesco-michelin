@@ -13,6 +13,8 @@ import {
   type Stop,
 } from '../data/area'
 import { ARCHAEOLOGY_ERA_LABELS, type ArchaeologySite } from '../data/archaeologyTypes'
+import type { Garage } from '../data/garageTypes'
+import { garagePlaceKey } from '../data/placeKeys'
 import { findLocal, findLocalFeatures, liveGuides } from '../data/areaGuide'
 import {
   getPreferredRoutingPoint,
@@ -47,6 +49,7 @@ type Props = {
   matches: (Site & { distance: number })[]
   parks: (Park & { distance: number })[]
   archaeology: (ArchaeologySite & { distance: number })[]
+  garages: (Garage & { distance: number })[]
   roads: (Road & { distance: number })[]
   tripRoads?: readonly Road[]
   navigation?: readonly RoadNavigation[]
@@ -55,6 +58,7 @@ type Props = {
   parkStatus: string
   siteStatus: string
   archaeologyStatus: string
+  garageStatus: string
   roadStatus: string
   online?: boolean
   offlinePacks?: readonly PublicRegionPack[]
@@ -71,6 +75,7 @@ type Props = {
   onSite: (id: string) => void
   onPark: (id: string) => void
   onArchaeology: (id: string) => void
+  onGarage: (id: string) => void
   onRoad: (id: string) => void
   travelState: PersonalTravelState
   onCommit: (
@@ -132,7 +137,7 @@ function ChooseArea({ sites, onArea, onPick, siteStatus, active: visible }: Prop
 
   return <div className="planner-body">
     <h2>Where are you headed?</h2>
-    <p className="meta">Choose a base to find UNESCO sites, archaeological sites, parks, driving roads, restaurants, accommodations, and tourism nearby.</p>
+    <p className="meta">Choose a base to find UNESCO sites, archaeological sites, parks, driving roads, garages, restaurants, accommodations, and tourism nearby.</p>
     <div className="base-actions">
       <button className="primary" onClick={() => { setLocation(''); onPick() }}><Icon name="pin" size={17} />Pick on map</button>
       <button onClick={locate} disabled={location === 'Finding your location…'}><Icon name="target" size={17} />Near me</button>
@@ -231,6 +236,7 @@ const sections = [
   ['Archaeology', 'archaeology'],
   ['Parks', 'park'],
   ['Roads', 'road'],
+  ['Garages', 'car'],
   ['Access', 'pin'],
   ['Restaurants', 'food'],
   ['Accommodations', 'bed'],
@@ -285,6 +291,7 @@ function Overview({
   matches,
   parks,
   archaeology,
+  garages,
   roads,
   navigation = [],
   mobile = false,
@@ -292,6 +299,7 @@ function Overview({
   parkStatus,
   siteStatus,
   archaeologyStatus,
+  garageStatus,
   roadStatus,
   online = true,
   offlinePacks = [],
@@ -306,6 +314,7 @@ function Overview({
   onSite,
   onPark,
   onArchaeology,
+  onGarage,
   onRoad,
   onGuidePins,
   trip,
@@ -406,6 +415,7 @@ function Overview({
     archaeologyStatus ? '—' : archaeology.length,
     parkStatus ? '—' : parks.length,
     roadStatus ? '—' : roads.length,
+    garageStatus ? '—' : garages.length,
     nearbyAccess.length || (liveAccess ? 0 : '—'),
     ...['Restaurant', 'Hotel', 'Tourism'].map((type) => {
       const total = guide.filter((item) => item.kind === type).length + Math.min(12, local?.filter((item) => item.kind === type).length ?? 0)
@@ -687,6 +697,32 @@ function Overview({
           <Save trip={trip} stop={{ key: `park:${park.id}`, name, kind: 'Park', point: park.representative!, url: park.protectedPlanetUrl }} />
         </div>
       })}
+    </>}
+    {tab === 'Garages' && <>
+      <h3>Garages</h3>
+      <p className="meta" role="status">{garageStatus || (garages.length
+        ? `${garages.length} ${garages.length === 1 ? 'garage' : 'garages'} within ${area.km} km, ordered by straight-line distance.`
+        : 'No mapped garages within this radius. Try a larger radius or a different base.')}</p>
+      {garages.map((garage) => (
+        <div className="stop-row" key={garage.id}>
+          <button className="stop-copy" onClick={() => onGarage(garage.id)}>
+            <span>{garage.name}
+              <small>{formatKm(garage.distance)} · {garage.city}, {garage.country} · {garage.kind === 'official' ? 'Official' : 'Independent'}</small>
+            </span>
+          </button>
+          <Save
+            trip={trip}
+            stop={{
+              key: garagePlaceKey(garage.id),
+              name: garage.name,
+              kind: 'Garage',
+              url: garage.website || '',
+              city: garage.city,
+              point: garage.lat != null && garage.lon != null ? { lat: garage.lat, lon: garage.lon } : undefined,
+            }}
+          />
+        </div>
+      ))}
     </>}
     {tab === 'Roads' && <>
       <h3>Driving roads</h3>

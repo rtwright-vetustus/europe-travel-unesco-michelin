@@ -34,6 +34,7 @@ export const PUBLIC_DATA_ALLOWED_FILES = Object.freeze([
   'local-features.json',
   'archaeology.core.json',
   'archaeology-report.json',
+  'garages.core.json',
 ])
 
 const RESTRICTED_PUBLIC_PATTERNS = [

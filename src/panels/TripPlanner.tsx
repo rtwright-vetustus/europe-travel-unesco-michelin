@@ -2,6 +2,8 @@ import { useMemo, useState } from 'react'
 import { Icon } from '../Icon'
 import type { SessionState } from '../data/auth'
 import type { ArchaeologySite } from '../data/archaeologyTypes'
+import type { Garage } from '../data/garageTypes'
+import { garagePlaceKey } from '../data/placeKeys'
 import type { Park } from '../data/loadParks'
 import {
   buildExternalRouteLinks,
@@ -57,6 +59,7 @@ type Props = {
   passportSites?: Site[]
   parks: Park[]
   archaeology?: ArchaeologySite[]
+  garages?: Garage[]
   selectedSite: Site | null
   selectedPark: Park | null
   entranceProvider?: ConfirmedEntranceProvider
@@ -97,6 +100,7 @@ export function TripPlanner({
   passportSites,
   parks,
   archaeology = [],
+  garages = [],
   selectedSite,
   selectedPark,
   entranceProvider = null,
@@ -215,8 +219,21 @@ export function TripPlanner({
         url: site.wikipediaUrl || `https://www.wikidata.org/wiki/${site.id}`,
         subtitle: site.country,
       }))
-    return [...siteHits, ...parkHits, ...archaeologyHits]
-  }, [placeQuery, sites, parks, archaeology])
+    const garageHits = garages
+      .filter((garage) => normalizeSearch(`${garage.name} ${garage.city} ${garage.country}`).includes(q))
+      .slice(0, 4)
+      .map((garage) => ({
+        key: garagePlaceKey(garage.id),
+        name: garage.name,
+        kind: 'Garage' as const,
+        point: garage.mapped && garage.lat != null && garage.lon != null
+          ? { lat: garage.lat, lon: garage.lon }
+          : undefined,
+        url: garage.website || '',
+        subtitle: `${garage.city}, ${garage.country}`,
+      }))
+    return [...siteHits, ...parkHits, ...archaeologyHits, ...garageHits]
+  }, [placeQuery, sites, parks, archaeology, garages])
 
   const visitedList = useMemo(
     () =>
@@ -566,8 +583,8 @@ export function TripPlanner({
                 <Icon name="search" size={17} />
                 <input
                   type="search"
-                  aria-label="Search UNESCO sites, parks, or archaeological sites to add"
-                  placeholder="Search UNESCO site, park, or archaeological site to add…"
+                  aria-label="Search UNESCO sites, parks, archaeological sites, or garages to add"
+                  placeholder="Search UNESCO site, park, archaeological site, or garage to add…"
                   value={placeQuery}
                   onChange={(event) => setPlaceQuery(event.target.value)}
                 />

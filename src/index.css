@@ -211,6 +211,7 @@ input::placeholder { color: #627380; opacity: 1; }
 .park { background: var(--park); }
 .archaeology { background: var(--archaeology); }
 .swatch.road { background: var(--road); }
+.swatch.garage { background: var(--garage); }
 .road-thumb { color: var(--road); gap: 4px; }
 .road-rank { font: 650 13px var(--font-ui); }
 .road-link {

@@ -1,5 +1,6 @@
 import { anchorComponent, distance, type Area, type Point } from '../data/area.ts'
 import type { ArchaeologySite } from '../data/archaeologyTypes.ts'
+import type { Garage } from '../data/garageTypes.ts'
 import { componentsForView } from '../data/geography.ts'
 import type { FeatureCollection, Park } from '../data/loadParks'
 import type { Road, RoadFeatureCollection } from '../data/roadTypes'
@@ -53,6 +54,7 @@ export type FramingSource =
   | 'park-bounds'
   | 'park-fallback'
   | 'archaeology-fallback'
+  | 'garage-fallback'
   | 'road-bounds'
   | 'road-fallback'
 
@@ -431,6 +433,19 @@ export function computeArchaeologyFraming(
     bounds: boundsAroundPoint({ lat: site.lat, lon: site.lon }, radiusKm),
     maxZoom,
     source: 'archaeology-fallback',
+  }
+}
+
+export function computeGarageFraming(
+  garage: Pick<Garage, 'lat' | 'lon' | 'coordinatePrecision'>,
+): CameraTarget | null {
+  if (garage.lat == null || garage.lon == null) return null
+  if (!Number.isFinite(garage.lat) || !Number.isFinite(garage.lon)) return null
+  const cityOnly = garage.coordinatePrecision === 'city-only'
+  return {
+    bounds: boundsAroundPoint({ lat: garage.lat, lon: garage.lon }, cityOnly ? 4 : 0.8),
+    maxZoom: cityOnly ? 12 : 14.5,
+    source: 'garage-fallback',
   }
 }
 

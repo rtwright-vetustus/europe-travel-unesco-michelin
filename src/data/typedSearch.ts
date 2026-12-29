@@ -1,9 +1,10 @@
 import type { ArchaeologySite } from './archaeologyTypes'
+import type { Garage } from './garageTypes'
 import type { Park } from './loadParks'
 import type { Site } from './types'
 
 export type SearchHit = {
-  type: 'UNESCO site' | 'component' | 'park' | 'archaeology' | 'country'
+  type: 'UNESCO site' | 'component' | 'park' | 'archaeology' | 'garage' | 'country'
   id: string
   label: string
   detail: string
@@ -18,6 +19,7 @@ export function typedSearch(
   sites: readonly Site[],
   parks: readonly Park[],
   archaeology: readonly ArchaeologySite[],
+  garages: readonly Garage[] = [],
   limit = 12,
 ): SearchHit[] {
   const q = normal(query.trim())
@@ -27,6 +29,7 @@ export function typedSearch(
     component: [],
     park: [],
     archaeology: [],
+    garage: [],
     country: [],
   }
   const countries = new Set<string>()
@@ -64,13 +67,24 @@ export function typedSearch(
     }
   }
 
+  for (const garage of garages) {
+    if (buckets.garage.length < perType && normal(`${garage.name} ${garage.city} ${garage.country}`).includes(q)) {
+      buckets.garage.push({
+        type: 'garage',
+        id: garage.id,
+        label: garage.name,
+        detail: `${garage.city}, ${garage.country}`,
+      })
+    }
+  }
+
   for (const country of countries) {
     if (buckets.country.length < perType) {
       buckets.country.push({ type: 'country', id: country, label: country, detail: 'Filter by country' })
     }
   }
 
-  const order: SearchHit['type'][] = ['UNESCO site', 'component', 'park', 'archaeology', 'country']
+  const order: SearchHit['type'][] = ['UNESCO site', 'component', 'park', 'archaeology', 'garage', 'country']
   const hits: SearchHit[] = []
   let added = true
   while (hits.length < limit && added) {
