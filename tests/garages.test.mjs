@@ -230,15 +230,28 @@ test('garage picker rejects a same-name city in another state', () => {
       countrycode: 'US',
     },
   })
-  const photonOhioDisplayOnly = {
-    display_name: 'Cleveland, Ohio, United States',
-    name: 'Cleveland',
-    class: 'place',
-    type: 'city',
-    addresstype: 'city',
-    lat: '41.4993200',
-    lon: '-81.6943605',
-    address: { city: 'Cleveland', country: 'United States', country_code: 'us' },
+  const photonGeorgia = photonFeatureToHit({
+    geometry: { coordinates: [-83.7633058, 34.5972449] },
+    properties: {
+      name: 'Cleveland',
+      osm_key: 'place',
+      osm_value: 'city',
+      type: 'city',
+      city: 'Cleveland',
+      state: 'Georgia',
+      country: 'United States',
+      countrycode: 'US',
+    },
+  })
+  const noStateBusiness = {
+    display_name: 'Flat 6 Innovations, Cleveland, United States',
+    name: 'Flat 6 Innovations',
+    class: 'shop',
+    type: 'car',
+    addresstype: 'shop',
+    lat: '34.5972449',
+    lon: '-83.7633058',
+    address: { city: 'Cleveland', country: 'United States', country_code: 'us', shop: 'Flat 6 Innovations' },
   }
   const hertfordshireCounty = {
     display_name: 'Long Marston, Hertfordshire, England, United Kingdom',
@@ -296,8 +309,13 @@ test('garage picker rejects a same-name city in another state', () => {
     countryNames: ['United States', 'USA'],
   }), null)
   assert.equal(photonOhio.address.state, 'Ohio')
+  assert.equal(garageHitMatchesState(photonOhio, 'Georgia'), false)
   assert.equal(pickGarageNominatimHit([photonOhio], georgiaExpected), null)
-  assert.equal(pickGarageNominatimHit([photonOhioDisplayOnly], georgiaExpected), null)
+  assert.equal(photonGeorgia.address.state, 'Georgia')
+  assert.equal(garageHitMatchesState(photonGeorgia, 'Georgia'), true)
+  assert.equal(pickGarageNominatimHit([photonGeorgia], georgiaExpected).name, 'Cleveland')
+  assert.equal(garageHitMatchesState(noStateBusiness, 'Georgia'), true)
+  assert.equal(garageHitMatchesCity(noStateBusiness, 'Cleveland'), true)
   assert.equal(pickGarageNominatimHit([hertfordshireCounty], {
     city: 'Long Marston',
     state: 'Hertfordshire',

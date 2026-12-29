@@ -184,12 +184,9 @@ export function garageHitMatchesState(hit, state) {
   const expected = normalizeText(state)
   if (!expected) return true
   const regions = hitRegionValues(hit)
-  const displayParts = displayNameParts(hit)
+  if (!regions.length) return true
   if (regions.some((region) => regionMatchesExpected(region, expected))) return true
-  if (displayParts.some((part) => regionMatchesExpected(part, expected))) return true
-  if (regions.length) return false
-  if (displayParts.length >= 3) return false
-  return true
+  return displayNameParts(hit).some((part) => regionMatchesExpected(part, expected))
 }
 
 function haversineKm(a, b) {
