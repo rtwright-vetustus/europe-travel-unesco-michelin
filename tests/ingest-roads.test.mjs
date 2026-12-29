@@ -376,7 +376,7 @@ test('toAppRoad keeps extras unranked with list extra', () => {
     name: 'Stelvio Pass',
     country: 'Italy',
     score: null,
-    seasons: { spring: 'care', summer: 'best', autumn: 'care', winter: 'care' },
+    seasons: { spring: 'care', summer: 'best', autumn: 'care', winter: 'avoid' },
     highPoint: '2758 m',
     drivingTime: '1.5-2 hours',
     bestTimeOfDay: '',
@@ -416,7 +416,7 @@ test('extras file stores unranked Europe coverage roads with season flags', asyn
     assert.equal(extra.rank, null)
     assert.equal(extra.score, null)
     for (const season of ['spring', 'summer', 'autumn', 'winter']) {
-      assert.ok(extra.seasons[season] === 'best' || extra.seasons[season] === 'care')
+      assert.ok(['best', 'care', 'avoid'].includes(extra.seasons[season]))
     }
   }
   const saCalobra = extras.find((road) => road.id === 'sa-calobra')
@@ -425,6 +425,7 @@ test('extras file stores unranked Europe coverage roads with season flags', asyn
   const stelvio = extras.find((road) => road.id === 'stelvio-pass')
   assert.equal(stelvio.drivingTime, '1.5-2 hours')
   assert.equal(stelvio.bestTimeOfDay, '')
+  assert.equal(stelvio.seasons.winter, 'avoid')
   const normalized = normalizeExtraRoad({
     id: 'demo-extra',
     name: 'Demo Extra',

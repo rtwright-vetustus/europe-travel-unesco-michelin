@@ -115,8 +115,17 @@ test('season filter still shows extras that have best or care flags', () => {
     list: 'extra',
     seasons: { spring: 'best', summer: 'care', autumn: 'best', winter: 'care' },
   }
+  const closedWinter = {
+    ...sampleRoad,
+    id: 'stelvio-pass',
+    name: 'Stelvio Pass',
+    rank: null,
+    score: null,
+    list: 'extra',
+    seasons: { spring: 'care', summer: 'best', autumn: 'care', winter: 'avoid' },
+  }
   assert.deepEqual(
-    applyRoadFilters([sampleRoad, extra], { ...DEFAULT_FILTERS, roadSeason: 'winter' }).map((road) => road.id),
+    applyRoadFilters([sampleRoad, extra, closedWinter], { ...DEFAULT_FILTERS, roadSeason: 'winter' }).map((road) => road.id),
     ['sa-calobra'],
   )
 })
