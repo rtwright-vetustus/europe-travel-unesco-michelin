@@ -1041,7 +1041,7 @@ export default function App() {
                 setPlanning(false)
                 setPicking(false)
                 openList()
-              } else if (filters.site || filters.park || filters.arch) {
+              } else if (filters.site || filters.park || filters.arch || filters.road || filters.garage) {
                 setSheet('detail')
               }
             }}

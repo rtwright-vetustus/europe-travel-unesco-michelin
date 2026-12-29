@@ -15,12 +15,16 @@ export function isGarageInView(garage: Garage, view: MapView): boolean {
   return true
 }
 
+function foldSearchText(text: string): string {
+  return text.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase()
+}
+
 export function applyGarageFilters(garages: readonly Garage[], filters: Filters, view: MapView = filters.view): Garage[] {
-  const query = filters.garageQ.trim().toLowerCase()
+  const query = foldSearchText(filters.garageQ.trim())
   return garages.filter((garage) => {
     if (!isGarageInView(garage, view)) return false
     if (query) {
-      const haystack = `${garage.name} ${garage.city} ${garage.country} ${garage.note}`.toLowerCase()
+      const haystack = foldSearchText(`${garage.name} ${garage.city} ${garage.country} ${garage.note}`)
       if (!haystack.includes(query)) return false
     }
     if (filters.garageCountry && garage.country !== filters.garageCountry) return false

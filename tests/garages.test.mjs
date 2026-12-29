@@ -277,6 +277,22 @@ test('garage city match accepts Lisboa and rejects a same-name hit in another to
     display_name: 'Porsche Zentrum Olympiapark, Triebstraße, Munich, Germany',
     name: 'Porsche Zentrum Olympiapark',
   }, 'Porsche Zentrum München', 'München'), false)
+  assert.equal(garageHitMatchesBusiness({
+    display_name: 'Porsche Centre Silverstone, A43, Towcester, United Kingdom',
+    name: 'Porsche Centre Silverstone',
+  }, 'Porsche Experience Centre Silverstone', 'Towcester'), false)
+  assert.equal(garageHitMatchesBusiness({
+    display_name: 'Porsche Experience Centre, Towcester, United Kingdom',
+    name: 'Porsche Experience Centre',
+  }, 'Porsche Experience Centre Silverstone', 'Towcester'), true)
+  assert.equal(garageHitMatchesBusiness({
+    display_name: 'Porsche Centre Silverstone, A43, Towcester, United Kingdom',
+    name: 'Porsche Centre Silverstone',
+  }, 'Porsche Centre Silverstone', 'Towcester'), true)
+  assert.equal(garageHitMatchesBusiness({
+    display_name: 'Porsche Centre, Towcester, United Kingdom',
+    name: 'Porsche Centre',
+  }, 'Porsche Centre Silverstone', 'Towcester'), false)
   assert.equal(garageHitMatchesListingPlace({
     display_name: 'Porsche Zentrum Berlin, Eisenhutweg, Johannisthal, Berlin, Germany',
     address: { road: 'Eisenhutweg', suburb: 'Johannisthal', city: 'Berlin' },
@@ -490,6 +506,63 @@ test('garage picker does not confirm a generic dealer-word hit without the listi
   }).name, 'Berlin')
 })
 
+test('garage picker does not confirm Porsche Centre Silverstone for the Experience listing', () => {
+  const centre = {
+    display_name: 'Porsche Centre Silverstone, A43, Towcester, United Kingdom',
+    name: 'Porsche Centre Silverstone',
+    class: 'shop',
+    type: 'car',
+    addresstype: 'shop',
+    importance: 0.6,
+    lat: '52.1402894',
+    lon: '-0.994399',
+    address: {
+      country: 'United Kingdom',
+      country_code: 'gb',
+      town: 'Towcester',
+      road: 'A43',
+      shop: 'Porsche Centre Silverstone',
+    },
+  }
+  const experience = {
+    display_name: 'Porsche Experience Centre, Towcester, United Kingdom',
+    name: 'Porsche Experience Centre',
+    class: 'amenity',
+    type: 'driving_school',
+    addresstype: 'amenity',
+    importance: 0.5,
+    lat: '52.0665316',
+    lon: '-1.0128787',
+    address: {
+      country: 'United Kingdom',
+      country_code: 'gb',
+      town: 'Towcester',
+      road: 'Hangar Straight',
+      amenity: 'Porsche Experience Centre',
+    },
+  }
+  const towcesterTown = {
+    display_name: 'Towcester, West Northamptonshire, England, United Kingdom',
+    name: 'Towcester',
+    class: 'place',
+    type: 'town',
+    addresstype: 'town',
+    importance: 0.5,
+    lat: '52.133',
+    lon: '-0.99',
+    address: { country: 'United Kingdom', country_code: 'gb', town: 'Towcester' },
+  }
+  const expected = {
+    countryCodes: ['gb'],
+    countryNames: ['United Kingdom', 'UK'],
+    businessName: 'Porsche Experience Centre Silverstone',
+    city: 'Towcester',
+    preferCountryCode: 'gb',
+  }
+  assert.equal(pickGarageNominatimHit([centre, experience, towcesterTown], expected).name, 'Porsche Experience Centre')
+  assert.equal(pickGarageNominatimHit([centre, towcesterTown], expected).name, 'Towcester')
+})
+
 test('garage picker does not confirm the former Nedlands Perth site', () => {
   const nedlands = {
     display_name: 'Porsche Centre Perth, 101, Stirling Highway, Nedlands, Perth, Australia',
@@ -623,6 +696,28 @@ test('garage view filtering keeps North America and All sites, and All sites kee
     garageCountry: 'United States',
   })
   assert.equal(staleCountry.length, 0)
+})
+
+test('garage search folds accents so Munchen finds Porsche Zentrum München', () => {
+  const muenchen = {
+    id: 'porsche-zentrum-muenchen',
+    name: 'Porsche Zentrum München',
+    kind: 'official',
+    city: 'München',
+    country: 'Germany',
+    region: 'europe',
+    lat: 48.129325,
+    lon: 11.591236,
+    mapped: true,
+    coordinatePrecision: 'confirmed',
+    note: 'Official Porsche Zentrum in München.',
+  }
+  const found = applyGarageFilters([muenchen], {
+    ...DEFAULT_FILTERS,
+    view: 'europe',
+    garageQ: 'Munchen',
+  })
+  assert.deepEqual(found.map((row) => row.id), ['porsche-zentrum-muenchen'])
 })
 
 test('garage URL round-trip keeps Garages available in North America', () => {

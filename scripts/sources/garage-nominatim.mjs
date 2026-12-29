@@ -5,7 +5,7 @@ import { nominatimHitMatchesCountry } from './nominatim.mjs'
 const BUSINESS_CLASSES = new Set(['amenity', 'shop', 'craft', 'office'])
 const TOWN_TYPES = new Set(['city', 'town', 'village', 'hamlet', 'municipality', 'isolated_dwelling', 'suburb'])
 const GENERIC_BUSINESS_TOKENS = new Set([
-  'porsche', 'centre', 'center', 'zentrum', 'centro', 'the', 'and',
+  'porsche', 'centre', 'center', 'zentrum', 'centro', 'the', 'and', 'classic',
 ])
 const CITY_ALIASES = {
   lisboa: ['lisbon'],
@@ -82,6 +82,15 @@ function cityTokenSet(city) {
 
 function poiHasToken(poi, token) {
   return ` ${poi} `.includes(` ${token} `)
+}
+
+function distinctiveTokensMatch(poi, distinctive) {
+  const facilityTokens = distinctive.filter((token) => DEALER_NAME_TOKENS.includes(token))
+  const placeTokens = distinctive.filter((token) => !DEALER_NAME_TOKENS.includes(token))
+  if (facilityTokens.length) {
+    return facilityTokens.every((token) => poiHasToken(poi, token))
+  }
+  return placeTokens.every((token) => poiHasToken(poi, token))
 }
 
 function hitCityText(hit) {
@@ -224,7 +233,7 @@ export function garageHitMatchesBusiness(hit, businessName, city = '') {
   const distinctive = businessTokens(businessName).filter((token) => (
     token !== 'porsche' && !cityTokens.has(token)
   ))
-  if (distinctive.length && distinctive.every((token) => poiHasToken(poi, token))) {
+  if (distinctive.length && distinctiveTokensMatch(poi, distinctive)) {
     return true
   }
 
@@ -239,7 +248,7 @@ export function garageHitMatchesBusiness(hit, businessName, city = '') {
   if (!distinctive.length) {
     return listingDealerTokens.some((token) => poiHasToken(poi, token))
   }
-  return distinctive.some((token) => poiHasToken(poi, token))
+  return distinctiveTokensMatch(poi, distinctive)
 }
 
 export function garageHitMatchesBarePorscheDealer(hit, businessName) {
