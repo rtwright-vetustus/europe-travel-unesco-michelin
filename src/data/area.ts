@@ -10,7 +10,7 @@ export type CoordinatePrecision = 'confirmed' | 'city-only'
 export type Stop = {
   key: string
   name: string
-  kind: 'UNESCO' | 'Park' | 'Archaeology' | 'Restaurant' | 'Hotel' | 'Tourism'
+  kind: 'UNESCO' | 'Park' | 'Archaeology' | 'Road' | 'Restaurant' | 'Hotel' | 'Tourism'
   url: string
   city?: string
   point?: Point
