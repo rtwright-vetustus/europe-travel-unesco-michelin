@@ -437,6 +437,36 @@ test('road overlay draws mapped lines, keeps unmapped roads as points, and uses 
   assert.ok((framing?.bounds.east ?? 0) > (framing?.bounds.west ?? 0))
 })
 
+test('unmapped road framing skips a null start and uses a finite end or via', () => {
+  const framing = computeRoadFraming({
+    id: 'null-pass',
+    mapped: false,
+    representative: null,
+    start: { name: 'A', lat: null, lon: 8.1 },
+    end: { name: 'B', lat: 46.2, lon: 9.1 },
+    via: [{ name: 'C', lat: 46.3, lon: 8.4 }],
+    routePoints: [],
+  }, { type: 'FeatureCollection', features: [] })
+  assert.equal(framing?.source, 'road-fallback')
+  assert.ok(framing)
+  assert.ok(framing.bounds.west < 9.1 && framing.bounds.east > 9.1)
+  assert.ok(framing.bounds.south < 46.2 && framing.bounds.north > 46.2)
+
+  const viaOnly = computeRoadFraming({
+    id: 'null-pass',
+    mapped: false,
+    representative: { lat: null, lon: null },
+    start: { name: 'A', lat: null, lon: null },
+    end: { name: 'B', lat: null, lon: 9.1 },
+    via: [{ name: 'C', lat: 46.3, lon: 8.4 }],
+    routePoints: [],
+  }, { type: 'FeatureCollection', features: [] })
+  assert.equal(viaOnly?.source, 'road-fallback')
+  assert.ok(viaOnly)
+  assert.ok(viaOnly.bounds.west < 8.4 && viaOnly.bounds.east > 8.4)
+  assert.ok(viaOnly.bounds.south < 46.3 && viaOnly.bounds.north > 46.3)
+})
+
 test('missing road overlay collections stay empty and do not throw', () => {
   assert.deepEqual(roadLineCollection([], { type: 'FeatureCollection', features: [] }, ''), {
     type: 'FeatureCollection',
