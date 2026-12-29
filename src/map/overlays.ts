@@ -4,6 +4,7 @@ import { filterVisibleArchaeologyForZoom } from '../data/archaeologyFilters.ts'
 import type { ArchaeologySite } from '../data/archaeologyTypes.ts'
 import { localFeaturesToGeoJSON, type LocalFeature } from '../data/localFeatures.ts'
 import type { FeatureCollection, Park } from '../data/loadParks'
+import { siteFamilyMarked } from '../data/placeKeys.ts'
 import type { Site } from '../data/types'
 import type { VerifiedPropertyGeometry } from './framing'
 import {
@@ -23,6 +24,26 @@ export const EMPTY_COLLECTION: FeatureCollection = {
   features: [],
 }
 
+export type GuidePin = {
+  id: string
+  name: string
+  lat: number
+  lon: number
+}
+
+export function guidePinCollection(pins: readonly GuidePin[] = []): FeatureCollection {
+  return {
+    type: 'FeatureCollection',
+    features: pins
+      .filter((pin) => Number.isFinite(pin.lat) && Number.isFinite(pin.lon))
+      .map((pin) => ({
+        type: 'Feature' as const,
+        geometry: { type: 'Point' as const, coordinates: [pin.lon, pin.lat] },
+        properties: { id: pin.id, name: pin.name },
+      })),
+  }
+}
+
 export const SITE_HIT_LAYERS = ['site-points', 'component-points', 'site-clusters'] as const
 export const PARK_POINT_HIT_LAYERS = ['park-points', 'park-clusters'] as const
 export const PARK_AREA_HIT_LAYERS = [
@@ -40,7 +61,12 @@ export const INTERACTIVE_LAYERS = [
   ...ARCHAEOLOGY_HIT_LAYERS,
 ] as const
 
-export function siteCollection(sites: Site[], selectedId: string): FeatureCollection {
+export function siteCollection(
+  sites: Site[],
+  selectedId: string,
+  savedKeys: ReadonlySet<string> = new Set(),
+  visitedKeys: ReadonlySet<string> = new Set(),
+): FeatureCollection {
   return {
     type: 'FeatureCollection',
     features: sites.flatMap((site) => {
@@ -63,6 +89,8 @@ export function siteCollection(sites: Site[], selectedId: string): FeatureCollec
             iconId: symbolIconId(symbolKind, site.category, site.danger, selected),
             danger: site.danger ? 1 : 0,
             selected: selected ? 1 : 0,
+            saved: siteFamilyMarked(savedKeys, site.id) ? 1 : 0,
+            visited: siteFamilyMarked(visitedKeys, site.id) ? 1 : 0,
           },
         },
       ]
@@ -109,6 +137,8 @@ export function archaeologyCollection(
   selectedId: string,
   zoom: number,
   showSites: boolean,
+  savedKeys: ReadonlySet<string> = new Set(),
+  visitedKeys: ReadonlySet<string> = new Set(),
 ): FeatureCollection {
   const visible = filterVisibleArchaeologyForZoom(sites, zoom, showSites)
   return {
@@ -125,6 +155,8 @@ export function archaeologyCollection(
         country: site.country,
         tier: site.tier,
         selected: site.id === selectedId ? 1 : 0,
+        saved: savedKeys.has(`arch:${site.id}`) ? 1 : 0,
+        visited: visitedKeys.has(`arch:${site.id}`) ? 1 : 0,
       },
     })),
   }
@@ -283,6 +315,7 @@ export function mountOverlays(map: MapLibreMap): void {
   addSourceIfMissing(map, 'search-area', { type: 'geojson', data: EMPTY_COLLECTION })
   addSourceIfMissing(map, 'verified-boundaries', { type: 'geojson', data: EMPTY_COLLECTION })
   addSourceIfMissing(map, 'local-features', { type: 'geojson', data: EMPTY_COLLECTION })
+  addSourceIfMissing(map, 'guide-pins', { type: 'geojson', data: EMPTY_COLLECTION })
   addSourceIfMissing(map, 'parks', { type: 'geojson', data: EMPTY_COLLECTION })
   addSourceIfMissing(map, 'park-osm-outlines', { type: 'geojson', data: EMPTY_COLLECTION })
   addSourceIfMissing(map, 'park-trails', { type: 'geojson', data: EMPTY_COLLECTION })
@@ -479,6 +512,18 @@ export function mountOverlays(map: MapLibreMap): void {
     paint: { 'text-color': '#f7fbfb' },
   })
   addLayerIfMissing(map, {
+    id: 'park-personal-halo',
+    type: 'circle',
+    source: 'park-points',
+    filter: ['all', ['!', ['has', 'point_count']], ['any', ['==', ['get', 'saved'], 1], ['==', ['get', 'visited'], 1]]],
+    paint: {
+      'circle-radius': 12,
+      'circle-color': 'transparent',
+      'circle-stroke-width': 2.5,
+      'circle-stroke-color': ['case', ['==', ['get', 'visited'], 1], '#1e5879', '#c46632'],
+    },
+  })
+  addLayerIfMissing(map, {
     id: 'park-points',
     type: 'symbol',
     source: 'park-points',
@@ -515,6 +560,18 @@ export function mountOverlays(map: MapLibreMap): void {
       'text-allow-overlap': true,
     },
     paint: { 'text-color': '#fffefa' },
+  })
+  addLayerIfMissing(map, {
+    id: 'archaeology-personal-halo',
+    type: 'circle',
+    source: 'archaeology',
+    filter: ['all', ['!', ['has', 'point_count']], ['any', ['==', ['get', 'saved'], 1], ['==', ['get', 'visited'], 1]]],
+    paint: {
+      'circle-radius': 11,
+      'circle-color': 'transparent',
+      'circle-stroke-width': 2.4,
+      'circle-stroke-color': ['case', ['==', ['get', 'visited'], 1], '#1e5879', '#c46632'],
+    },
   })
   addLayerIfMissing(map, {
     id: 'archaeology-points',
@@ -658,6 +715,29 @@ export function mountOverlays(map: MapLibreMap): void {
   })
 
   // 6. Rich architectural / archaeological / natural / neutral symbol markers
+  addLayerIfMissing(map, {
+    id: 'site-personal-halo',
+    type: 'circle',
+    source: 'sites',
+    filter: ['all', ['!', ['has', 'point_count']], ['any', ['==', ['get', 'saved'], 1], ['==', ['get', 'visited'], 1]]],
+    paint: {
+      'circle-radius': 13,
+      'circle-color': 'transparent',
+      'circle-stroke-width': 2.6,
+      'circle-stroke-color': ['case', ['==', ['get', 'visited'], 1], '#1e5879', '#c46632'],
+    },
+  })
+  addLayerIfMissing(map, {
+    id: 'guide-pins',
+    type: 'circle',
+    source: 'guide-pins',
+    paint: {
+      'circle-radius': 6,
+      'circle-color': '#8a3d2f',
+      'circle-stroke-width': 1.5,
+      'circle-stroke-color': '#fffefa',
+    },
+  })
   addLayerIfMissing(map, {
     id: 'site-points',
     type: 'symbol',
@@ -866,6 +946,9 @@ export type OverlayDataPayload = {
   localFeatures?: LocalFeature[]
   activeRouteData?: FeatureCollection
   zoom: number
+  savedKeys?: ReadonlySet<string>
+  visitedKeys?: ReadonlySet<string>
+  guidePins?: readonly GuidePin[]
 }
 
 function setSourceData(map: MapLibreMap, name: string, data: FeatureCollection) {
@@ -874,7 +957,9 @@ function setSourceData(map: MapLibreMap, name: string, data: FeatureCollection) 
 }
 
 export function syncOverlayData(map: MapLibreMap, payload: OverlayDataPayload): void {
-  setSourceData(map, 'sites', siteCollection(payload.sites, payload.selectedId))
+  const savedKeys = payload.savedKeys ?? new Set<string>()
+  const visitedKeys = payload.visitedKeys ?? new Set<string>()
+  setSourceData(map, 'sites', siteCollection(payload.sites, payload.selectedId, savedKeys, visitedKeys))
   setSourceData(
     map,
     'components',
@@ -899,7 +984,20 @@ export function syncOverlayData(map: MapLibreMap, payload: OverlayDataPayload): 
     ),
   )
   setSourceData(map, 'parks', payload.parkPolygons)
-  setSourceData(map, 'park-points', payload.parkPoints)
+  setSourceData(map, 'park-points', {
+    ...payload.parkPoints,
+    features: payload.parkPoints.features.map((feature) => {
+      const id = String(feature.properties?.id ?? '')
+      return {
+        ...feature,
+        properties: {
+          ...(feature.properties ?? {}),
+          saved: savedKeys.has(`park:${id}`) ? 1 : 0,
+          visited: visitedKeys.has(`park:${id}`) ? 1 : 0,
+        },
+      }
+    }),
+  })
   setSourceData(map, 'park-osm-outlines', payload.parkOutlines)
   setSourceData(map, 'park-trails', payload.selectedParkId ? payload.parkTrails : EMPTY_COLLECTION)
   setSourceData(
@@ -910,8 +1008,11 @@ export function syncOverlayData(map: MapLibreMap, payload: OverlayDataPayload): 
       payload.selectedArchaeologyId,
       payload.zoom,
       payload.showSites,
+      savedKeys,
+      visitedKeys,
     ),
   )
+  setSourceData(map, 'guide-pins', guidePinCollection(payload.guidePins))
   setSourceData(map, 'search-area', areaCollection(payload.area))
   setSourceData(map, 'active-route', payload.activeRouteData ?? EMPTY_COLLECTION)
   setSourceData(map, 'measurement', payload.measurementData)
@@ -994,6 +1095,7 @@ export function syncOverlayVisibility(map: MapLibreMap, state: OverlayVisibility
   setVisible(map, 'local-accessible-paths', showLocalFeatures)
   setVisible(map, 'local-feature-points', showLocalFeatures)
   setVisible(map, 'local-feature-labels', showLocalFeatures)
+  setVisible(map, 'guide-pins', true)
 
   setVisible(map, 'selected-destination-label', showSites || showParks || showArchaeology)
 }

@@ -21,6 +21,12 @@ import {
 } from '../data/localFeatures'
 import type { Site } from '../data/types'
 import type { Park } from '../data/loadParks'
+import {
+  addStopToTrip,
+  removeStopFromTrip,
+  reorderTripStop,
+  type PersonalTravelState,
+} from '../data/trips'
 import type { PublicRegionPack } from '../offline/packStore'
 import {
   formatBytes,
@@ -58,22 +64,33 @@ type Props = {
   onSite: (id: string) => void
   onPark: (id: string) => void
   onArchaeology: (id: string) => void
+  travelState: PersonalTravelState
+  onCommit: (
+    updater: (current: PersonalTravelState) => PersonalTravelState,
+    kind: string,
+    summary: string,
+  ) => void
+  onGuidePins?: (pins: { id: string; name: string; lat: number; lon: number }[]) => void
 }
 
-const tripKey = 'wright.travel.stops.v1'
+const EMPTY_GUIDE_LISTINGS: Listing[] = []
+
 const presets = [
   { name: 'Paris', id: '600' },
   { name: 'Rome', id: '91' },
   { name: 'Ávila', id: '348' },
 ]
 
-function readTrip(): Stop[] {
-  try {
-    const saved = JSON.parse(localStorage.getItem(tripKey) ?? '[]')
-    return Array.isArray(saved) ? saved.filter((item) => item?.key && item.name && typeof item.url === 'string') : []
-  } catch {
-    return []
-  }
+function activeTripStops(state: PersonalTravelState): Stop[] {
+  const trip = state.trips.find((item) => item.id === state.activeTripId) ?? state.trips[0]
+  return (trip?.stops ?? []).map((stop) => ({
+    key: stop.key,
+    name: stop.name,
+    kind: stop.kind === 'Custom' ? 'UNESCO' : stop.kind,
+    url: stop.url,
+    city: stop.city,
+    point: stop.point,
+  }))
 }
 
 function normal(text: string) {
@@ -146,8 +163,8 @@ type Trip = {
 
 function Save({ stop, trip }: { stop: Stop; trip: Trip }) {
   const saved = trip.stops.some((item) => item.key === stop.key)
-  return <button className="save-stop" aria-pressed={saved} aria-label={`${saved ? 'Remove' : 'Save'} ${stop.name}`}
-    title={saved ? 'Remove from trip' : 'Save to trip'}
+  return <button className="save-stop" aria-pressed={saved} aria-label={`${saved ? 'Remove' : 'Add'} ${stop.name}`}
+    title={saved ? 'Remove from trip' : 'Add to trip'}
     onClick={() => trip.change(saved ? trip.stops.filter((item) => item.key !== stop.key) : [...trip.stops, stop])}>
     <Icon name={saved ? 'check' : 'save'} />
   </button>
@@ -166,7 +183,7 @@ function TripList({ trip }: { trip: Trip }) {
   }
   return <div className="planner-body">
     <h2>My trip</h2>
-    <p className="meta">{trip.stops.length ? 'Saved on this device. Move stops up to set your visiting order.' : 'Save places with the bookmark button to build your trip.'}</p>
+    <p className="meta">{trip.stops.length ? 'These stops are on your active trip. Open My trips to group them by day.' : 'Save a place or add it to a trip to build this list.'}</p>
     {trip.stops.map((stop, index) => (
       <div className="stop-row" key={stop.key}>
         <div className="stop-copy">
@@ -229,11 +246,13 @@ function Overview({
   onSite,
   onPark,
   onArchaeology,
+  onGuidePins,
   trip,
 }: Props & { area: Area; trip: Trip }) {
+
   const [tab, setTab] = useState<string>('UNESCO')
   const [result, setResult] = useState<{ area: Area; listings: Listing[]; error: string } | null>(null)
-  const guide = result?.area === area ? result.listings : []
+  const guide = result?.area === area ? result.listings : EMPTY_GUIDE_LISTINGS
   const status = !online
     ? ONLINE_ONLY_NOTICES.privateMichelin
     : result?.area === area
@@ -261,6 +280,14 @@ function Overview({
     })
     return () => controller.abort()
   }, [active, area, sites, online])
+
+  useEffect(() => {
+    const pins = guide
+      .filter((item) => item.point)
+      .map((item) => ({ id: item.key, name: item.name, lat: item.point!.lat, lon: item.point!.lon }))
+    onGuidePins?.(online ? pins : [])
+    return () => onGuidePins?.([])
+  }, [guide, online, onGuidePins])
 
   useEffect(() => () => {
     request.current?.abort()
@@ -325,10 +352,27 @@ function Overview({
   ]
   function listing(item: Listing) {
     const isConfirmed = item.coordinatePrecision === 'confirmed' || Boolean(item.point)
+    const duplicates = guide.filter((other) => other.name === item.name).length > 1
+    const label = duplicates
+      ? `${item.name} · ${[item.detail, item.guideId].filter(Boolean).join(' · ')}`
+      : item.name
+    const badge = item.distinction
+      ? item.distinction.toLowerCase().includes('bib')
+        ? 'Bib Gourmand'
+        : item.distinction.toLowerCase().includes('star')
+          ? 'Star'
+          : item.distinction.toLowerCase().includes('key')
+            ? 'Key'
+            : item.distinction.toLowerCase().includes('select')
+              ? 'Selected'
+              : item.distinction
+      : ''
     return <div key={item.key} className="stop-row">
       <div className="stop-copy">
-        {item.url ? <a href={item.url} target="_blank" rel="noreferrer">{item.name}</a> : <strong>{item.name}</strong>}
+        {item.url ? <a href={item.url} target="_blank" rel="noreferrer">{label}</a> : <strong>{label}</strong>}
         <small>
+          {badge ? <span className="guide-badge">{badge}</span> : null}
+          {badge ? ' · ' : ''}
           {isConfirmed ? 'Confirmed location' : 'City-level suggestion'}
           {item.city ? ` · ${item.city}` : ''}
           {isConfirmed && item.distance != null ? ` · ${formatKm(item.distance)}` : ''}
@@ -620,19 +664,51 @@ function Overview({
 }
 
 export function AreaPlanner(props: Props) {
-  const [stops, setStops] = useState(readTrip)
+  const stops = activeTripStops(props.travelState)
   const [saved, setSaved] = useState(false)
-  const [temporary, setTemporary] = useState(false)
   const trip = {
     stops,
     change(next: Stop[]) {
-      setStops(next)
-      try {
-        localStorage.setItem(tripKey, JSON.stringify(next))
-        setTemporary(false)
-      } catch {
-        setTemporary(true)
-      }
+      const currentKeys = stops.map((stop) => stop.key)
+      const nextKeys = next.map((stop) => stop.key)
+      const added = next.find((stop) => !currentKeys.includes(stop.key))
+      const removed = stops.find((stop) => !nextKeys.includes(stop.key))
+      props.onCommit(
+        (current) => {
+          if (added) {
+            return addStopToTrip(current, current.activeTripId, {
+              key: added.key,
+              name: added.name,
+              kind: added.kind,
+              url: added.url,
+              city: added.city,
+              point: added.point,
+              locationPrecision: added.point ? 'confirmed' : 'city-only',
+            })
+          }
+          const active = current.trips.find((item) => item.id === current.activeTripId) ?? current.trips[0]
+          if (!active) return current
+          if (removed) {
+            const stop = active.stops.find((item) => item.key === removed.key)
+            if (stop) return removeStopFromTrip(current, active.id, stop.id)
+          }
+          const fromIndex = currentKeys.findIndex((key, index) => key !== nextKeys[index])
+          if (fromIndex >= 0) {
+            const movedKey = nextKeys[fromIndex]
+            const toIndex = currentKeys.indexOf(movedKey)
+            if (toIndex >= 0) {
+              return reorderTripStop(current, active.id, toIndex, fromIndex)
+            }
+          }
+          return current
+        },
+        added ? 'add-stop' : removed ? 'remove-stop' : 'reorder-stop',
+        added
+          ? `Added ${added.name} to the active trip`
+          : removed
+            ? `Removed ${removed.name} from the active trip`
+            : 'Reordered trip stops',
+      )
     },
   }
   return <>
@@ -643,7 +719,6 @@ export function AreaPlanner(props: Props) {
       </button>
       <button aria-label="Close area guide" onClick={props.onClose}><Icon name="close" /></button>
     </div>
-    {temporary && <p className="notice" role="alert">Storage unavailable. Stops will be lost when this guide closes.</p>}
     {saved && <TripList key={stops.map((s) => s.key).join('|')} trip={trip} />}
     <div hidden={saved}>
       {props.area

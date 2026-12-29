@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react'
 import { Icon } from '../Icon'
+import { archaeologyPlaceKey } from '../data/placeKeys'
 import { sortArchaeologySites } from '../data/archaeologyFilters'
+import { PlaceStatusLabel } from './PlaceActions'
 import {
   ARCHAEOLOGY_ERA_LABELS,
   type ArchaeologyEra,
@@ -25,6 +27,9 @@ const DEFAULT_VIEWPORT_HEIGHT = ARCHAEOLOGY_LIST_DEFAULT_VIEWPORT_HEIGHT
 export type ArchaeologyListProps = {
   sites: ArchaeologySite[]
   selectedId: string
+  savedKeys?: ReadonlySet<string>
+  visitedKeys?: ReadonlySet<string>
+  distances?: ReadonlyMap<string, number>
   onSelect: (id: string) => void
   missing?: boolean
   missingMessage?: string | null
@@ -42,6 +47,9 @@ function formatEras(eras: ArchaeologyEra[]): string {
 export function ArchaeologyList({
   sites,
   selectedId,
+  savedKeys,
+  visitedKeys,
+  distances,
   onSelect,
   missing = false,
   missingMessage = null,
@@ -338,6 +346,11 @@ export function ArchaeologyList({
                         {erasLabel}
                         {site.unescoId ? ' · World Heritage' : ''}
                       </span>
+                      {distances?.get(site.id) != null && <span className="year">{distances.get(site.id)!.toFixed(1)} km</span>}
+                      <PlaceStatusLabel
+                        saved={Boolean(savedKeys?.has(archaeologyPlaceKey(site.id)))}
+                        visited={Boolean(visitedKeys?.has(archaeologyPlaceKey(site.id)))}
+                      />
                     </span>
                   </span>
                   <Icon name="next" size={17} />

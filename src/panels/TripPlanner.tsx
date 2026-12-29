@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react'
 import { Icon } from '../Icon'
 import type { SessionState } from '../data/auth'
+import type { ArchaeologySite } from '../data/archaeologyTypes'
 import type { Park } from '../data/loadParks'
 import {
   buildExternalRouteLinks,
@@ -20,15 +21,17 @@ import {
 } from '../data/routing'
 import {
   addStopToTrip,
+  addTripDay,
   confirmCityOnlyStop,
   createTrip,
   deleteTrip,
   markPlaceVisited,
+  moveStopToDay,
   readLegacyStopsFromStorage,
   removeSavedPlace,
   removeStopFromTrip,
   renameTrip,
-  reorderTripStop,
+  reorderStopInDay,
   selectActiveTrip,
   unmarkPlaceVisited,
   type PersonalTravelState,
@@ -37,6 +40,9 @@ import {
 } from '../data/trips'
 import type { Site } from '../data/types'
 import type { SyncBannerState } from '../data/usePersonalTravel'
+import { DaySuggestions } from './DaySuggestions'
+import { PassportPanel } from './PassportPanel'
+import { TripRecap } from './TripRecap'
 import './personal.css'
 
 type Props = {
@@ -48,7 +54,9 @@ type Props = {
   syncBanner: SyncBannerState
   syncConflict: SyncConflict | null
   sites: Site[]
+  passportSites?: Site[]
   parks: Park[]
+  archaeology?: ArchaeologySite[]
   selectedSite: Site | null
   selectedPark: Park | null
   entranceProvider?: ConfirmedEntranceProvider
@@ -86,7 +94,9 @@ export function TripPlanner({
   syncBanner,
   syncConflict,
   sites,
+  passportSites,
   parks,
+  archaeology = [],
   selectedSite,
   selectedPark,
   entranceProvider = null,
@@ -102,7 +112,10 @@ export function TripPlanner({
   onClose,
   onSelectSite,
 }: Props) {
-  const [subtab, setSubtab] = useState<'trips' | 'saved' | 'visited'>('trips')
+  const [subtab, setSubtab] = useState<'trips' | 'saved' | 'visited' | 'passport'>('trips')
+  const [shareNote, setShareNote] = useState('')
+  const [inviteEmail, setInviteEmail] = useState('')
+  const [inviteNote, setInviteNote] = useState('')
   const [creatingTrip, setCreatingTrip] = useState(false)
   const [newTripName, setNewTripName] = useState('')
   const [newTripNotes, setNewTripNotes] = useState('')
@@ -191,8 +204,19 @@ export function TripPlanner({
         url: park.protectedPlanetUrl,
         subtitle: park.countries.join(', '),
       }))
-    return [...siteHits, ...parkHits]
-  }, [placeQuery, sites, parks])
+    const archaeologyHits = archaeology
+      .filter((site) => normalizeSearch(`${site.name} ${site.country}`).includes(q))
+      .slice(0, 4)
+      .map((site) => ({
+        key: `arch:${site.id}`,
+        name: site.name,
+        kind: 'Archaeology' as const,
+        point: { lat: site.lat, lon: site.lon },
+        url: site.wikipediaUrl || `https://www.wikidata.org/wiki/${site.id}`,
+        subtitle: site.country,
+      }))
+    return [...siteHits, ...parkHits, ...archaeologyHits]
+  }, [placeQuery, sites, parks, archaeology])
 
   const visitedList = useMemo(
     () =>
@@ -386,6 +410,9 @@ export function TripPlanner({
           <button type="button" aria-pressed={subtab === 'visited'} onClick={() => setSubtab('visited')}>
             Visited ({visitedList.length})
           </button>
+          <button type="button" aria-pressed={subtab === 'passport'} onClick={() => setSubtab('passport')}>
+            Passport
+          </button>
         </div>
 
         {subtab === 'trips' && (
@@ -539,8 +566,8 @@ export function TripPlanner({
                 <Icon name="search" size={17} />
                 <input
                   type="search"
-                  aria-label="Search UNESCO sites or parks to add"
-                  placeholder="Search UNESCO site or park to add…"
+                  aria-label="Search UNESCO sites, parks, or archaeological sites to add"
+                  placeholder="Search UNESCO site, park, or archaeological site to add…"
                   value={placeQuery}
                   onChange={(event) => setPlaceQuery(event.target.value)}
                 />
@@ -586,7 +613,42 @@ export function TripPlanner({
             {activeTrip && activeTrip.stops.length > 0 ? (
               <>
                 <h3>Ordered stops ({activeTrip.stops.length})</h3>
-                {activeTrip.stops.map((stop, index) => {
+                <button
+                  type="button"
+                  onClick={() =>
+                    onCommit(
+                      (current) => addTripDay(current, activeTrip.id, `Day ${(activeTrip.days?.length ?? 1) + 1}`),
+                      'add-day',
+                      'Added a trip day',
+                    )
+                  }
+                >
+                  Add day
+                </button>
+                {(activeTrip.days?.length ? activeTrip.days : [{ id: 'day', title: '', date: '', stopIds: activeTrip.stops.map((stop) => stop.id) }]).map((day, dayIndex) => (
+                  <section key={day.id} className="trip-day">
+                    <h4>{day.title || `Day ${dayIndex + 1}`}{day.date ? ` · ${day.date}` : ''}</h4>
+                    {computeStraightLineSummary(
+                      day.stopIds
+                        .map((id) => activeTrip.stops.find((stop) => stop.id === id))
+                        .filter((stop): stop is TripStop => Boolean(stop)),
+                      entranceProvider,
+                    ) && day.stopIds.length >= 2 ? (
+                      <p className="meta">
+                        Straight-line estimate for this day:{' '}
+                        {formatRouteDistance(
+                          computeStraightLineSummary(
+                            day.stopIds
+                              .map((id) => activeTrip.stops.find((stop) => stop.id === id))
+                              .filter((stop): stop is TripStop => Boolean(stop)),
+                            entranceProvider,
+                          )!.totalStraightLineKm,
+                        )}
+                      </p>
+                    ) : null}
+                {day.stopIds.map((stopId, index) => {
+                  const stop = activeTrip.stops.find((item) => item.id === stopId)
+                  if (!stop) return null
                   const resolved = resolveStopRoutingPoint(stop, entranceProvider)
                   const visited = travelState.visitedPlaces[stop.key]
                   const links = buildExternalStopLinks(stop, entranceProvider)
@@ -601,7 +663,7 @@ export function TripPlanner({
                             <button
                               type="button"
                               style={{ justifyContent: 'start', textAlign: 'left', paddingBlock: 4 }}
-                              onClick={() => onSelectSite(stop.key.slice('site:'.length))}
+                              onClick={() => onSelectSite(stop.key.slice('site:'.length).split(':')[0])}
                             >
                               <strong>{stop.name}</strong>
                             </button>
@@ -637,7 +699,7 @@ export function TripPlanner({
                             aria-label={`Move ${stop.name} up`}
                             onClick={() =>
                               onCommit(
-                                (current) => reorderTripStop(current, activeTrip.id, index, index - 1),
+                                (current) => reorderStopInDay(current, activeTrip.id, day.id, index, index - 1),
                                 'reorder-stop',
                                 `Moved ${stop.name} up`,
                               )
@@ -647,11 +709,11 @@ export function TripPlanner({
                           </button>
                           <button
                             type="button"
-                            disabled={index === activeTrip.stops.length - 1}
+                            disabled={index === day.stopIds.length - 1}
                             aria-label={`Move ${stop.name} down`}
                             onClick={() =>
                               onCommit(
-                                (current) => reorderTripStop(current, activeTrip.id, index, index + 1),
+                                (current) => reorderStopInDay(current, activeTrip.id, day.id, index, index + 1),
                                 'reorder-stop',
                                 `Moved ${stop.name} down`,
                               )
@@ -802,9 +864,32 @@ export function TripPlanner({
                           OpenStreetMap <Icon name="external" size={12} />
                         </a>
                       </div>
+                      {activeTrip.days && activeTrip.days.length > 1 ? (
+                        <label className="meta">
+                          Move to day
+                          <select
+                            value={day.id}
+                            onChange={(event) =>
+                              onCommit(
+                                (current) => moveStopToDay(current, activeTrip.id, stop.id, event.target.value),
+                                'move-stop-day',
+                                `Moved ${stop.name} to another day`,
+                              )
+                            }
+                          >
+                            {activeTrip.days.map((item, itemIndex) => (
+                              <option key={item.id} value={item.id}>
+                                {item.title || `Day ${itemIndex + 1}`}
+                              </option>
+                            ))}
+                          </select>
+                        </label>
+                      ) : null}
                     </div>
                   )
                 })}
+                  </section>
+                ))}
 
                 {/* Online routing & straight-line separation */}
                 {activeTrip.stops.length >= 2 && (
@@ -1009,6 +1094,115 @@ export function TripPlanner({
                 Create a trip or search above to add UNESCO sites and national parks to your itinerary.
               </p>
             )}
+            {activeTrip ? (
+              <>
+                <TripRecap trip={activeTrip} sites={sites} travelState={travelState} />
+                <DaySuggestions
+                  trip={activeTrip}
+                  sites={sites}
+                  onAdd={(site) =>
+                    onCommit(
+                      (current) =>
+                        addStopToTrip(current, activeTrip.id, {
+                          key: `site:${site.id}`,
+                          name: site.name,
+                          kind: 'UNESCO',
+                          url: site.unescoUrl,
+                          city: site.states[0],
+                          point: site.representative ?? undefined,
+                          locationPrecision: site.representative ? 'confirmed' : 'city-only',
+                        }),
+                      'add-stop',
+                      `Added ${site.name} to the active trip`,
+                    )
+                  }
+                />
+                <section>
+                  <h3>Share this trip</h3>
+                  {session.authenticated ? (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        void fetch('/api/trips/share', {
+                          method: 'POST',
+                          credentials: 'same-origin',
+                          headers: { 'Content-Type': 'application/json' },
+                          body: JSON.stringify({ tripId: activeTrip.id }),
+                        })
+                          .then(async (response) => {
+                            const body = await response.json().catch(() => ({}))
+                            if (!response.ok) throw new Error(body.error || 'Could not create a share link.')
+                            const url = `${window.location.origin}${body.url}`
+                            await navigator.clipboard.writeText(url)
+                            setShareNote('Share link copied')
+                          })
+                          .catch((error: Error) => setShareNote(error.message))
+                      }}
+                    >
+                      Create share link
+                    </button>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        void navigator.clipboard.writeText(window.location.href).then(
+                          () => setShareNote('Atlas link copied'),
+                          () => setShareNote('Copy the address bar to share this trip'),
+                        )
+                      }}
+                    >
+                      Copy atlas link
+                    </button>
+                  )}
+                  {shareNote ? <p className="meta" role="status">{shareNote}</p> : null}
+                </section>
+                {session.authenticated ? (
+                  <section>
+                    <h3>Invite a companion</h3>
+                    <label className="field">
+                      <span>Companion email</span>
+                      <input
+                        type="email"
+                        value={inviteEmail}
+                        onChange={(event) => setInviteEmail(event.target.value)}
+                      />
+                    </label>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        void fetch('/api/trips/invite', {
+                          method: 'POST',
+                          credentials: 'same-origin',
+                          headers: { 'Content-Type': 'application/json' },
+                          body: JSON.stringify({ tripId: activeTrip.id, email: inviteEmail }),
+                        })
+                          .then(async (response) => {
+                            const body = await response.json().catch(() => ({}))
+                            if (!response.ok) throw new Error(body.error || 'Could not invite that companion.')
+                            if (body.state) {
+                              onCommit(() => body.state, 'invite-companion', `Invited ${inviteEmail}`)
+                            }
+                            setInviteNote('Companion invited. They can edit this trip after they sign in.')
+                          })
+                          .catch((error: Error) => setInviteNote(error.message))
+                      }}
+                    >
+                      Invite companion
+                    </button>
+                    {inviteNote ? <p className="meta" role="status">{inviteNote}</p> : null}
+                    {activeTrip.members?.length ? (
+                      <ul className="place-list">
+                        {activeTrip.members.map((member) => (
+                          <li key={member.userId}>
+                            {member.email || member.role} · {member.role}
+                          </li>
+                        ))}
+                      </ul>
+                    ) : null}
+                  </section>
+                ) : null}
+              </>
+            ) : null}
           </>
         )}
 
@@ -1071,6 +1265,8 @@ export function TripPlanner({
             )}
           </>
         )}
+
+        {subtab === 'passport' && <PassportPanel sites={passportSites ?? sites} travelState={travelState} />}
 
         {subtab === 'visited' && (
           <>
