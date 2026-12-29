@@ -7,12 +7,14 @@ import { applyGarageFilters, isGarageInView, uniqueGarageCountries } from '../sr
 import {
   DEFAULT_FILTERS,
   activeDataset,
+  countrySuggestionPatch,
   filtersFromSearch,
   garagesVisible,
   searchFromFilters,
 } from '../src/data/filters.ts'
 import { garagePlaceKey } from '../src/data/placeKeys.ts'
 import { mapClickPriority } from '../src/map/clickPriority.ts'
+import { computeGarageFraming } from '../src/map/framing.ts'
 import { garageCollection, selectedLabelCollection } from '../src/map/overlays.ts'
 import { GARAGE_COLOR } from '../src/map/symbols.ts'
 import { sanitizeTravelState } from '../server/trips-handler.mjs'
@@ -818,6 +820,36 @@ test('garage search folds accents so Munchen finds Porsche Zentrum München', ()
   assert.deepEqual(found.map((row) => row.id), ['porsche-zentrum-muenchen'])
 })
 
+test('country search suggestions set the active dataset country filter', () => {
+  const cases = [
+    ['sites', { country: 'Germany', q: '' }, 'country=Germany', 'q='],
+    ['parks', { parkCountry: 'Germany', parkQ: '' }, 'parkCountry=Germany', 'parkQ='],
+    ['archaeology', { archCountry: 'Germany', archQ: '' }, 'archCountry=Germany', 'archQ='],
+    ['roads', { roadCountry: 'Germany', roadQ: '' }, 'roadCountry=Germany', 'roadQ='],
+    ['garages', { garageCountry: 'Germany', garageQ: '' }, 'garageCountry=Germany', 'garageQ='],
+  ]
+  for (const [dataset, expected, countryParam, queryParam] of cases) {
+    const start = {
+      ...DEFAULT_FILTERS,
+      dataset,
+      q: dataset === 'sites' ? 'Germany' : '',
+      parkQ: dataset === 'parks' ? 'Germany' : '',
+      archQ: dataset === 'archaeology' ? 'Germany' : '',
+      roadQ: dataset === 'roads' ? 'Germany' : '',
+      garageQ: dataset === 'garages' ? 'Germany' : '',
+    }
+    const next = { ...start, ...countrySuggestionPatch(dataset, 'Germany') }
+    for (const [key, value] of Object.entries(expected)) {
+      assert.equal(next[key], value)
+    }
+    if (dataset !== 'sites') assert.equal(next.country, '')
+    const params = new URLSearchParams(searchFromFilters(next))
+    assert.equal(params.get(countryParam.split('=')[0]), 'Germany')
+    assert.equal(params.get(queryParam.slice(0, -1)), null)
+    if (dataset !== 'sites') assert.equal(params.get('country'), null)
+  }
+})
+
 test('garage URL round-trip keeps Garages available in North America', () => {
   const parsed = filtersFromSearch(
     '?view=north-america&dataset=garages&garage=porsche-beverly-hills&garageQ=beverly&garageCountry=United%20States&garageKind=official',
@@ -839,6 +871,18 @@ test('garage URL round-trip keeps Garages available in North America', () => {
   const naParks = filtersFromSearch('?view=north-america&dataset=parks')
   assert.equal(naParks.dataset, 'sites')
   assert.equal(activeDataset({ ...DEFAULT_FILTERS, view: 'north-america', dataset: 'garages' }), 'garages')
+})
+
+test('single garage framing uses a non-zero locator box', () => {
+  const framing = computeGarageFraming({
+    lat: 51.5324732,
+    lon: 7.623885,
+    coordinatePrecision: 'confirmed',
+  })
+  assert.ok(framing)
+  assert.equal(framing.bounds.west < framing.bounds.east, true)
+  assert.equal(framing.bounds.south < framing.bounds.north, true)
+  assert.equal(framing.maxZoom, 14.5)
 })
 
 test('garage click priority wins in the Garages dataset and stays last otherwise', () => {

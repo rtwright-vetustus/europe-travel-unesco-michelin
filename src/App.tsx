@@ -40,6 +40,7 @@ import { GarageDetail } from './panels/GarageDetail'
 import { GarageList } from './panels/GarageList'
 import {
   activeDataset,
+  countrySuggestionPatch,
   applyFilters,
   applyParkFilters,
   archaeologyVisible,
@@ -718,7 +719,7 @@ export default function App() {
       return
     }
     if (hit.type === 'country') {
-      update({ country: hit.id, q: '' })
+      update(countrySuggestionPatch(dataset, hit.id))
     }
   }
 

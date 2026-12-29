@@ -303,3 +303,11 @@ export function activeDataset(filters: Filters): Dataset {
   }
   return filters.dataset
 }
+
+export function countrySuggestionPatch(dataset: Dataset, country: string): Partial<Filters> {
+  if (dataset === 'parks') return { parkCountry: country, parkQ: '' }
+  if (dataset === 'archaeology') return { archCountry: country, archQ: '' }
+  if (dataset === 'roads') return { roadCountry: country, roadQ: '' }
+  if (dataset === 'garages') return { garageCountry: country, garageQ: '' }
+  return { country, q: '' }
+}

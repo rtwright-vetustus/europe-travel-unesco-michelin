@@ -370,6 +370,7 @@ export function HeritageMap({
   const prevArchRef = useRef(selectedArchaeologyId)
   const prevRoadRef = useRef(selectedRoadId)
   const prevGarageRef = useRef(selectedGarageId)
+  const prevGarageFitSigRef = useRef('')
   const prevRegionFitKeyRef = useRef(regionFitKey)
   const prevAreaSigRef = useRef(areaSignature(area))
   const currentStyleRef = useRef<BaseStyleId>(baseStyle)
@@ -1368,6 +1369,20 @@ export function HeritageMap({
         const mappedGarages = garagesRef.current.filter(
           (garage) => garage.mapped && garage.lat != null && garage.lon != null,
         )
+        if (mappedGarages.length === 1) {
+          const target = computeGarageFraming(mappedGarages[0])
+          if (target) {
+            fittedViewRef.current = view
+            map.fitBounds(
+              [
+                [target.bounds.west, target.bounds.south],
+                [target.bounds.east, target.bounds.north],
+              ],
+              { padding, maxZoom: target.maxZoom, duration: 0 },
+            )
+            return
+          }
+        }
         if (mappedGarages.length) {
           fittedViewRef.current = view
           const garageLons = mappedGarages.map((garage) => garage.lon as number)
@@ -1426,11 +1441,22 @@ export function HeritageMap({
     const nextAreaSig = areaSignature(area)
     const areaChanged = prevAreaSigRef.current !== nextAreaSig
     const viewChanged = fittedViewRef.current !== view
+    const nextGarageFitSig = activeDataset === 'garages' && !selectedGarageId
+      ? garages
+        .filter((garage) => garage.mapped && garage.lat != null && garage.lon != null)
+        .map((garage) => garage.id)
+        .sort()
+        .join('|')
+      : prevGarageFitSigRef.current
+    const garageListChanged = activeDataset === 'garages'
+      && !selectedGarageId
+      && prevGarageFitSigRef.current !== nextGarageFitSig
 
     prevRegionFitKeyRef.current = regionFitKey
     prevAreaSigRef.current = nextAreaSig
+    prevGarageFitSigRef.current = nextGarageFitSig
 
-    if (regionFitRequested || areaChanged || viewChanged || needsDeepLinkFit) {
+    if (regionFitRequested || areaChanged || viewChanged || needsDeepLinkFit || garageListChanged) {
       cameraHoldRef.current = false
     } else if (hadSelection && !hasSelection) {
       // Returning from site/park/archaeology/road detail preserves current camera and active area
@@ -1457,6 +1483,7 @@ export function HeritageMap({
       areaChanged ||
       viewChanged ||
       needsDeepLinkFit ||
+      garageListChanged ||
       (hasSelection && selectionChanged)
     if (shouldFit && !cameraHoldRef.current) {
       fitCurrentView(duration)
