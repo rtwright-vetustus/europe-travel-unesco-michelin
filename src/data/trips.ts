@@ -13,7 +13,7 @@ export const USER_META_NAMESPACE = 'meta'
 export const USER_ROUTES_NAMESPACE = 'routes'
 export const USER_LEGACY_MIGRATED_NAMESPACE = 'legacy-migrated'
 
-export type StopKind = 'UNESCO' | 'Park' | 'Archaeology' | 'Restaurant' | 'Hotel' | 'Tourism' | 'Custom'
+export type StopKind = 'UNESCO' | 'Park' | 'Archaeology' | 'Road' | 'Restaurant' | 'Hotel' | 'Tourism' | 'Custom'
 export type LocationPrecision = 'confirmed' | 'city-only'
 
 export type VerifiedEntrance = {

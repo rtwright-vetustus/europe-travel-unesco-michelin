@@ -280,6 +280,19 @@ test('cross-stage migration & offline session continuity: legacy v1 stops migrat
   assert.equal(migrated.state.trips[0].stops[0].locationPrecision, 'confirmed')
   assert.equal(migrated.state.trips[0].stops[1].locationPrecision, 'city-only')
 
+  const roadBookmark = migrateLegacyStops([
+    {
+      key: 'road:susten-pass',
+      name: 'Susten Pass',
+      kind: 'Road',
+      url: 'https://example.test/susten',
+      point: { lat: 46.73, lon: 8.45 },
+    },
+  ])
+  assert.equal(roadBookmark.importedCount, 1)
+  assert.equal(roadBookmark.state.trips[0].stops[0].kind, 'Road')
+  assert.equal(roadBookmark.state.savedPlaces[0].kind, 'Road')
+
   const storage = createMemoryStorage()
   const user = { id: 'user_accept_1', email: 'a@example.com', displayName: 'Account A', createdAt: '2026-12-28T00:00:00Z' }
   await ensureIsolatedUserStorage(user.id, storage)

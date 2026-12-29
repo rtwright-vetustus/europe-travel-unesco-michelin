@@ -86,10 +86,10 @@
 .radii button:hover { background: white; }
 .radii button[aria-pressed="true"] { background: var(--navy); color: white; }
 .radii span { margin: 0 6px; font-size: 13px; color: var(--muted); }
-.categories { gap: 0; border-bottom: 1px solid var(--line); overflow-x: auto; scrollbar-width: none; }
+.categories { gap: 0; border-bottom: 1px solid var(--line); flex-wrap: wrap; }
 .categories button {
-  flex: 1 0 auto;
-  min-width: 0;
+  flex: 1 1 4.4rem;
+  min-width: 4.4rem;
   flex-direction: column;
   gap: 4px;
   min-height: 68px;
