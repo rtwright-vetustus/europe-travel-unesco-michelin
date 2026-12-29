@@ -6,9 +6,6 @@ const BUSINESS_CLASSES = new Set(['amenity', 'shop', 'craft', 'office'])
 const TOWN_TYPES = new Set(['city', 'town', 'village', 'hamlet', 'municipality', 'isolated_dwelling', 'suburb'])
 const GENERIC_BUSINESS_TOKENS = new Set([
   'porsche', 'centre', 'center', 'zentrum', 'centro', 'the', 'and',
-  'road', 'race', 'racing', 'motorsport', 'motorsports', 'garage',
-  'autosport', 'auto', 'autos', 'cars', 'car', 'workshop', 'engineering',
-  'enterprises', 'classics', 'classic',
 ])
 const CITY_ALIASES = {
   lisboa: ['lisbon'],
@@ -140,12 +137,14 @@ export function garageHitMatchesBusiness(hit, businessName, city = '') {
   const distinctive = businessTokens(businessName).filter((token) => (
     token !== 'porsche' && !cityTokens.has(token)
   ))
-  if (distinctive.length) {
-    return distinctive.every((token) => poiHasToken(poi, token) || poi.includes(token))
+  if (distinctive.length && distinctive.every((token) => poiHasToken(poi, token))) {
+    return true
   }
 
-  const dealerLike = DEALER_NAME_TOKENS.some((token) => poiHasToken(poi, token) || poi.includes(token))
-  return poi.includes('porsche') && dealerLike
+  const dealerLike = DEALER_NAME_TOKENS.some((token) => poiHasToken(poi, token))
+  if (!poiHasToken(poi, 'porsche') || !dealerLike) return false
+  if (!distinctive.length) return true
+  return distinctive.some((token) => poiHasToken(poi, token))
 }
 
 function garageHitScore(hit, expected) {

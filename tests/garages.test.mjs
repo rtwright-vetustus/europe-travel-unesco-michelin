@@ -194,9 +194,21 @@ test('garage city match accepts Lisboa and rejects a same-name hit in another to
     name: 'Gymea Technology High School',
   }, 'PR Technology', 'Sydney'), false)
   assert.equal(garageHitMatchesBusiness({
+    display_name: 'Princes Hwy opp Gymea Technology High School, Princes Highway, Sydney, Australia',
+    name: 'Princes Hwy opp Gymea Technology High School',
+  }, 'PR Technology', 'Sydney'), false)
+  assert.equal(garageHitMatchesBusiness({
+    display_name: 'East Patrick Lane, Phoenix, Arizona, United States',
+    name: 'East Patrick Lane',
+  }, 'Patrick Motorsports', 'Phoenix'), false)
+  assert.equal(garageHitMatchesBusiness({
     display_name: 'Porsche-Zentrum, Hamburg, Germany',
     name: 'Porsche-Zentrum',
   }, 'Porsche Zentrum Hamburg', 'Hamburg'), true)
+  assert.equal(garageHitMatchesBusiness({
+    display_name: 'Centre Porsche Genève, Impasse Colombelle, Le Grand-Saconnex, Switzerland',
+    name: 'Centre Porsche Genève',
+  }, 'Centre Porsche Genève and Porsche Classic Centre', 'Le Grand-Saconnex'), true)
   assert.equal(garageHitNearPoint({ lat: 48.8566, lon: 2.3522 }, { lat: 48.8534, lon: 2.3488 }), true)
   assert.equal(garageHitNearPoint({ lat: 48.8566, lon: 2.3522 }, { lat: 45.764, lon: 4.8357 }), false)
 })
