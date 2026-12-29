@@ -135,7 +135,7 @@ export const ONLINE_ONLY_NOTICES = Object.freeze({
   liveListings:
     'Live OpenStreetMap searches (food, hotels, and live 2 km lookups) require an internet connection.',
   privateMichelin:
-    'Private MICHELIN Guide lookups require an internet connection and private access.',
+    'MICHELIN Guide lookups require an internet connection.',
 })
 
 export function formatBytes(bytes: number): string {

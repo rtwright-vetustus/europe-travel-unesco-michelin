@@ -97,6 +97,7 @@ function NearbyGuide({ siteId }: { siteId: string }) {
   return (
     <section>
       <h3>Nearby MICHELIN Guide</h3>
+      <p className="meta">Restaurants, accommodations, and tourism from the MICHELIN Guide.</p>
       {loading ? <p className="status">Loading Guide listings…</p> : null}
       {error ? (
         <>
@@ -131,7 +132,7 @@ function NearbyGuide({ siteId }: { siteId: string }) {
           ) : (
             <p className="empty">No MICHELIN Guide restaurants were returned for this city.</p>
           )}
-          <h4>Hotels</h4>
+          <h4>Accommodations</h4>
           {nearby.hotels.length ? (
             <ul className="place-list">
               {nearby.hotels.map((item) => (
@@ -142,7 +143,20 @@ function NearbyGuide({ siteId }: { siteId: string }) {
               ))}
             </ul>
           ) : (
-            <p className="empty">No MICHELIN Guide hotels were returned for this city.</p>
+            <p className="empty">No MICHELIN Guide accommodations were returned for this city.</p>
+          )}
+          <h4>Tourism</h4>
+          {(nearby.tourism ?? []).length ? (
+            <ul className="place-list">
+              {(nearby.tourism ?? []).map((item) => (
+                <li key={item.id || item.name}>
+                  {item.url ? <a href={item.url}>{item.name}</a> : <span>{item.name}</span>}
+                  <p className="meta">{[item.category, item.excerpt].filter(Boolean).join(' · ')}</p>
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <p className="empty">No MICHELIN Guide tourism notes were returned for this city.</p>
           )}
           <p className="meta">
             Guide listings from the{' '}

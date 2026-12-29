@@ -337,59 +337,64 @@ test('parks API handler and Vercel endpoint enforce fail-closed auth, private he
   assert.equal(vercelRes.getHeader('cache-control'), 'private, no-store, max-age=0')
 })
 
-test('michelin API handler and Vercel endpoint enforce fail-closed auth, numeric validation, and secret redaction', async () => {
+test('michelin API handler and Vercel endpoint allow public live lookups, validate IDs, and redact secrets', async () => {
   const store = createMemoryPrivateStore({
-    'michelin/600.json': { siteId: '600', restaurants: [], hotels: [] },
+    'michelin/600.json': { siteId: '600', restaurants: [], hotels: [], tourism: [] },
+    'michelin/83.json': { siteId: '83', restaurants: [], hotels: [] },
   })
-  const env = { PRIVATE_API_TOKEN: 'guide-token', ANAKIN_API_KEY: 'anakin-secret-888' }
+  const env = { ANAKIN_API_KEY: 'anakin-secret-888' }
   const handler = createMichelinHandler({
     env,
     store,
-    allowLocalDev: false,
     readSites: async () => [{ id: '600', name: 'Paris', representative: { lat: 48.85, lon: 2.35 } }],
     loadNearbyMichelinImpl: async ({ apiKey }) => {
       throw new Error(`Anakin error using ${apiKey}`)
     },
   })
 
-  // Unauthenticated request fails closed.
+  // Public cached lookup returns Guide listings without sign-in.
   const unauthRes = makeRes()
   await handler(makeReq({ url: '/api/michelin/cached?ids=600' }), unauthRes)
-  assert.equal(unauthRes.statusCode, 401)
+  assert.equal(unauthRes.statusCode, 200)
   assert.equal(unauthRes.getHeader('cache-control'), 'private, no-store, max-age=0')
+  assert.deepEqual(unauthRes.json().map((item) => item.siteId), ['600'])
 
-  // Authorized cached lookup returns private guide listing.
+  // Cached lookup still returns stored Guide listings for extra unknown IDs.
   const cachedRes = makeRes()
-  await handler(
-    makeReq({ url: '/api/michelin/cached?ids=600,999', headers: { authorization: 'Bearer guide-token' } }),
-    cachedRes,
-  )
+  await handler(makeReq({ url: '/api/michelin/cached?ids=600,999' }), cachedRes)
   assert.equal(cachedRes.statusCode, 200)
   assert.deepEqual(cachedRes.json().map((item) => item.siteId), ['600'])
 
+  // Older caches without tourism are treated as incomplete so the live lookup can refresh them.
+  const staleRes = makeRes()
+  await handler(makeReq({ url: '/api/michelin/cached?ids=83' }), staleRes)
+  assert.equal(staleRes.statusCode, 200)
+  assert.deepEqual(staleRes.json(), [])
+
   // Non-numeric ID rejected.
   const badRes = makeRes()
-  await handler(
-    makeReq({ url: '/api/michelin/cached?ids=600,../secret', headers: { authorization: 'Bearer guide-token' } }),
-    badRes,
-  )
+  await handler(makeReq({ url: '/api/michelin/cached?ids=600,../secret' }), badRes)
   assert.equal(badRes.statusCode, 400)
 
   // Error redacts ANAKIN_API_KEY.
   const errRes = makeRes()
-  await handler(
-    makeReq({ url: '/api/michelin/nearby?id=600', headers: { authorization: 'Bearer guide-token' } }),
-    errRes,
-  )
+  await handler(makeReq({ url: '/api/michelin/nearby?id=600' }), errRes)
   assert.equal(errRes.statusCode, 502)
   assert.ok(!errRes.text().includes('anakin-secret-888'))
   assert.ok(errRes.text().includes('[REDACTED]'))
 
-  // Vercel dynamic endpoint wrapper fails closed when unconfigured.
+  // Vercel dynamic endpoint serves cached public lookups when storage is configured.
   const vercelEndpoint = createVercelMichelinEndpoint({ env: { VERCEL: '1' }, store })
   const vercelRes = makeRes()
-  await vercelEndpoint(makeReq({ url: '/nearby?id=600', query: { route: 'nearby' } }), vercelRes)
-  assert.equal(vercelRes.statusCode, 503)
+  await vercelEndpoint(makeReq({ url: '/cached?ids=600', query: { route: 'cached' } }), vercelRes)
+  assert.equal(vercelRes.statusCode, 200)
+  assert.deepEqual(vercelRes.json().map((item) => item.siteId), ['600'])
+
+  // Hosted Guide lookups still fail closed when private storage is missing.
+  const unconfigured = createVercelMichelinEndpoint({ env: { VERCEL: '1' } })
+  const unconfiguredRes = makeRes()
+  await unconfigured(makeReq({ url: '/cached?ids=600', query: { route: 'cached' } }), unconfiguredRes)
+  assert.equal(unconfiguredRes.statusCode, 503)
 })
 
 test('Wikimedia Commons license filter permits open licenses and rejects NC, ND, and unlicensed items', () => {
