@@ -4,12 +4,13 @@ import {
   RESTRICTED_ROADS_MESSAGE,
   type Road,
   type RoadFeatureCollection,
+  type RoadNavigation,
   type RoadsData,
   type RoadsNotes,
   type RoadsReport,
 } from './roadTypes.ts'
 
-export type { Road, RoadsData, RoadsNotes, RoadsReport } from './roadTypes.ts'
+export type { Road, RoadNavigation, RoadsData, RoadsNotes, RoadsReport } from './roadTypes.ts'
 export { MISSING_ROADS_MESSAGE, RESTRICTED_ROADS_MESSAGE } from './roadTypes.ts'
 
 function emptyRoads(missing: boolean, restricted = false): RoadsData {
@@ -19,8 +20,21 @@ function emptyRoads(missing: boolean, restricted = false): RoadsData {
     points: EMPTY_ROAD_COLLECTION,
     report: null,
     notes: null,
+    navigation: [],
     missing,
     restricted,
+  }
+}
+
+async function loadRoadNavigation(signal?: AbortSignal): Promise<RoadNavigation[]> {
+  try {
+    const response = await fetch('/api/roads/navigation', { credentials: 'same-origin', signal })
+    if (!response.ok) return []
+    const body = await response.json() as { roads?: RoadNavigation[]; missing?: boolean }
+    return Array.isArray(body.roads) ? body.roads : []
+  } catch (error) {
+    if (error instanceof Error && error.name === 'AbortError') throw error
+    return []
   }
 }
 
@@ -39,8 +53,14 @@ function isCollection(value: unknown): value is RoadFeatureCollection {
  */
 export async function loadRoads(signal?: AbortSignal): Promise<RoadsData> {
   let response: Response
+  let navigation: RoadNavigation[] = []
   try {
-    response = await fetch('/api/roads/dataset', { credentials: 'same-origin', signal })
+    const [datasetResponse, navigationRecords] = await Promise.all([
+      fetch('/api/roads/dataset', { credentials: 'same-origin', signal }),
+      loadRoadNavigation(signal),
+    ])
+    response = datasetResponse
+    navigation = navigationRecords
   } catch (error) {
     if (error instanceof Error && error.name === 'AbortError') throw error
     return emptyRoads(true, false)
@@ -73,6 +93,7 @@ export async function loadRoads(signal?: AbortSignal): Promise<RoadsData> {
     points: isCollection(body.points) ? body.points : EMPTY_ROAD_COLLECTION,
     report: (body.report as RoadsReport | null) ?? null,
     notes: (body.notes as RoadsNotes | null) ?? null,
+    navigation,
     missing: false,
     restricted: false,
   }

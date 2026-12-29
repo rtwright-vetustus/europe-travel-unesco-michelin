@@ -60,7 +60,7 @@ import {
   ROAD_SEASON_MONTHS,
   sortRoadsByRank,
 } from './data/roadMatch'
-import { EMPTY_ROAD_COLLECTION, type Road, type RoadFeatureCollection, type RoadsNotes } from './data/roadTypes'
+import { EMPTY_ROAD_COLLECTION, type Road, type RoadFeatureCollection, type RoadNavigation, type RoadsNotes } from './data/roadTypes'
 import { citationFromReport, loadParkTrails, loadParks, type FeatureCollection, type Park, type ParksReport } from './data/loadParks'
 import { loadSites } from './data/loadSites'
 import { loadLocalFeatures, type LocalFeature } from './data/localFeatures'
@@ -161,6 +161,7 @@ export default function App() {
   const [roadLines, setRoadLines] = useState<RoadFeatureCollection>(EMPTY_ROAD_COLLECTION)
   const [roadPoints, setRoadPoints] = useState<RoadFeatureCollection>(EMPTY_ROAD_COLLECTION)
   const [roadsNotes, setRoadsNotes] = useState<RoadsNotes | null>(null)
+  const [roadNavigation, setRoadNavigation] = useState<RoadNavigation[]>([])
   const [roadsMissing, setRoadsMissing] = useState(false)
   const [roadsRestricted, setRoadsRestricted] = useState(false)
   const [roadsLoading, setRoadsLoading] = useState(true)
@@ -373,6 +374,7 @@ export default function App() {
         setRoadLines(data.lines)
         setRoadPoints(data.points)
         setRoadsNotes(data.notes)
+        setRoadNavigation(data.navigation)
         setRoadsMissing(data.missing)
         setRoadsRestricted(Boolean(data.restricted))
         setRoadError('')
@@ -383,6 +385,7 @@ export default function App() {
         setRoadLines(EMPTY_ROAD_COLLECTION)
         setRoadPoints(EMPTY_ROAD_COLLECTION)
         setRoadsNotes(null)
+        setRoadNavigation([])
         setRoadsMissing(true)
         setRoadError(err.message)
       })
@@ -1307,6 +1310,8 @@ export default function App() {
                 key={selectedRoad?.id}
                 road={selectedRoad}
                 roads={roads}
+                navigation={roadNavigation.find((item) => item.id === selectedRoad?.id) ?? null}
+                mobile={mobile}
                 onClose={closeDetail}
                 onSelectRoad={selectRoad}
               />

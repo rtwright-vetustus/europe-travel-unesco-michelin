@@ -1,6 +1,7 @@
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import {
+  applyPrivateHeaders,
   authorizePrivateRequest,
   readServerEnv,
   sanitizeErrorMessage,
@@ -8,6 +9,7 @@ import {
 } from './boundary.mjs'
 import { createPrivateStoreFromEnv } from './private-storage.mjs'
 import { toAppNotes, toAppReport, toAppRoads } from '../scripts/roads-app-shape.mjs'
+import { buildNavigationAsset, navigationForClient } from '../scripts/roads-navigation.mjs'
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..')
 const EMPTY_COLLECTION = Object.freeze({ type: 'FeatureCollection', features: [] })
@@ -18,6 +20,32 @@ async function readFirstJson(store, keys) {
     if (value != null) return value
   }
   return null
+}
+
+async function loadRoadSources(store) {
+  const [rawRoads, lines, points, report, notes, navigation] = await Promise.all([
+    readFirstJson(store, ['roads/core.json', 'roads.core.json']),
+    readFirstJson(store, ['roads/lines.geojson', 'roads.geojson']),
+    readFirstJson(store, ['roads/points.geojson', 'roads.points.geojson']),
+    readFirstJson(store, ['roads/report.json', 'roads-report.json']),
+    readFirstJson(store, ['roads/notes.json', 'roads.notes.json']),
+    readFirstJson(store, ['roads/navigation.json']),
+  ])
+  return { rawRoads, lines, points, report, notes, navigation }
+}
+
+function navigationAsset(sources) {
+  if (sources.navigation && Array.isArray(sources.navigation.roads)) return sources.navigation
+  if (!Array.isArray(sources.rawRoads)) return null
+  return buildNavigationAsset(sources.rawRoads, sources.lines || EMPTY_COLLECTION)
+}
+
+function sendGpx(res, filename, gpx) {
+  res.statusCode = 200
+  res.setHeader('Content-Type', 'application/gpx+xml; charset=utf-8')
+  res.setHeader('Content-Disposition', `attachment; filename="${filename}"`)
+  applyPrivateHeaders(res)
+  res.end(gpx)
 }
 
 export function createRoadsHandler(options = {}) {
@@ -65,14 +93,8 @@ export function createRoadsHandler(options = {}) {
 
     try {
       if (url.pathname === '/api/roads/dataset') {
-        const [rawRoads, lines, points, report, notes] = await Promise.all([
-          readFirstJson(store, ['roads/core.json', 'roads.core.json']),
-          readFirstJson(store, ['roads/lines.geojson', 'roads.geojson']),
-          readFirstJson(store, ['roads/points.geojson', 'roads.points.geojson']),
-          readFirstJson(store, ['roads/report.json', 'roads-report.json']),
-          readFirstJson(store, ['roads/notes.json', 'roads.notes.json']),
-        ])
-        if (!Array.isArray(rawRoads)) {
+        const sources = await loadRoadSources(store)
+        if (!Array.isArray(sources.rawRoads)) {
           sendJson(res, 200, {
             roads: [],
             lines: EMPTY_COLLECTION,
@@ -83,15 +105,46 @@ export function createRoadsHandler(options = {}) {
           })
           return true
         }
-        const lineCollection = lines || EMPTY_COLLECTION
+        const lineCollection = sources.lines || EMPTY_COLLECTION
         sendJson(res, 200, {
-          roads: toAppRoads(rawRoads, lineCollection),
+          roads: toAppRoads(sources.rawRoads, lineCollection),
           lines: lineCollection,
-          points: points || EMPTY_COLLECTION,
-          report: toAppReport(report),
-          notes: notes ? toAppNotes(notes) : null,
+          points: sources.points || EMPTY_COLLECTION,
+          report: toAppReport(sources.report),
+          notes: sources.notes ? toAppNotes(sources.notes) : null,
           missing: false,
         })
+        return true
+      }
+
+      if (url.pathname === '/api/roads/navigation') {
+        const sources = await loadRoadSources(store)
+        const asset = navigationAsset(sources)
+        if (!asset) {
+          sendJson(res, 200, { roads: [], missing: true })
+          return true
+        }
+        sendJson(res, 200, {
+          roads: navigationForClient(asset),
+          missing: false,
+        })
+        return true
+      }
+
+      if (url.pathname === '/api/roads/gpx') {
+        const id = String(url.searchParams.get('id') || '').trim()
+        if (!/^[a-z0-9-]+$/.test(id)) {
+          sendJson(res, 400, { error: 'Pass a valid road id.' })
+          return true
+        }
+        const sources = await loadRoadSources(store)
+        const asset = navigationAsset(sources)
+        const road = asset?.roads?.find((item) => item.id === id)
+        if (!road?.gpx) {
+          sendJson(res, 404, { error: 'No GPX is stored for that road.' })
+          return true
+        }
+        sendGpx(res, `${id}.gpx`, road.gpx)
         return true
       }
 

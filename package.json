@@ -13,6 +13,7 @@
     "pack:region": "node scripts/build-region-pack.mjs",
     "ingest:archaeology": "node scripts/ingest-archaeology.mjs",
     "ingest:roads": "node scripts/ingest-roads.mjs",
+    "build:roads-navigation": "node scripts/build-roads-navigation.mjs",
     "build": "tsc -b && vite build",
     "lint": "oxlint",
     "preview": "vite preview"

@@ -1,3 +1,4 @@
+import { useState } from 'react'
 import { Icon } from '../Icon'
 import {
   formatOpinionScore,
@@ -5,11 +6,13 @@ import {
   roadDirectionsUrl,
   roadSeasonFlagLabel,
 } from '../data/roadMatch'
-import { ROAD_SEASONS, type Road } from '../data/roadTypes'
+import { ROAD_SEASONS, type Road, type RoadNavigation } from '../data/roadTypes'
 
 type Props = {
   road: Road | null
   roads: readonly Road[]
+  navigation?: RoadNavigation | null
+  mobile?: boolean
   onClose: () => void
   onSelectRoad: (id: string) => void
 }
@@ -39,7 +42,24 @@ function AdviceText({
   )
 }
 
-export function RoadDetail({ road, roads, onClose, onSelectRoad }: Props) {
+async function downloadRoadGpx(road: Road) {
+  const response = await fetch(`/api/roads/gpx?id=${encodeURIComponent(road.id)}`, {
+    credentials: 'same-origin',
+  })
+  if (!response.ok) throw new Error('Could not download the GPX file.')
+  const blob = await response.blob()
+  const href = URL.createObjectURL(blob)
+  const link = document.createElement('a')
+  link.href = href
+  link.download = `${road.id}.gpx`
+  link.click()
+  URL.revokeObjectURL(href)
+}
+
+export function RoadDetail({ road, roads, navigation = null, mobile = false, onClose, onSelectRoad }: Props) {
+  const [downloadError, setDownloadError] = useState('')
+  const [downloading, setDownloading] = useState(false)
+
   if (!road) {
     return (
       <div className="detail-body">
@@ -48,8 +68,13 @@ export function RoadDetail({ road, roads, onClose, onSelectRoad }: Props) {
     )
   }
 
-  const directions = roadDirectionsUrl(road)
+  const mapsUrl = (mobile ? navigation?.mapsUrlMobile : navigation?.mapsUrl)
+    || roadDirectionsUrl(road, { mobile })
+  const fullMapsUrl = navigation?.mapsUrl || roadDirectionsUrl(road)
+  const mobileMapsUrl = navigation?.mapsUrlMobile || roadDirectionsUrl(road, { mobile: true })
+  const showBothMaps = Boolean(navigation?.mobileSafe || (fullMapsUrl && mobileMapsUrl && fullMapsUrl !== mobileMapsUrl))
   const route = [road.startName, ...(road.viaNames ?? []), road.endName].filter(Boolean).join(' → ')
+  const gpxKind = navigation?.gpxKind || (road.mapped ? 'track' : 'route')
 
   return (
     <article className="detail-body">
@@ -82,13 +107,52 @@ export function RoadDetail({ road, roads, onClose, onSelectRoad }: Props) {
           {road.lengthEstimated ? ' (estimate)' : ''}
         </p>
         {road.loop && <p className="meta">This is a loop.</p>}
-        {directions && (
+      </section>
+
+      <section>
+        <h3>Navigation</h3>
+        {mapsUrl ? (
           <p>
-            <a href={directions} target="_blank" rel="noreferrer">
-              Google Maps directions from start to end
+            <a href={mapsUrl} target="_blank" rel="noreferrer">
+              Send to Google Maps
             </a>
           </p>
+        ) : (
+          <p>Google Maps directions are not available for this road.</p>
         )}
+        {showBothMaps && fullMapsUrl && mobileMapsUrl && (
+          <>
+            <p>
+              <a href={fullMapsUrl} target="_blank" rel="noreferrer">
+                Google Maps with every via
+              </a>
+            </p>
+            <p>
+              <a href={mobileMapsUrl} target="_blank" rel="noreferrer">
+                Google Maps for a mobile browser
+              </a>
+            </p>
+            <p className="meta">A mobile browser keeps at most 3 vias. The fuller link keeps every via.</p>
+          </>
+        )}
+        <p>
+          <button
+            type="button"
+            onClick={() => {
+              setDownloadError('')
+              setDownloading(true)
+              downloadRoadGpx(road)
+                .catch((error: Error) => setDownloadError(error.message))
+                .finally(() => setDownloading(false))
+            }}
+          >
+            {downloading ? 'Downloading GPX…' : gpxKind === 'track' ? 'Download GPX track' : 'Download GPX route'}
+          </button>
+        </p>
+        {gpxKind === 'route' && (
+          <p className="meta">This GPX is a sparse route of the named points, not the road line.</p>
+        )}
+        {downloadError && <p className="notice" role="status">{downloadError}</p>}
       </section>
 
       <section>

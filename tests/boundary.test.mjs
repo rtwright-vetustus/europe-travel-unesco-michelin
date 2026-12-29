@@ -458,6 +458,7 @@ test('public/ assets, gitignore, park ingest, and frontend loaders maintain the 
   const loadRoads = await readFile(join(root, 'src', 'data', 'loadRoads.ts'), 'utf8')
   assert.ok(!loadRoads.includes('/data/roads.'))
   assert.ok(loadRoads.includes('/api/roads/dataset'))
+  assert.ok(loadRoads.includes('/api/roads/navigation'))
 })
 
 test('built dist/ assets contain no restricted park/MICHELIN caches and no server-side secret references', async () => {

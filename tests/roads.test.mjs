@@ -236,8 +236,23 @@ test('loadRoads treats missing, unauthorized, and invalid private files as an em
     assert.deepEqual(networkFail.roads, [])
 
     globalThis.fetch = async (_url, init) => {
-      assert.equal(String(_url), '/api/roads/dataset')
       assert.equal(init?.credentials, 'same-origin')
+      if (String(_url) === '/api/roads/navigation') {
+        return new Response(JSON.stringify({
+          missing: false,
+          roads: [{
+            id: 'susten-pass',
+            name: 'Susten Pass',
+            mapped: true,
+            loop: false,
+            mapsUrl: 'https://www.google.com/maps/dir/?api=1&travelmode=driving',
+            mapsUrlMobile: 'https://www.google.com/maps/dir/?api=1&travelmode=driving',
+            mobileSafe: false,
+            gpxKind: 'track',
+          }],
+        }), { status: 200 })
+      }
+      assert.equal(String(_url), '/api/roads/dataset')
       return new Response(JSON.stringify({
         roads: [sampleRoad],
         lines: { type: 'FeatureCollection', features: [] },
@@ -251,6 +266,7 @@ test('loadRoads treats missing, unauthorized, and invalid private files as an em
     assert.equal(ok.missing, false)
     assert.equal(ok.roads.length, 1)
     assert.equal(ok.roads[0].id, 'susten-pass')
+    assert.equal(ok.navigation[0].gpxKind, 'track')
   } finally {
     globalThis.fetch = originalFetch
   }

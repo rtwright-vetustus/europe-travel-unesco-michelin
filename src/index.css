@@ -223,6 +223,7 @@ input::placeholder { color: #627380; opacity: 1; }
   border-radius: 0;
 }
 .road-warning { padding: 12px 0; }
+.detail-body section button { margin-top: 4px; }
 .credits-roads { margin-top: 8px; }
 .credits-roads h3 { font-size: 18px; margin-top: 16px; }
 .credits-roads ul { margin: 8px 0 0; padding-left: 1.2em; color: var(--muted); font-size: 15px; }
