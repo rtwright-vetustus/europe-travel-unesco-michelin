@@ -720,10 +720,10 @@
     "city": "Perth",
     "country": "Australia",
     "region": "oceania",
-    "lat": -31.9790123,
-    "lon": 115.80173,
+    "lat": -31.9558967,
+    "lon": 115.8605784,
     "mapped": true,
-    "coordinatePrecision": "confirmed",
+    "coordinatePrecision": "city-only",
     "note": "Official Porsche Centre in Perth.",
     "website": "https://dealer.porsche.com/au/perth/en-AU"
   },

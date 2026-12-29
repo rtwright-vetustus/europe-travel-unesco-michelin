@@ -206,6 +206,18 @@ test('garage city match accepts Lisboa and rejects a same-name hit in another to
     name: 'Porsche-Zentrum',
   }, 'Porsche Zentrum Hamburg', 'Hamburg'), true)
   assert.equal(garageHitMatchesBusiness({
+    display_name: 'Porsche Centre, Dubai, United Arab Emirates',
+    name: 'Porsche Centre',
+  }, 'Porsche Centre Dubai', 'Dubai'), true)
+  assert.equal(garageHitMatchesBusiness({
+    display_name: 'Porsche Zentrum, Berlin, Germany',
+    name: 'Porsche Zentrum',
+  }, 'Porsche Zentrum Berlin', 'Berlin'), true)
+  assert.equal(garageHitMatchesBusiness({
+    display_name: 'Centre Porsche, Dubai, United Arab Emirates',
+    name: 'Centre Porsche',
+  }, 'Porsche Centre Dubai', 'Dubai'), false)
+  assert.equal(garageHitMatchesBusiness({
     display_name: 'Centre Porsche Genève, Impasse Colombelle, Le Grand-Saconnex, Switzerland',
     name: 'Centre Porsche Genève',
   }, 'Centre Porsche Genève and Porsche Classic Centre', 'Le Grand-Saconnex'), true)
@@ -412,6 +424,113 @@ test('garage picker prefers the Sheikh Zayed Road Dubai centre over the Al Quoz 
   }
   assert.equal(pickGarageNominatimHit([service, showroom], expected).lat, '25.1543529')
   assert.equal(pickGarageNominatimHit([service], expected), null)
+})
+
+test('garage picker does not confirm a generic dealer-word hit without the listing street', () => {
+  const genericDubai = {
+    display_name: 'Porsche Centre, Dubai, United Arab Emirates',
+    name: 'Porsche Centre',
+    class: 'shop',
+    type: 'car',
+    addresstype: 'shop',
+    importance: 0.6,
+    lat: '25.2000000',
+    lon: '55.2700000',
+    address: { country: 'United Arab Emirates', country_code: 'ae', city: 'Dubai', shop: 'Porsche Centre' },
+  }
+  const genericBerlin = {
+    display_name: 'Porsche Zentrum, Berlin, Germany',
+    name: 'Porsche Zentrum',
+    class: 'shop',
+    type: 'car',
+    addresstype: 'shop',
+    importance: 0.6,
+    lat: '52.5000000',
+    lon: '13.4000000',
+    address: { country: 'Germany', country_code: 'de', city: 'Berlin', shop: 'Porsche Zentrum' },
+  }
+  const dubaiTown = {
+    display_name: 'Dubai, United Arab Emirates',
+    name: 'Dubai',
+    class: 'place',
+    type: 'city',
+    addresstype: 'city',
+    importance: 0.8,
+    lat: '25.265',
+    lon: '55.292',
+    address: { country: 'United Arab Emirates', country_code: 'ae', city: 'Dubai' },
+  }
+  const berlinTown = {
+    display_name: 'Berlin, Germany',
+    name: 'Berlin',
+    class: 'place',
+    type: 'city',
+    addresstype: 'city',
+    importance: 0.8,
+    lat: '52.517',
+    lon: '13.389',
+    address: { country: 'Germany', country_code: 'de', city: 'Berlin' },
+  }
+  assert.equal(pickGarageNominatimHit([genericDubai, dubaiTown], {
+    countryCodes: ['ae'],
+    countryNames: ['United Arab Emirates', 'UAE'],
+    businessName: 'Porsche Centre Dubai',
+    city: 'Dubai',
+    street: 'Sheikh Zayed Road',
+    preferCountryCode: 'ae',
+  }).name, 'Dubai')
+  assert.equal(pickGarageNominatimHit([genericBerlin, berlinTown], {
+    countryCodes: ['de'],
+    countryNames: ['Germany', 'Deutschland'],
+    businessName: 'Porsche Zentrum Berlin',
+    city: 'Berlin',
+    street: 'Franklinstraße',
+    district: 'Charlottenburg',
+    preferCountryCode: 'de',
+  }).name, 'Berlin')
+})
+
+test('garage picker does not confirm the former Nedlands Perth site', () => {
+  const nedlands = {
+    display_name: 'Porsche Centre Perth, 101, Stirling Highway, Nedlands, Perth, Australia',
+    name: 'Porsche Centre Perth',
+    class: 'shop',
+    type: 'car',
+    addresstype: 'shop',
+    importance: 0.5,
+    lat: '-31.9790123',
+    lon: '115.80173',
+    address: {
+      country: 'Australia',
+      country_code: 'au',
+      city: 'Perth',
+      road: 'Stirling Highway',
+      suburb: 'Nedlands',
+      shop: 'Porsche Centre Perth',
+    },
+  }
+  const perthTown = {
+    display_name: 'Perth, Western Australia, Australia',
+    name: 'Perth',
+    class: 'place',
+    type: 'city',
+    addresstype: 'city',
+    importance: 0.8,
+    lat: '-31.9523',
+    lon: '115.8613',
+    address: { country: 'Australia', country_code: 'au', city: 'Perth' },
+  }
+  const expected = {
+    countryCodes: ['au'],
+    countryNames: ['Australia'],
+    businessName: 'Porsche Centre Perth',
+    city: 'Perth',
+    street: 'Scarborough Beach Road',
+    district: 'Osborne Park',
+    preferCountryCode: 'au',
+  }
+  assert.equal(garageHitMatchesListingPlace(nedlands, expected), false)
+  assert.equal(pickGarageNominatimHit([nedlands, perthTown], expected).name, 'Perth')
 })
 
 test('town fallback prefers the town locator over an unrelated business', () => {

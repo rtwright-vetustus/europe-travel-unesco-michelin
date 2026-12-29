@@ -158,6 +158,38 @@ function extraBranchTokens(poi, businessName, city) {
   return leftoverNameTokens(poi.split(' '), businessName, city)
 }
 
+function firstTokenIndex(text, tokens) {
+  const parts = normalizeText(text).split(' ')
+  return parts.findIndex((token) => tokens.includes(token))
+}
+
+function dealerNameOrderMatches(poi, expected) {
+  const poiPorsche = firstTokenIndex(poi, ['porsche'])
+  const expectedPorsche = firstTokenIndex(expected, ['porsche'])
+  const poiDealer = firstTokenIndex(poi, DEALER_NAME_TOKENS)
+  const expectedDealer = firstTokenIndex(expected, DEALER_NAME_TOKENS)
+  if (poiPorsche < 0 || expectedPorsche < 0 || poiDealer < 0 || expectedDealer < 0) return true
+  return (poiPorsche < poiDealer) === (expectedPorsche < expectedDealer)
+}
+
+function isGenericDealerWordHit(hit, businessName, city = '') {
+  const expected = normalizeText(businessName)
+  const poi = poiNameText(hit)
+  if (!expected || !poi || !poiHasToken(poi, 'porsche')) return false
+  if (!DEALER_NAME_TOKENS.some((token) => poiHasToken(poi, token))) return false
+  const cityTokens = cityTokenSet(city)
+  if ([...cityTokens].some((token) => token.length >= 2 && poiHasToken(poi, token))) return false
+  const listingTokens = new Set(expected.split(' ').filter(Boolean))
+  return poi.split(' ').every((token) => (
+    token.length < 2
+    || listingTokens.has(token)
+    || cityTokens.has(token)
+    || GENERIC_BUSINESS_TOKENS.has(token)
+    || DEALER_NAME_TOKENS.includes(token)
+    || IGNORABLE_POI_TOKENS.has(token)
+  ))
+}
+
 export function garageHitMatchesListingPlace(hit, expected = {}) {
   const street = normalizeText(expected.street)
   const district = normalizeText(expected.district)
@@ -184,6 +216,7 @@ export function garageHitMatchesBusiness(hit, businessName, city = '') {
   const poi = poiNameText(hit)
   if (!poi) return false
   if (extraBranchTokens(poi, businessName, city).length) return false
+  if (!dealerNameOrderMatches(poi, expected)) return false
   if (poi.includes(expected)) return true
   if (expected.includes('porsche') && !poi.includes('porsche')) return false
 
@@ -251,11 +284,18 @@ export function pickGarageNominatimHit(hits, expected) {
       )
       && !isTownCentroidHit(hit)
     ))
-    const listingHits = (expected.street || expected.district)
+    const listingRequired = Boolean(expected.street || expected.district)
+    const listingHits = listingRequired
       ? businessHits.filter((hit) => garageHitMatchesListingPlace(hit, expected))
       : businessHits
-    if (listingHits.length) {
-      return [...listingHits].sort((a, b) => garageHitScore(b, expected) - garageHitScore(a, expected))[0]
+    const confirmableHits = listingRequired
+      ? listingHits.filter((hit) => (
+        !isGenericDealerWordHit(hit, expected.businessName, expected.city)
+        || garageHitMatchesListingPlace(hit, expected)
+      ))
+      : listingHits
+    if (confirmableHits.length) {
+      return [...confirmableHits].sort((a, b) => garageHitScore(b, expected) - garageHitScore(a, expected))[0]
     }
     const townHits = list.filter((hit) => isTownCentroidHit(hit))
     if (townHits.length) {
@@ -424,7 +464,14 @@ function placeFromHits(hits, source, expected, query) {
   const businessMatch = Boolean(
     expected.businessName
     && (
-      garageHitMatchesBusiness(picked, expected.businessName, expected.city)
+      (
+        garageHitMatchesBusiness(picked, expected.businessName, expected.city)
+        && (
+          !(expected.street || expected.district)
+          || !isGenericDealerWordHit(picked, expected.businessName, expected.city)
+          || listingMatch
+        )
+      )
       || (
         (expected.street || expected.district)
         && listingMatch
@@ -569,11 +616,19 @@ export async function searchGarageStreetAddress({
   const nominatim = await nominatimSearch(query, countryCodes, 5)
   const hits = nominatim?.hits || []
   const expected = { countryCodes, countryNames, city, street }
-  const match = hits.find((hit) => (
-    nominatimHitMatchesCountry(hit, expected)
-    && garageHitMatchesCity(hit, city)
-    && garageHitMatchesListingPlace(hit, expected)
-  ))
+  const match = hits.find((hit) => {
+    if (!nominatimHitMatchesCountry(hit, expected)) return false
+    if (!garageHitMatchesCity(hit, city)) return false
+    if (!garageHitMatchesListingPlace(hit, expected)) return false
+    if (!housenumber) return true
+    const hay = normalizeText([
+      hit?.display_name,
+      hit?.name,
+      hit?.address?.house_number,
+      hit?.address?.road,
+    ].filter(Boolean).join(' '))
+    return hay.includes(normalizeText(housenumber))
+  })
   const result = match
     ? {
         ok: true,
