@@ -377,6 +377,14 @@ export function SiteDetail({
         travelState={travelState}
         onCommit={onCommit}
       />
+      <NearbyGuide
+        key={`${site.id}:${selectedComponentIndex ?? 'all'}`}
+        siteId={site.id}
+        componentIndex={selectedComponentIndex}
+        travelState={travelState}
+        onCommit={onCommit}
+        onGuidePins={onGuidePins}
+      />
       {site.shortDescription ? (
         <section>
           <h3>Why it is listed</h3>
@@ -545,14 +553,6 @@ export function SiteDetail({
           ) : null}
         </section>
       ) : null}
-      <NearbyGuide
-        key={`${site.id}:${selectedComponentIndex ?? 'all'}`}
-        siteId={site.id}
-        componentIndex={selectedComponentIndex}
-        travelState={travelState}
-        onCommit={onCommit}
-        onGuidePins={onGuidePins}
-      />
       <section>
         <h3>Sources</h3>
         <p>

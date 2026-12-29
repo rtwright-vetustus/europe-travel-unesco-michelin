@@ -37,6 +37,7 @@ export type NearbyMichelin = {
   restaurants: MichelinRestaurant[]
   hotels: MichelinHotel[]
   tourism?: MichelinTourism[]
+  lookupVersion?: number
   retrievedAt: string
   source: string
   license?: string

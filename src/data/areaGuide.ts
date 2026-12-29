@@ -25,7 +25,7 @@ export async function cachedGuides(ids: string[], signal: AbortSignal) {
 }
 
 export async function liveGuides(ids: string[], signal: AbortSignal) {
-  const guides = (await cachedGuides(ids, signal)).filter((guide) => Array.isArray(guide.tourism))
+  const guides = (await cachedGuides(ids, signal)).filter((guide) => Array.isArray(guide.tourism) && guide.lookupVersion === 2)
   const have = new Set(guides.map((guide) => String(guide.siteId)))
   const missing = ids.filter((id) => !have.has(String(id))).slice(0, 8)
   for (const id of missing) {
