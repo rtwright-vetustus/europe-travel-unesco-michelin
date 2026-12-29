@@ -1,0 +1,141 @@
+import { Icon } from '../Icon'
+import {
+  formatOpinionScore,
+  matchUniqueRoadName,
+  roadDirectionsUrl,
+  roadSeasonFlagLabel,
+} from '../data/roadMatch'
+import { ROAD_SEASONS, type Road } from '../data/roadTypes'
+
+type Props = {
+  road: Road | null
+  roads: readonly Road[]
+  onClose: () => void
+  onSelectRoad: (id: string) => void
+}
+
+function listed(value: string | number | null | undefined): string {
+  if (value == null) return 'Not listed'
+  const text = String(value).trim()
+  return text || 'Not listed'
+}
+
+function AdviceText({
+  text,
+  roads,
+  onSelectRoad,
+}: {
+  text: string
+  roads: readonly Road[]
+  onSelectRoad: (id: string) => void
+}) {
+  const match = matchUniqueRoadName(text, roads)
+  if (!text.trim()) return <>Not listed</>
+  if (!match) return <>{text}</>
+  return (
+    <button type="button" className="road-link" onClick={() => onSelectRoad(match.id)}>
+      {text}
+    </button>
+  )
+}
+
+export function RoadDetail({ road, roads, onClose, onSelectRoad }: Props) {
+  if (!road) {
+    return (
+      <div className="detail-body">
+        <p className="empty">Select a driving road in the list to see its ranking, seasons, and notes.</p>
+      </div>
+    )
+  }
+
+  const directions = roadDirectionsUrl(road)
+  const route = [road.startName, ...road.viaNames, road.endName].filter(Boolean).join(' → ')
+
+  return (
+    <article className="detail-body">
+      <button type="button" onClick={onClose}>
+        <Icon name="back" />
+        Close road
+      </button>
+      <h2>{road.name}</h2>
+      <p className="meta">
+        Rank {road.rank}
+        {road.list === 'justMissed' ? ' · Just missed' : ''}
+        {' · '}
+        {[road.country, road.region].filter(Boolean).join(' · ')}
+      </p>
+      <p>{formatOpinionScore(road.score)}. Scores are a personal opinion, not a measured rating.</p>
+      {!road.sourceChecked && (
+        <p className="notice road-warning" role="status">
+          <Icon name="warning" />
+          This road is not source-checked. Confirm the route, status, and surface before relying on it.
+        </p>
+      )}
+      {!road.mapped && <p className="meta">This road has no stored map location yet.</p>}
+
+      <section>
+        <h3>Route</h3>
+        <p>{listed(route)}</p>
+        <p>Miles: {listed(road.miles)}</p>
+        <p>
+          Km: {listed(road.km)}
+          {road.lengthEstimated ? ' (estimate)' : ''}
+        </p>
+        {road.loop && <p className="meta">This is a loop.</p>}
+        {directions && (
+          <p>
+            <a href={directions} target="_blank" rel="noreferrer">
+              Google Maps directions from start to end
+            </a>
+          </p>
+        )}
+      </section>
+
+      <section>
+        <h3>Seasons</h3>
+        {ROAD_SEASONS.map((season) => (
+          <p key={season}>
+            {season[0].toUpperCase() + season.slice(1)}: {roadSeasonFlagLabel(road.seasons[season])}
+          </p>
+        ))}
+      </section>
+
+      <section>
+        <h3>Driving notes</h3>
+        <p>Character: {listed(road.character)}</p>
+        <p>Surface: {listed(road.surface)}</p>
+        <p>Best time of day: {listed(road.timeOfDay)}</p>
+        <p>Cost: {listed(road.cost)}</p>
+        <p>Main drawback: {listed(road.drawback)}</p>
+        <p>
+          Quieter or better option nearby:{' '}
+          <AdviceText text={road.nearbyAlternative} roads={roads} onSelectRoad={onSelectRoad} />
+        </p>
+        <p>Pairs with: {listed(road.pairsWith)}</p>
+      </section>
+
+      <section>
+        <h3>Opinion sub-scores</h3>
+        <p>Driving: {listed(road.drivingScore)} / 10</p>
+        <p>Low traffic: {listed(road.trafficScore)} / 10</p>
+        <p>Surface: {listed(road.surfaceScore)} / 10</p>
+        <p>Scenery: {listed(road.sceneryScore)} / 10</p>
+        <p className="meta">A gap of 0.1 or 0.2 is not meaningful.</p>
+      </section>
+
+      <section>
+        <h3>Sources</h3>
+        <p>Evidence: {listed(road.evidence)}</p>
+        {road.sourceUrl ? (
+          <p>
+            <a href={road.sourceUrl} target="_blank" rel="noreferrer">
+              Source page
+            </a>
+          </p>
+        ) : (
+          <p>Source page: Not listed</p>
+        )}
+      </section>
+    </article>
+  )
+}

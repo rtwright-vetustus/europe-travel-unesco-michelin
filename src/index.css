@@ -210,6 +210,23 @@ input::placeholder { color: #627380; opacity: 1; }
 .mixed { background: var(--mixed); }
 .park { background: var(--park); }
 .archaeology { background: var(--archaeology); }
+.swatch.road { background: var(--road); }
+.road-thumb { color: var(--road); gap: 4px; }
+.road-rank { font: 650 13px var(--font-ui); }
+.road-link {
+  display: inline;
+  min-height: 0;
+  padding: 0;
+  color: var(--accent);
+  text-decoration: underline;
+  font-weight: 650;
+  border-radius: 0;
+}
+.road-warning { padding: 12px 0; }
+.credits-roads { margin-top: 8px; }
+.credits-roads h3 { font-size: 18px; margin-top: 16px; }
+.credits-roads ul { margin: 8px 0 0; padding-left: 1.2em; color: var(--muted); font-size: 15px; }
+.credits-roads li + li { margin-top: 6px; }
 .danger { border: 2px solid var(--danger); }
 
 /* Map controls */
@@ -437,9 +454,9 @@ input::placeholder { color: #627380; opacity: 1; }
 .year-chart span.active { background: var(--navy); }
 .year-labels { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 .year-labels select { background: white; padding: 0 4px; min-height: 44px; border-radius: var(--radius); border: 1px solid var(--line); }
-dialog { border: 0; background: var(--paper); color: var(--ink); width: min(90%, 480px); padding: 24px; border-radius: 16px; }
+dialog { border: 0; background: var(--paper); color: var(--ink); width: min(90%, 560px); max-height: min(90dvh, 760px); overflow: auto; padding: 24px; border-radius: 16px; }
 dialog::backdrop { background: #091f34a8; }
-dialog header { display: flex; align-items: start; gap: 16px; }
+dialog header { display: flex; align-items: start; gap: 16px; position: sticky; top: 0; background: var(--paper); z-index: 1; }
 dialog button { min-width: 44px; }
 dialog p { margin-top: 16px; color: var(--muted); font-size: 15px; }
 
