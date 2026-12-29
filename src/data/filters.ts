@@ -6,6 +6,7 @@ import {
 } from './archaeologyTypes.ts'
 import { componentsForView, statesForView } from './geography.ts'
 import type { Park } from './loadParks.ts'
+import { parseRoadSeason } from './roadFilters.ts'
 import type { Dataset, Filters, MapView, Site } from './types.ts'
 
 export const DEFAULT_FILTERS: Filters = {
@@ -27,9 +28,16 @@ export const DEFAULT_FILTERS: Filters = {
   archCountry: '',
   archEra: 'all',
   archMinTier: DEFAULT_ARCHAEOLOGY_MIN_TIER,
+  road: '',
+  roadQ: '',
+  roadCountry: '',
+  roadRegion: '',
+  roadSeason: 'all',
+  roadEvidence: '',
   whLayer: true,
   parkLayer: true,
   archLayer: false,
+  roadLayer: false,
 }
 
 export type SiteSummary = {
@@ -63,7 +71,9 @@ export function filtersFromSearch(search: string): Filters {
       ? 'archaeology'
       : rawDataset === 'parks' && view !== 'north-america'
         ? 'parks'
-        : 'sites'
+        : rawDataset === 'roads' && view !== 'north-america'
+          ? 'roads'
+          : 'sites'
   return {
     q: params.get('q') ?? '',
     country: params.get('country') ?? '',
@@ -83,9 +93,16 @@ export function filtersFromSearch(search: string): Filters {
     archCountry: params.get('archCountry') ?? '',
     archEra: parseArchEra(params.get('archEra')),
     archMinTier: parseArchMinTier(params.get('archMinTier')),
+    road: view === 'north-america' ? '' : params.get('road') ?? '',
+    roadQ: params.get('roadQ') ?? '',
+    roadCountry: params.get('roadCountry') ?? '',
+    roadRegion: params.get('roadRegion') ?? '',
+    roadSeason: parseRoadSeason(params.get('roadSeason')),
+    roadEvidence: params.get('roadEvidence') ?? '',
     whLayer: params.get('whLayer') !== '0',
     parkLayer: params.get('parkLayer') !== '0',
     archLayer: params.get('archLayer') === '1',
+    roadLayer: params.get('roadLayer') === '1',
   }
 }
 
@@ -109,9 +126,16 @@ export function searchFromFilters(filters: Filters): string {
   if (filters.archCountry) params.set('archCountry', filters.archCountry)
   if (filters.archEra !== 'all') params.set('archEra', filters.archEra)
   if (filters.archMinTier !== DEFAULT_ARCHAEOLOGY_MIN_TIER) params.set('archMinTier', String(filters.archMinTier))
+  if (filters.road) params.set('road', filters.road)
+  if (filters.roadQ) params.set('roadQ', filters.roadQ)
+  if (filters.roadCountry) params.set('roadCountry', filters.roadCountry)
+  if (filters.roadRegion) params.set('roadRegion', filters.roadRegion)
+  if (filters.roadSeason !== 'all') params.set('roadSeason', filters.roadSeason)
+  if (filters.roadEvidence) params.set('roadEvidence', filters.roadEvidence)
   if (!filters.whLayer) params.set('whLayer', '0')
   if (!filters.parkLayer) params.set('parkLayer', '0')
   if (filters.archLayer) params.set('archLayer', '1')
+  if (filters.roadLayer) params.set('roadLayer', '1')
   const text = params.toString()
   return text ? `?${text}` : ''
 }
@@ -235,7 +259,13 @@ export function archaeologyVisible(filters: Filters) {
   return filters.archLayer
 }
 
+export function roadsVisible(filters: Filters) {
+  return filters.view !== 'north-america' && (filters.roadLayer || filters.dataset === 'roads')
+}
+
 export function activeDataset(filters: Filters): Dataset {
-  if (filters.view === 'north-america' && filters.dataset === 'parks') return 'sites'
+  if (filters.view === 'north-america' && (filters.dataset === 'parks' || filters.dataset === 'roads')) {
+    return 'sites'
+  }
   return filters.dataset
 }

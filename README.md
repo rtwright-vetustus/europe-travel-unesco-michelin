@@ -17,12 +17,13 @@ The following sources are never committed to git, never written to `public/`, ne
 - **Protected Planet / WDPCA park records and geometry** (`parks/core.json`, `parks/polygons.geojson`, `parks/points.geojson`, `parks/report.json`): written only to private storage (`data/private/` locally or Vercel Blob/KV), never to `public/data/`. Protected Planet terms prohibit non-commercial redistribution, sub-licensing, and offering WDPCA records as downloads.
 - **MICHELIN Guide caches** (`michelin/<siteId>.json`) and live Anakin Wire API lookups: stored only in private storage and accessed through `/api/michelin/*`. MICHELIN Guide material is personal, non-commercial viewing only; sign-in does not grant third-party redistribution rights.
 - **Europeana park picture lookups** (`/api/parks/europeana`) and **park trail/outline caches** (`parks/osm-outlines.geojson`, `osm/trails/<parkId>.json`): served only through `/api/parks/*` using server-side keys and private storage.
+- **Personal driving-roads ranking** (`roads/core.json`, `roads/lines.geojson`, `roads/points.geojson`, `roads/report.json`, `roads/notes.json`): written only to private storage and served through `/api/roads/*`. Missing road files leave an empty roads dataset and a non-blocking notice; sites, parks, and archaeology still load.
 - **Unlicensed or non-commercial/no-derivatives photos**: rejected during ingestion (`scripts/sources/commons.mjs` and `scripts/sources/europeana.mjs`).
 
 A Vite build safeguard (`public-boundary-guard` in `vite.config.ts`) fails the build if restricted files appear in `public/` or `dist/` or if any server-side secret is prefixed with `VITE_`.
 
 ### Fail-closed API behaviour
-- All `/api/parks/*` and `/api/michelin/*` routes return `Cache-Control: private, no-store, max-age=0` and `X-Robots-Tag: noindex, nofollow`.
+- All `/api/parks/*`, `/api/roads/*`, and `/api/michelin/*` routes return `Cache-Control: private, no-store, max-age=0` and `X-Robots-Tag: noindex, nofollow`.
 - On hosted deployments (Vercel) and in `vite preview`, private routes **fail closed**:
   - HTTP `503` when private authentication (`PRIVATE_API_TOKEN` or `PRIVATE_SESSION_SECRET`) or hosted private storage is not configured.
   - HTTP `401` when authentication is configured and the request does not provide a valid bearer token (`Authorization: Bearer ...` / `x-private-access-token`) or signed `wtg_session` cookie.
@@ -56,7 +57,7 @@ To enable private API routes on Vercel, configure **server-side** environment va
 
 | Variable | Scope | Purpose |
 | --- | --- | --- |
-| `PRIVATE_API_TOKEN` | Server only | Bearer / `x-private-access-token` secret for `/api/parks/*` and `/api/michelin/*`. |
+| `PRIVATE_API_TOKEN` | Server only | Bearer / `x-private-access-token` secret for `/api/parks/*`, `/api/roads/*`, and `/api/michelin/*`. |
 | `PRIVATE_SESSION_SECRET` | Server only | HMAC-SHA256 signing secret for `HttpOnly` `wtg_session` cookies. |
 | `PRIVATE_STORAGE_DRIVER` | Server only | `auto` (default), `vercel-blob`, `vercel-kv`, or `fs` (dev only). |
 | `BLOB_READ_WRITE_TOKEN` | Server only | Vercel Blob token (private blobs) when using `vercel-blob`. |

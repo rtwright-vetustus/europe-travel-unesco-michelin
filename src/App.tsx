@@ -35,6 +35,14 @@ import {
   uniqueParkCountries,
   yearBounds,
 } from './data/filters'
+import { loadRoads, roadsUnavailableMessage } from './data/loadRoads'
+import {
+  applyRoadFilters,
+  uniqueRoadCountries,
+  uniqueRoadEvidence,
+  uniqueRoadRegions,
+} from './data/roadFilters'
+import type { Road } from './data/roadTypes'
 import { citationFromReport, loadParkTrails, loadParks, type FeatureCollection, type Park, type ParksReport } from './data/loadParks'
 import { loadSites } from './data/loadSites'
 import { loadLocalFeatures, type LocalFeature } from './data/localFeatures'
@@ -115,8 +123,13 @@ export default function App() {
   const [archaeologyMissing, setArchaeologyMissing] = useState(false)
   const [archaeologyMessage, setArchaeologyMessage] = useState<string | null>(null)
   const [archaeologyLoading, setArchaeologyLoading] = useState(true)
+  const [roads, setRoads] = useState<Road[]>([])
+  const [roadsMissing, setRoadsMissing] = useState(false)
+  const [roadsRestricted, setRoadsRestricted] = useState(false)
+  const [roadsLoading, setRoadsLoading] = useState(true)
   const [error, setError] = useState('')
   const [parkError, setParkError] = useState('')
+  const [roadError, setRoadError] = useState('')
   const [loading, setLoading] = useState(true)
   const [parksLoading, setParksLoading] = useState(true)
   const [trailsStatus, setTrailsStatus] = useState('')
@@ -142,7 +155,7 @@ export default function App() {
   const listButton = useRef<HTMLButtonElement>(null)
   const returnTo = useRef<HTMLElement | null>(null)
   const [sheet, setSheet] = useState<'map' | 'list' | 'detail'>(() => {
-    if (filters.site || filters.park || filters.arch) return 'detail'
+    if (filters.site || filters.park || filters.arch || filters.road) return 'detail'
     return smallScreen.matches && !filters.insights ? 'map' : 'list'
   })
 
@@ -305,6 +318,23 @@ export default function App() {
       .finally(() => {
         if (!controller.signal.aborted) setArchaeologyLoading(false)
       })
+    loadRoads(controller.signal)
+      .then((data) => {
+        if (controller.signal.aborted) return
+        setRoads(data.roads)
+        setRoadsMissing(data.missing)
+        setRoadsRestricted(Boolean(data.restricted))
+        setRoadError('')
+      })
+      .catch((err: Error) => {
+        if (controller.signal.aborted || err.name === 'AbortError') return
+        setRoads([])
+        setRoadsMissing(true)
+        setRoadError(err.message)
+      })
+      .finally(() => {
+        if (!controller.signal.aborted) setRoadsLoading(false)
+      })
     return () => controller.abort()
   }, [])
 
@@ -320,7 +350,7 @@ export default function App() {
       setPicking(false)
       setArea(null)
       setFilters(next)
-      setSheet(next.site || next.park || next.arch ? 'detail' : next.insights || !smallScreen.matches ? 'list' : 'map')
+      setSheet(next.site || next.park || next.arch || next.road ? 'detail' : next.insights || !smallScreen.matches ? 'list' : 'map')
     }
     window.addEventListener('popstate', onPop)
     return () => window.removeEventListener('popstate', onPop)
@@ -379,6 +409,8 @@ export default function App() {
     [archaeology, archFilterState, filters.view],
   )
   const selectedArchaeology = archaeology.find((site) => site.id === filters.arch) ?? null
+  const visibleRoads = useMemo(() => applyRoadFilters(roads, filters), [roads, filters])
+  const selectedRoad = roads.find((road) => road.id === filters.road) ?? null
   const mapArchaeology = useMemo(() => {
     const base = area
       ? nearbyArchaeology
@@ -416,6 +448,9 @@ export default function App() {
   const countries = useMemo(() => uniqueCountries(regionSites), [regionSites])
   const parkCountries = useMemo(() => uniqueParkCountries(parks), [parks])
   const archaeologyCountries = useMemo(() => uniqueArchaeologyCountries(regionArchaeology), [regionArchaeology])
+  const roadCountries = useMemo(() => uniqueRoadCountries(roads), [roads])
+  const roadRegions = useMemo(() => uniqueRoadRegions(roads), [roads])
+  const roadEvidenceOptions = useMemo(() => uniqueRoadEvidence(roads), [roads])
   const years = useMemo(() => (regionSites.length ? yearBounds(regionSites) : { min: 1978, max: 2026 }), [regionSites])
   const showParkLayers = parksVisible(filters)
   const showSiteLayers = sitesVisible(filters)
@@ -427,19 +462,19 @@ export default function App() {
 
   function selectSite(id: string) {
     returnTo.current = document.activeElement as HTMLElement
-    update({ site: id, park: '', arch: '', dataset: 'sites' })
+    update({ site: id, park: '', arch: '', road: '', dataset: 'sites' })
     setSheet('detail')
   }
 
   function selectPark(id: string) {
     returnTo.current = document.activeElement as HTMLElement
-    update({ park: id, site: '', arch: '', dataset: 'parks' })
+    update({ park: id, site: '', arch: '', road: '', dataset: 'parks' })
     setSheet('detail')
   }
 
   function selectArchaeology(id: string) {
     returnTo.current = document.activeElement as HTMLElement
-    update({ arch: id, site: '', park: '', dataset: 'archaeology' })
+    update({ arch: id, site: '', park: '', road: '', dataset: 'archaeology' })
     setSheet('detail')
   }
 
@@ -457,11 +492,11 @@ export default function App() {
     const archCountry = filters.archCountry && nextArchCountries.includes(filters.archCountry)
       ? filters.archCountry
       : ''
-    if (view === 'north-america' && filters.dataset === 'parks') {
-      update({ view, country, archCountry, site: '', park: '', arch: '', dataset: 'sites' })
+    if (view === 'north-america' && (filters.dataset === 'parks' || filters.dataset === 'roads')) {
+      update({ view, country, archCountry, site: '', park: '', arch: '', road: '', dataset: 'sites' })
       return
     }
-    update({ view, country, archCountry, site: '', park: '', arch: '' })
+    update({ view, country, archCountry, site: '', park: '', arch: '', road: '' })
   }
 
   const { cultural, natural, mixed, danger, unmapped, locations: locationTotal } = summary
@@ -483,6 +518,7 @@ export default function App() {
   const isSites = dataset === 'sites'
   const isParks = dataset === 'parks'
   const isArch = dataset === 'archaeology'
+  const isRoads = dataset === 'roads'
   const showDetail = sheet === 'detail'
   const showList = !picking && !showDetail && (!mobile || sheet === 'list')
   const showInsights = isSites && filters.insights && showList && !planning && !tripsOpen && !offlineOpen
@@ -494,31 +530,46 @@ export default function App() {
       entranceProvider: verifiedEntranceProvider,
     }).stale
   }, [personal.activeRoute, personal.travelState.trips, verifiedEntranceProvider])
-  const busy = isSites ? loading : isParks ? parksLoading : archaeologyLoading
+  const busy = isSites ? loading : isParks ? parksLoading : isRoads ? roadsLoading : archaeologyLoading
   const parkUnavailableMessage = parksRestricted
     ? 'National park records require private access and are excluded from the public atlas.'
     : 'Park records are missing from private storage. Run npm run ingest:parks, then reload.'
-  const failure = isSites ? error : isParks ? parkError || (parksMissing ? parkUnavailableMessage : '') : ''
-  const total = isSites ? summary.sites : isParks ? visibleParks.length : visibleArchaeology.length
-  const resultCount = `${total.toLocaleString()} ${isParks ? 'park' : 'site'}${total === 1 ? '' : 's'}`
+  const roadUnavailableMessage = roadsUnavailableMessage({ missing: roadsMissing, restricted: roadsRestricted })
+  const failure = isSites
+    ? error
+    : isParks
+      ? parkError || (parksMissing ? parkUnavailableMessage : '')
+      : isRoads
+        ? roadError
+        : ''
+  const total = isSites ? summary.sites : isParks ? visibleParks.length : isRoads ? visibleRoads.length : visibleArchaeology.length
+  const resultCount = `${total.toLocaleString()} ${isParks ? 'park' : isRoads ? 'road' : 'site'}${total === 1 ? '' : 's'}`
   const locationCount = `${locationTotal.toLocaleString()} ${locationTotal === 1 ? 'location' : 'locations'}`
   const filtered = isSites
     ? Boolean(filters.q || filters.country || filters.category || filters.danger || filters.yearFrom || filters.yearTo)
     : isParks
       ? Boolean(filters.parkQ || filters.parkCountry)
-      : Boolean(
-          filters.archQ ||
-          filters.archCountry ||
-          filters.archEra !== 'all' ||
-          filters.archMinTier !== DEFAULT_ARCHAEOLOGY_MIN_TIER,
-        )
+      : isRoads
+        ? Boolean(
+            filters.roadQ ||
+            filters.roadCountry ||
+            filters.roadRegion ||
+            filters.roadSeason !== 'all' ||
+            filters.roadEvidence,
+          )
+        : Boolean(
+            filters.archQ ||
+            filters.archCountry ||
+            filters.archEra !== 'all' ||
+            filters.archMinTier !== DEFAULT_ARCHAEOLOGY_MIN_TIER,
+          )
 
   useEffect(() => {
     if (showDetail) {
       detail.current?.scrollTo(0, 0)
       detail.current?.querySelector('button')?.focus({ preventScroll: true })
     }
-  }, [showDetail, filters.site, filters.park, filters.arch, busy])
+  }, [showDetail, filters.site, filters.park, filters.arch, filters.road, busy])
 
   function openList() {
     setPicking(false)
@@ -533,7 +584,7 @@ export default function App() {
 
   function closeDetail() {
     const fromList = returnTo.current && index.current?.contains(returnTo.current)
-    update({ site: '', park: '', arch: '' })
+    update({ site: '', park: '', arch: '', road: '' })
     setSheet(mobile && !fromList && !planning ? 'map' : 'list')
     requestAnimationFrame(() => {
       if (fromList) returnTo.current?.focus()
@@ -562,7 +613,11 @@ export default function App() {
           ? selectedPark.representative
           : selectedArchaeology
             ? { lat: selectedArchaeology.lat, lon: selectedArchaeology.lon }
-            : null
+            : selectedRoad?.representative
+              ? selectedRoad.representative
+              : selectedRoad?.start
+                ? selectedRoad.start
+                : null
     if (point) {
       setArea({
         lat: point.lat,
@@ -573,11 +628,12 @@ export default function App() {
           selectedPark?.nameEnglish ||
           selectedPark?.name ||
           selectedArchaeology?.name ||
+          selectedRoad?.name ||
           'Map point',
       })
     }
     setPlanning(true)
-    update({ site: '', park: '', arch: '' })
+    update({ site: '', park: '', arch: '', road: '' })
     openList()
     index.current?.scrollTo(0, 0)
   }
@@ -586,7 +642,7 @@ export default function App() {
     setPlanning(false)
     setPicking(false)
     setArea(null)
-    update({ site: '', park: '', arch: '', dataset: previousDataset.current })
+    update({ site: '', park: '', arch: '', road: '', dataset: previousDataset.current })
     setSheet(mobile ? 'map' : 'list')
     setRegionFitKey((key) => key + 1)
     requestAnimationFrame(() => launch.current?.focus())
@@ -599,7 +655,7 @@ export default function App() {
     </div>
   ) : busy ? (
     <p className="notice" role="status">
-      {isSites ? 'Loading sites…' : isParks ? 'Loading parks…' : 'Loading archaeological sites…'}
+      {isSites ? 'Loading sites…' : isParks ? 'Loading parks…' : isRoads ? 'Loading roads…' : 'Loading archaeological sites…'}
     </p>
   ) : null
 
@@ -777,15 +833,15 @@ export default function App() {
             }}
             onClose={closePlanner} onSite={selectSite} onPark={selectPark} onArchaeology={selectArchaeology} /> : <>
           <div className="dataset-switch" role="group" aria-label="Dataset">
-            <button aria-pressed={isSites} onClick={() => update({ dataset: 'sites', park: '', arch: '' })}>
+            <button aria-pressed={isSites} onClick={() => update({ dataset: 'sites', park: '', arch: '', road: '' })}>
               <Icon name="heritage" /> World Heritage sites
             </button>
             {filters.view !== 'north-america' && (
-              <button aria-pressed={isParks} onClick={() => update({ dataset: 'parks', site: '', arch: '' })}>
+              <button aria-pressed={isParks} onClick={() => update({ dataset: 'parks', site: '', arch: '', road: '' })}>
                 <Icon name="park" /> National parks
               </button>
             )}
-            <button aria-pressed={isArch} onClick={() => update({ dataset: 'archaeology', site: '', park: '' })}>
+            <button aria-pressed={isArch} onClick={() => update({ dataset: 'archaeology', site: '', park: '', road: '' })}>
               <Icon name="archaeology" /> Archaeological sites
             </button>
             {mobile && <button aria-label="Hide list" onClick={hideList}><Icon name="close" /></button>}
@@ -794,13 +850,18 @@ export default function App() {
             key={dataset}
             dataset={dataset}
             filters={filters}
-            countries={isSites ? countries : isParks ? parkCountries : archaeologyCountries}
+            countries={isSites ? countries : isParks ? parkCountries : isRoads ? roadCountries : archaeologyCountries}
+            regions={isRoads ? roadRegions : []}
+            evidenceOptions={isRoads ? roadEvidenceOptions : []}
             yearMin={years.min}
             yearMax={years.max}
             onChange={update}
           />
           {notice ?? <>
-            {!(isArch && archaeologyMissing) && (
+            {isRoads && roadsMissing && (
+              <p className="notice" role="status">{roadUnavailableMessage}</p>
+            )}
+            {!(isArch && archaeologyMissing) && !(isRoads && roadsMissing) && (
               <div className="summary" role="status">
                 <h2>{resultCount}</h2>
                 {isSites && <span>{locationCount}</span>}
@@ -815,7 +876,9 @@ export default function App() {
                   ? { q: '', country: '', category: '', danger: false, yearFrom: '', yearTo: '' }
                   : isParks
                     ? { parkQ: '', parkCountry: '' }
-                    : { archQ: '', archCountry: '', archEra: 'all', archMinTier: DEFAULT_ARCHAEOLOGY_MIN_TIER })}>Clear filters</button>}
+                    : isRoads
+                      ? { roadQ: '', roadCountry: '', roadRegion: '', roadSeason: 'all', roadEvidence: '' }
+                      : { archQ: '', archCountry: '', archEra: 'all', archMinTier: DEFAULT_ARCHAEOLOGY_MIN_TIER })}>Clear filters</button>}
               </div>
             )}
             <div className="results" ref={results}>
@@ -824,6 +887,14 @@ export default function App() {
                 <SiteList sites={visible} selectedId={filters.site} onSelect={selectSite} />
               ) : isParks ? (
                 <ParkList parks={visibleParks} selectedId={filters.park} onSelect={selectPark} />
+              ) : isRoads ? (
+                roadsMissing ? null : (
+                  <p className="notice">
+                    {visibleRoads.length
+                      ? `${visibleRoads.length.toLocaleString()} driving ${visibleRoads.length === 1 ? 'road' : 'roads'} loaded.`
+                      : 'No driving roads match these filters.'}
+                  </p>
+                )
               ) : (
                 <ArchaeologyList
                   sites={visibleArchaeology}
@@ -848,16 +919,18 @@ export default function App() {
         </aside>
         {showDetail && (
           <aside className="panel detail" ref={detail} aria-label="Place details">
-            {notice || !(isSites ? selected : isParks ? selectedPark : selectedArchaeology) ? <>
+            {notice || !(isSites ? selected : isParks ? selectedPark : isRoads ? selectedRoad : selectedArchaeology) ? <>
               <button className="return" onClick={closeDetail}>
                 <Icon name="back" />
-                {isSites ? 'Close site' : isParks ? 'Close park' : 'Close archaeological site'}
+                {isSites ? 'Close site' : isParks ? 'Close park' : isRoads ? 'Close road' : 'Close archaeological site'}
               </button>
               {notice ?? (
                 <p className="notice">
                   {isArch && archaeologyMissing
                     ? archaeologyMessage || 'Archaeological site records are unavailable.'
-                    : `This ${isParks ? 'park' : 'site'} is unavailable.`}
+                    : isRoads && roadsMissing
+                      ? roadUnavailableMessage
+                      : `This ${isParks ? 'park' : isRoads ? 'road' : 'site'} is unavailable.`}
                 </p>
               )}
             </> : isSites ? (
@@ -873,6 +946,14 @@ export default function App() {
             ) : isParks ? (
               <ParkDetail key={selectedPark?.id} park={selectedPark} report={parksReport}
                 trailsStatus={visibleTrailsStatus || 'Loading trails…'} geometrySource={parkGeometrySource} onClose={closeDetail} />
+            ) : isRoads ? (
+              <>
+                <button className="return" onClick={closeDetail}>
+                  <Icon name="back" />
+                  Close road
+                </button>
+                <p className="notice">{selectedRoad?.name}</p>
+              </>
             ) : (
               <ArchaeologyDetail
                 key={selectedArchaeology?.id}
@@ -1003,7 +1084,7 @@ export default function App() {
             <div className="mobile-tools">
               {!showDetail && notice}
               <button ref={listButton} onClick={openList}><Icon name="list" />Show list{!notice && <span>{resultCount}</span>}</button>
-              {(selected || selectedPark || selectedArchaeology) && <button onClick={() => setSheet(showDetail ? 'map' : 'detail')}>
+              {(selected || selectedPark || selectedArchaeology || selectedRoad) && <button onClick={() => setSheet(showDetail ? 'map' : 'detail')}>
                 {showDetail ? 'Hide details' : 'Show details'}
               </button>}
             </div>

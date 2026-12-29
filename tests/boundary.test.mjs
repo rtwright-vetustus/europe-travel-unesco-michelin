@@ -68,6 +68,11 @@ test('restricted public path rules flag Protected Planet, MICHELIN, env, and pri
   assert.equal(isRestrictedPublicPath('data/parks.geojson'), true)
   assert.equal(isRestrictedPublicPath('data/parks.points.geojson'), true)
   assert.equal(isRestrictedPublicPath('data/parks-report.json'), true)
+  assert.equal(isRestrictedPublicPath('data/roads.core.json'), true)
+  assert.equal(isRestrictedPublicPath('data/roads.geojson'), true)
+  assert.equal(isRestrictedPublicPath('data/roads.points.geojson'), true)
+  assert.equal(isRestrictedPublicPath('data/roads-report.json'), true)
+  assert.equal(isRestrictedPublicPath('data/roads.notes.json'), true)
   assert.equal(isRestrictedPublicPath('data/michelin-cache.json'), true)
   assert.equal(isRestrictedPublicPath('data/protected-planet-dump.json'), true)
   assert.equal(isRestrictedPublicPath('data/wdpa_europe.geojson'), true)
@@ -435,6 +440,10 @@ test('public/ assets, gitignore, park ingest, and frontend loaders maintain the 
   const loadParks = await readFile(join(root, 'src', 'data', 'loadParks.ts'), 'utf8')
   assert.ok(!loadParks.includes('/data/parks.'))
   assert.ok(loadParks.includes('/api/parks/dataset'))
+
+  const loadRoads = await readFile(join(root, 'src', 'data', 'loadRoads.ts'), 'utf8')
+  assert.ok(!loadRoads.includes('/data/roads.'))
+  assert.ok(loadRoads.includes('/api/roads/dataset'))
 })
 
 test('built dist/ assets contain no restricted park/MICHELIN caches and no server-side secret references', async () => {
