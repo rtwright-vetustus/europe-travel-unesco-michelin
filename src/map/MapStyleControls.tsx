@@ -19,6 +19,9 @@ type Props = {
   roadLayer: boolean
   onToggleRoadLayer: () => void
   roadsUnavailable: boolean
+  trackLayer: boolean
+  onToggleTrackLayer: () => void
+  tracksUnavailable: boolean
   showLocalFeatures: boolean
   onToggleLocalFeatures: () => void
   terrain3d: boolean
@@ -46,6 +49,9 @@ export function MapStyleControls({
   roadLayer,
   onToggleRoadLayer,
   roadsUnavailable,
+  trackLayer,
+  onToggleTrackLayer,
+  tracksUnavailable,
   showLocalFeatures,
   onToggleLocalFeatures,
   terrain3d,
@@ -120,6 +126,12 @@ export function MapStyleControls({
           )}
           {showRoadToggle && roadsUnavailable ? (
             <p className="meta">Road data unavailable</p>
+          ) : null}
+          <button type="button" className="layer-toggle" aria-pressed={trackLayer} onClick={onToggleTrackLayer}>
+            <Icon name="track" />Race circuits
+          </button>
+          {tracksUnavailable ? (
+            <p className="meta">Circuit data unavailable</p>
           ) : null}
           <button
             type="button"

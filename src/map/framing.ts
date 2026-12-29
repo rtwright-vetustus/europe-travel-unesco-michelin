@@ -3,6 +3,7 @@ import type { ArchaeologySite } from '../data/archaeologyTypes.ts'
 import { componentsForView } from '../data/geography.ts'
 import type { FeatureCollection, Park } from '../data/loadParks'
 import type { Road, RoadFeatureCollection } from '../data/roadTypes'
+import type { Track } from '../data/trackTypes'
 import type { ComponentPoint, MapView, Site } from '../data/types'
 
 export type LngLatBoundsBox = {
@@ -55,6 +56,7 @@ export type FramingSource =
   | 'archaeology-fallback'
   | 'road-bounds'
   | 'road-fallback'
+  | 'track-fallback'
 
 export type PlaceScale = 'monument' | 'estate' | 'landscape' | 'natural-park'
 
@@ -431,6 +433,15 @@ export function computeArchaeologyFraming(
     bounds: boundsAroundPoint({ lat: site.lat, lon: site.lon }, radiusKm),
     maxZoom,
     source: 'archaeology-fallback',
+  }
+}
+
+export function computeTrackFraming(track: Pick<Track, 'lat' | 'lon' | 'mapped'>): CameraTarget | null {
+  if (!track.mapped || !Number.isFinite(track.lat) || !Number.isFinite(track.lon)) return null
+  return {
+    bounds: boundsAroundPoint({ lat: track.lat as number, lon: track.lon as number }, 2.2),
+    maxZoom: 13.5,
+    source: 'track-fallback',
   }
 }
 

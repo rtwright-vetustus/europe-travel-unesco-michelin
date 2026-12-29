@@ -2,6 +2,7 @@ import type { ArchaeologySite } from './archaeologyTypes.ts'
 import type { Park } from './loadParks'
 import type { NearbyMichelin } from './loadMichelin'
 import type { Road } from './roadTypes'
+import type { Track } from './trackTypes'
 import type { Site } from './types'
 
 export type Point = { lat: number; lon: number }
@@ -10,7 +11,7 @@ export type CoordinatePrecision = 'confirmed' | 'city-only'
 export type Stop = {
   key: string
   name: string
-  kind: 'UNESCO' | 'Park' | 'Archaeology' | 'Road' | 'Restaurant' | 'Hotel' | 'Tourism'
+  kind: 'UNESCO' | 'Park' | 'Archaeology' | 'Road' | 'Track' | 'Restaurant' | 'Hotel' | 'Tourism'
   url: string
   city?: string
   point?: Point
@@ -144,6 +145,14 @@ export function roadsInArea(roads: readonly Road[], area: Area) {
     const nearest = nearestLocation(area, roadMatchPoints(road))
     if (!nearest || nearest.distance > area.km) return []
     return [{ ...road, distance: nearest.distance }]
+  }).sort((a, b) => a.distance - b.distance)
+}
+
+export function tracksInArea(tracks: readonly Track[], area: Area) {
+  return tracks.flatMap((track) => {
+    if (!track.mapped || !Number.isFinite(track.lat) || !Number.isFinite(track.lon)) return []
+    const km = distance(area, { lat: track.lat as number, lon: track.lon as number })
+    return km <= area.km ? [{ ...track, distance: km }] : []
   }).sort((a, b) => a.distance - b.distance)
 }
 

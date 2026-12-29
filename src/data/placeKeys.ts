@@ -12,6 +12,10 @@ export function archaeologyPlaceKey(id: string): string {
   return `arch:${id}`
 }
 
+export function trackPlaceKey(id: string): string {
+  return `track:${id}`
+}
+
 export function componentPlaceKey(siteId: string, originalIndex: number): string {
   return `site:${siteId}:c${originalIndex}`
 }

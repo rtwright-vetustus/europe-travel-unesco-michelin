@@ -1,0 +1,14 @@
+{
+  "retrievedAt": "2026-12-29T17:10:18.964Z",
+  "trackCount": 58,
+  "mappedCount": 58,
+  "unmappedCount": 0,
+  "failures": [],
+  "regions": {
+    "europe": 27,
+    "north-america": 14,
+    "asia-middle-east": 6,
+    "oceania": 9,
+    "africa": 2
+  }
+}

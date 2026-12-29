@@ -11,6 +11,7 @@ Only cleared public atlas data is stored in `public/data/` and emitted into `dis
 - `public/data/sites.core.json`, `public/data/sites.geojson`, `public/data/components.geojson`, `public/data/ingest-report.json` — World Heritage site metadata and locator coordinates.
 - `public/data/sites.enrichment.json` — Wikipedia extracts (CC BY-SA 4.0), Wikimedia Commons photo metadata filtered to open, reusable licences (Public Domain, CC0, CC BY, CC BY-SA, FAL, GFDL) with author, licence, and source file URLs, plus Wikidata era/culture/tier and Pleiades gazetteer enrichment.
 - `public/data/archaeology.core.json`, `public/data/archaeology-report.json` — Prehistoric, Classical Greek, Roman, and other archaeological sites in Europe and North America from Wikidata (CC0), Pleiades (CC BY 3.0), OpenStreetMap (ODbL), and Wikipedia (CC BY-SA 4.0).
+- `public/data/tracks.core.json`, `public/data/tracks.geojson`, `public/data/tracks-report.json` — 58 worldwide race circuits. Names, towns, lap lengths, and official websites are an independent public list. Coordinates come from Wikidata (CC0) and OpenStreetMap (ODbL). This atlas is not affiliated with Porsche AG.
 
 ### Restricted / private data (excluded from `public/`, `dist/`, git, and offline packs)
 The following sources are never committed to git, never written to `public/`, never copied into `dist/`, and must be excluded from any downloadable offline packs:
@@ -35,13 +36,14 @@ A Vite build safeguard (`public-boundary-guard` in `vite.config.ts`) fails the b
 1. Install dependencies with `npm install`.
 2. Build or refresh the public World Heritage data with `npm run ingest` (or `npm run ingest -- --refresh`).
 3. Build or refresh the archaeological sites dataset and UNESCO period/Pleiades/tier enrichment with `npm run ingest:archaeology` (no API keys required; caches raw downloads under `data/raw/`).
-4. Start the public atlas locally with `npm run dev`.
-5. Optional local features:
+4. Build or refresh the public race-circuit dataset with `npm run ingest:tracks` (or `npm run ingest:tracks -- --refresh`). The script reads `scripts/tracks-seed.json`, geocodes circuit points from Wikidata, and uses Nominatim only as a fallback. Cache lookups under `data/raw/tracks/`. Do not call those services from the running app.
+5. Start the public atlas locally with `npm run dev`.
+6. Optional local features:
    - Copy `.env.example` to `.env`.
    - Set `ANAKIN_API_KEY` in `.env` for live MICHELIN Guide lookups.
    - Set `PROTECTED_PLANET_TOKEN` and `EUROPEANA_API_KEY` for private park features.
    - Ingest European national parks into private storage (`data/private/`) with `npm run ingest:parks` (or `npm run ingest:parks -- --refresh`).
-6. Optional private driving-roads ingest:
+7. Optional private driving-roads ingest:
    - Copy `Europe top 100 driving roads.xlsx` to gitignored `data/raw/roads/`. The Windows source path is `C:\Users\rtwri\OneDrive - Vetustus\Documents\Travel\Europe top 100 driving roads.xlsx`. Do not commit the xlsx.
    - Run `npm run ingest:roads` (or `npm run ingest:roads -- --refresh`). The script reads workbook values, not formulas, geocodes `place, region, country` with Nominatim, and routes with via points on the public OSRM demo.
    - Keep one thread, an identifying User-Agent, and at most 1 request/second to Nominatim and OSRM. Cache every lookup under `data/raw/roads/`. Do not call those public services from the running app.

@@ -34,6 +34,9 @@ export const PUBLIC_DATA_ALLOWED_FILES = Object.freeze([
   'local-features.json',
   'archaeology.core.json',
   'archaeology-report.json',
+  'tracks.core.json',
+  'tracks.geojson',
+  'tracks-report.json',
 ])
 
 const RESTRICTED_PUBLIC_PATTERNS = [

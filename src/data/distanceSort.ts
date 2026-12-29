@@ -2,6 +2,7 @@ import { distance, nearestLocation, type Point } from './area.ts'
 import type { Park } from './loadParks.ts'
 import type { Site } from './types.ts'
 import type { ArchaeologySite } from './archaeologyTypes.ts'
+import type { Track } from './trackTypes.ts'
 
 export type ListSort = 'default' | 'name' | 'distance'
 
@@ -20,6 +21,11 @@ export function parkDistanceKm(park: Park, origin: Point): number | null {
 
 export function archaeologyDistanceKm(site: ArchaeologySite, origin: Point): number | null {
   return distance(origin, { lat: site.lat, lon: site.lon })
+}
+
+export function trackDistanceKm(track: Track, origin: Point): number | null {
+  if (!track.mapped || !Number.isFinite(track.lat) || !Number.isFinite(track.lon)) return null
+  return distance(origin, { lat: track.lat as number, lon: track.lon as number })
 }
 
 export function sortByName<T>(items: readonly T[], nameOf: (item: T) => string): T[] {
