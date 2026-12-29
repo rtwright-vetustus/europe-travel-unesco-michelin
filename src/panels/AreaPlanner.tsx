@@ -12,6 +12,7 @@ import {
   type Listing,
   type Stop,
 } from '../data/area'
+import { ARCHAEOLOGY_ERA_LABELS, type ArchaeologySite } from '../data/archaeologyTypes'
 import { cachedGuides, findLocal, findLocalFeatures } from '../data/areaGuide'
 import {
   getPreferredRoutingPoint,
@@ -37,9 +38,11 @@ type Props = {
   sites: Site[]
   matches: (Site & { distance: number })[]
   parks: (Park & { distance: number })[]
+  archaeology: (ArchaeologySite & { distance: number })[]
   localFeatures?: readonly LocalFeature[]
   parkStatus: string
   siteStatus: string
+  archaeologyStatus: string
   online?: boolean
   offlinePacks?: readonly PublicRegionPack[]
   offlineEstimate?: PackSizeEstimate | null
@@ -54,6 +57,7 @@ type Props = {
   onClose: () => void
   onSite: (id: string) => void
   onPark: (id: string) => void
+  onArchaeology: (id: string) => void
 }
 
 const tripKey = 'wright.travel.stops.v1'
@@ -103,7 +107,7 @@ function ChooseArea({ sites, onArea, onPick, siteStatus, active: visible }: Prop
 
   return <div className="planner-body">
     <h2>Where are you headed?</h2>
-    <p className="meta">Choose a base to find UNESCO sites, parks, restaurants and hotels nearby.</p>
+    <p className="meta">Choose a base to find UNESCO sites, archaeological sites, parks, restaurants and hotels nearby.</p>
     <div className="base-actions">
       <button className="primary" onClick={() => { setLocation(''); onPick() }}><Icon name="pin" size={17} />Pick on map</button>
       <button onClick={locate} disabled={location === 'Finding your location…'}><Icon name="target" size={17} />Near me</button>
@@ -185,10 +189,11 @@ function TripList({ trip }: { trip: Trip }) {
 
 const sections = [
   ['UNESCO', 'heritage'],
+  ['Archaeology', 'archaeology'],
+  ['Parks', 'park'],
   ['Access', 'pin'],
   ['Food', 'food'],
   ['Hotels', 'bed'],
-  ['Parks', 'park'],
 ] as const
 
 function localFeatureCategoryLabel(kind: LocalFeature['kind']): string {
@@ -205,9 +210,11 @@ function Overview({
   sites,
   matches,
   parks,
+  archaeology,
   localFeatures = [],
   parkStatus,
   siteStatus,
+  archaeologyStatus,
   online = true,
   offlinePacks = [],
   offlineEstimate = null,
@@ -220,6 +227,7 @@ function Overview({
   onArea,
   onSite,
   onPark,
+  onArchaeology,
   trip,
 }: Props & { area: Area; trip: Trip }) {
   const [tab, setTab] = useState<string>('UNESCO')
@@ -304,12 +312,13 @@ function Overview({
   const cityOnlySuggestions = splitGuide.cityOnly
   const counts = [
     siteStatus ? '—' : matches.length,
+    archaeologyStatus ? '—' : archaeology.length,
+    parkStatus ? '—' : parks.length,
     nearbyAccess.length || (liveAccess ? 0 : '—'),
     ...['Restaurant', 'Hotel'].map((type) => {
       const total = guide.filter((item) => item.kind === type).length + Math.min(12, local?.filter((item) => item.kind === type).length ?? 0)
       return total || (status || !local ? '—' : 0)
     }),
-    parkStatus ? '—' : parks.length,
   ]
   function listing(item: Listing) {
     const isConfirmed = item.coordinatePrecision === 'confirmed' || Boolean(item.point)
@@ -532,6 +541,30 @@ function Overview({
       <p className="meta">
         Local features © <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a> (ODbL 1.0).
       </p>
+    </>}
+    {tab === 'Archaeology' && <>
+      <h3>Archaeological sites</h3>
+      <p className="meta" role="status">{archaeologyStatus || (archaeology.length
+        ? `${archaeology.length} archaeological ${archaeology.length === 1 ? 'site' : 'sites'} within ${area.km} km, ordered by tier then straight-line distance.`
+        : 'No archaeological sites within this radius. Try a larger radius or a different base.')}</p>
+      {archaeology.slice(0, 80).map((site) => {
+        const erasLabel = site.eras.length
+          ? site.eras.map((era) => ARCHAEOLOGY_ERA_LABELS[era] ?? era).join(' · ')
+          : ARCHAEOLOGY_ERA_LABELS.other
+        const url = site.wikipediaUrl || `https://www.wikidata.org/wiki/${encodeURIComponent(site.id)}`
+        return <div className="stop-row" key={site.id}>
+          <button className="stop-copy" onClick={() => onArchaeology(site.id)}>
+            <span className={`arch-tier-badge arch-tier-${site.tier}`}>Tier {site.tier}</span>
+            <span>{site.name}
+              <small>{formatKm(site.distance)} · {site.country} · {erasLabel}</small>
+            </span>
+          </button>
+          <Save trip={trip} stop={{ key: `arch:${site.id}`, name: site.name, kind: 'Archaeology', point: { lat: site.lat, lon: site.lon }, url }} />
+        </div>
+      })}
+      {archaeology.length > 80 && (
+        <p className="meta">Showing the top 80 of {archaeology.length.toLocaleString()} archaeological sites in this radius.</p>
+      )}
     </>}
     {tab === 'Parks' && <>
       <h3>National parks</h3>

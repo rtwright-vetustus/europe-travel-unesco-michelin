@@ -1,14 +1,18 @@
 import type { GeoJSONSource, Map as MapLibreMap } from 'maplibre-gl'
 import { anchorComponent, circle, type Area } from '../data/area.ts'
+import { filterVisibleArchaeologyForZoom } from '../data/archaeologyFilters.ts'
+import type { ArchaeologySite } from '../data/archaeologyTypes.ts'
 import { localFeaturesToGeoJSON, type LocalFeature } from '../data/localFeatures.ts'
 import type { FeatureCollection, Park } from '../data/loadParks'
 import type { Site } from '../data/types'
 import type { VerifiedPropertyGeometry } from './framing'
 import {
+  ARCHAEOLOGY_COLOR,
   CATEGORY_COLOR,
   CLUSTER_COLOR,
   DANGER_COLOR,
   PARK_COLOR,
+  SELECTED_ACCENT_COLOR,
   classifySiteSymbol,
   symbolIconId,
 } from './symbols.ts'
@@ -27,11 +31,13 @@ export const PARK_AREA_HIT_LAYERS = [
   'park-osm-fill',
   'park-osm-outline',
 ] as const
+export const ARCHAEOLOGY_HIT_LAYERS = ['archaeology-points', 'archaeology-clusters'] as const
 
 export const INTERACTIVE_LAYERS = [
   ...SITE_HIT_LAYERS,
   ...PARK_POINT_HIT_LAYERS,
   ...PARK_AREA_HIT_LAYERS,
+  ...ARCHAEOLOGY_HIT_LAYERS,
 ] as const
 
 export function siteCollection(sites: Site[], selectedId: string): FeatureCollection {
@@ -98,12 +104,40 @@ export function componentCollection(
   return { type: 'FeatureCollection', features }
 }
 
+export function archaeologyCollection(
+  sites: readonly ArchaeologySite[],
+  selectedId: string,
+  zoom: number,
+  showSites: boolean,
+): FeatureCollection {
+  const visible = filterVisibleArchaeologyForZoom(sites, zoom, showSites)
+  return {
+    type: 'FeatureCollection',
+    features: visible.map((site) => ({
+      type: 'Feature' as const,
+      geometry: {
+        type: 'Point' as const,
+        coordinates: [site.lon, site.lat],
+      },
+      properties: {
+        id: site.id,
+        name: site.name,
+        country: site.country,
+        tier: site.tier,
+        selected: site.id === selectedId ? 1 : 0,
+      },
+    })),
+  }
+}
+
 export function selectedLabelCollection(
   sites: Site[],
   selectedId: string,
   selectedComponentIndex: number | null,
   parks: Park[],
   selectedParkId: string,
+  archaeology: readonly ArchaeologySite[] = [],
+  selectedArchaeologyId = '',
 ): FeatureCollection {
   const features: FeatureCollection['features'] = []
 
@@ -164,6 +198,17 @@ export function selectedLabelCollection(
           coordinates: [park.representative.lon, park.representative.lat],
         },
         properties: { label: park.nameEnglish || park.name, kind: 'park', id: park.id },
+      })
+    }
+  }
+
+  if (selectedArchaeologyId) {
+    const archSite = archaeology.find((item) => item.id === selectedArchaeologyId)
+    if (archSite && Number.isFinite(archSite.lat) && Number.isFinite(archSite.lon)) {
+      features.push({
+        type: 'Feature',
+        geometry: { type: 'Point', coordinates: [archSite.lon, archSite.lat] },
+        properties: { label: archSite.name, kind: 'archaeology', id: archSite.id },
       })
     }
   }
@@ -247,6 +292,13 @@ export function mountOverlays(map: MapLibreMap): void {
     cluster: true,
     clusterRadius: 46,
     clusterMaxZoom: 5,
+  })
+  addSourceIfMissing(map, 'archaeology', {
+    type: 'geojson',
+    data: EMPTY_COLLECTION,
+    cluster: true,
+    clusterRadius: 42,
+    clusterMaxZoom: 8.5,
   })
   addSourceIfMissing(map, 'sites', {
     type: 'geojson',
@@ -435,6 +487,62 @@ export function mountOverlays(map: MapLibreMap): void {
       'icon-image': PARK_ICON_BASE,
       'icon-size': ['interpolate', ['linear'], ['zoom'], 3, 0.7, 8, 0.9, 13, 1.05],
       'icon-allow-overlap': true,
+    },
+  })
+
+  // 3b. Archaeological sites (tiered clustered overlay)
+  addLayerIfMissing(map, {
+    id: 'archaeology-clusters',
+    type: 'circle',
+    source: 'archaeology',
+    filter: ['has', 'point_count'],
+    paint: {
+      'circle-color': ARCHAEOLOGY_COLOR,
+      'circle-radius': ['step', ['get', 'point_count'], 14, 20, 18, 80, 23],
+      'circle-stroke-width': 2,
+      'circle-stroke-color': '#fffefa',
+    },
+  })
+  addLayerIfMissing(map, {
+    id: 'archaeology-cluster-count',
+    type: 'symbol',
+    source: 'archaeology',
+    filter: ['has', 'point_count'],
+    layout: {
+      'text-field': '{point_count_abbreviated}',
+      'text-font': ['Noto Sans Bold'],
+      'text-size': 12,
+      'text-allow-overlap': true,
+    },
+    paint: { 'text-color': '#fffefa' },
+  })
+  addLayerIfMissing(map, {
+    id: 'archaeology-points',
+    type: 'circle',
+    source: 'archaeology',
+    filter: ['!', ['has', 'point_count']],
+    layout: {
+      'circle-sort-key': [
+        '+',
+        ['get', 'tier'],
+        ['case', ['==', ['get', 'selected'], 1], 10, 0],
+      ],
+    },
+    paint: {
+      'circle-color': ARCHAEOLOGY_COLOR,
+      'circle-radius': [
+        'case',
+        ['==', ['get', 'selected'], 1],
+        ['match', ['get', 'tier'], 5, 13, 4, 11, 3, 9.5, 2, 8, 7],
+        ['match', ['get', 'tier'], 5, 10.5, 4, 8.5, 3, 7, 2, 5.5, 4.5],
+      ],
+      'circle-stroke-color': [
+        'case',
+        ['==', ['get', 'selected'], 1],
+        SELECTED_ACCENT_COLOR,
+        '#fffefa',
+      ],
+      'circle-stroke-width': ['case', ['==', ['get', 'selected'], 1], 3, 1.8],
     },
   })
 
@@ -749,6 +857,9 @@ export type OverlayDataPayload = {
   parkOutlines: FeatureCollection
   parkTrails: FeatureCollection
   selectedParkId: string
+  archaeology: ArchaeologySite[]
+  selectedArchaeologyId: string
+  showSites: boolean
   area: Area | null
   measurementData: FeatureCollection
   verifiedGeometries: VerifiedPropertyGeometry[]
@@ -783,12 +894,24 @@ export function syncOverlayData(map: MapLibreMap, payload: OverlayDataPayload): 
       payload.selectedComponentIndex,
       payload.parks,
       payload.selectedParkId,
+      payload.archaeology,
+      payload.selectedArchaeologyId,
     ),
   )
   setSourceData(map, 'parks', payload.parkPolygons)
   setSourceData(map, 'park-points', payload.parkPoints)
   setSourceData(map, 'park-osm-outlines', payload.parkOutlines)
   setSourceData(map, 'park-trails', payload.selectedParkId ? payload.parkTrails : EMPTY_COLLECTION)
+  setSourceData(
+    map,
+    'archaeology',
+    archaeologyCollection(
+      payload.archaeology,
+      payload.selectedArchaeologyId,
+      payload.zoom,
+      payload.showSites,
+    ),
+  )
   setSourceData(map, 'search-area', areaCollection(payload.area))
   setSourceData(map, 'active-route', payload.activeRouteData ?? EMPTY_COLLECTION)
   setSourceData(map, 'measurement', payload.measurementData)
@@ -817,6 +940,7 @@ export type OverlayVisibilityState = {
   zoom: number
   showSites: boolean
   showParks: boolean
+  showArchaeology: boolean
   showLocalFeatures?: boolean
   selectedParkId: string
 }
@@ -828,7 +952,7 @@ function setVisible(map: MapLibreMap, layerId: string, visible: boolean) {
 }
 
 export function syncOverlayVisibility(map: MapLibreMap, state: OverlayVisibilityState): void {
-  const { zoom, showSites, showParks, showLocalFeatures = true, selectedParkId } = state
+  const { zoom, showSites, showParks, showArchaeology, showLocalFeatures = true, selectedParkId } = state
   const showSiteOverview = showSites && zoom < 6.5
   const showSiteComponents = showSites && zoom >= 6.5
   const showParkClusters = showParks && zoom < 6
@@ -856,6 +980,9 @@ export function syncOverlayVisibility(map: MapLibreMap, state: OverlayVisibility
   setVisible(map, 'park-osm-fill', showParkPolygons)
   setVisible(map, 'park-osm-outline', showParkPolygons)
   setVisible(map, 'park-trails', showParks && Boolean(selectedParkId))
+  setVisible(map, 'archaeology-clusters', showArchaeology)
+  setVisible(map, 'archaeology-cluster-count', showArchaeology)
+  setVisible(map, 'archaeology-points', showArchaeology)
 
   setVisible(map, 'verified-boundary-buffer-fill', showSites)
   setVisible(map, 'verified-boundary-buffer', showSites)
@@ -868,7 +995,7 @@ export function syncOverlayVisibility(map: MapLibreMap, state: OverlayVisibility
   setVisible(map, 'local-feature-points', showLocalFeatures)
   setVisible(map, 'local-feature-labels', showLocalFeatures)
 
-  setVisible(map, 'selected-destination-label', showSites || showParks)
+  setVisible(map, 'selected-destination-label', showSites || showParks || showArchaeology)
 }
 
 export { DANGER_COLOR }

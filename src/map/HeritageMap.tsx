@@ -10,9 +10,10 @@ import type { GeoJSONSource, MapMouseEvent } from 'maplibre-gl'
 import workerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?worker&url'
 import 'maplibre-gl/dist/maplibre-gl.css'
 import './map.css'
+import type { ArchaeologySite } from '../data/archaeologyTypes'
 import type { FeatureCollection, Park } from '../data/loadParks'
 import type { LocalFeature } from '../data/localFeatures'
-import type { MapView, Site } from '../data/types'
+import type { Dataset, MapView, Site } from '../data/types'
 import { viewBounds } from '../data/filters'
 import { circle, type Area, type Point } from '../data/area'
 import { computeRouteBounds, routeToGeoJSON, type PlannedRoute } from '../data/routing'
@@ -20,6 +21,7 @@ import { registerPmtilesMapLibreProtocol } from '../offline/pmtilesProtocol'
 import type { OfflineStyleBuildResult } from '../offline/protomapsStyle'
 import { Icon } from '../Icon'
 import {
+  computeArchaeologyFraming,
   computeMapPadding,
   computeParkFraming,
   computeSiteFraming,
@@ -40,7 +42,7 @@ import {
   type PreviewTarget,
 } from './MapPreviewCard'
 import {
-  INTERACTIVE_LAYERS,
+  ARCHAEOLOGY_HIT_LAYERS,
   PARK_AREA_HIT_LAYERS,
   PARK_POINT_HIT_LAYERS,
   SITE_HIT_LAYERS,
@@ -87,9 +89,14 @@ type Props = {
   parkFitOutlines: FeatureCollection
   parkTrails: FeatureCollection
   selectedParkId: string
+  archaeology: ArchaeologySite[]
+  selectedArchaeologyId: string
+  activeDataset: Dataset
   showSites: boolean
   showParks: boolean
+  showArchaeology: boolean
   onSelectPark: (id: string) => void
+  onSelectArchaeology: (id: string) => void
   area: Area | null
   onPick?: (point: Point) => void
   cancelPick: () => void
@@ -160,9 +167,14 @@ export function HeritageMap({
   parkFitOutlines,
   parkTrails,
   selectedParkId,
+  archaeology,
+  selectedArchaeologyId,
+  activeDataset,
   showSites,
   showParks,
+  showArchaeology,
   onSelectPark,
+  onSelectArchaeology,
   area,
   onPick,
   cancelPick,
@@ -238,14 +250,18 @@ export function HeritageMap({
   // Latest-value refs for MapLibre event handlers
   const onSelectRef = useRef(onSelect)
   const onSelectParkRef = useRef(onSelectPark)
+  const onSelectArchaeologyRef = useRef(onSelectArchaeology)
   const pickRef = useRef(onPick)
   const measuringRef = useRef(activeMeasuring)
   const isExpandedRef = useRef(isExpanded)
   const showParksRef = useRef(showParks)
   const showSitesRef = useRef(showSites)
+  const showArchaeologyRef = useRef(showArchaeology)
+  const activeDatasetRef = useRef<Dataset>(activeDataset)
   const sitesByIdRef = useRef(sitesById)
   const fitSitesRef = useRef(fitSites)
   const parksRef = useRef(parks)
+  const archaeologyRef = useRef(archaeology)
   const parkFitOutlinesRef = useRef(parkFitOutlines)
   const verifiedGeometriesRef = useRef(verifiedGeometries)
   const effective3DRef = useRef(effective3D)
@@ -260,13 +276,16 @@ export function HeritageMap({
     parkOutlines,
     parkTrails,
     selectedParkId,
+    archaeology,
+    selectedArchaeologyId,
+    showSites,
     area,
     measurementData: measurementGeoJSON,
     verifiedGeometries: verifiedList,
     localFeatures,
     activeRouteData: routeGeoJSON,
   })
-  const visibilityRef = useRef({ showSites, showParks, showLocalFeatures, selectedParkId })
+  const visibilityRef = useRef({ showSites, showParks, showArchaeology, showLocalFeatures, selectedParkId })
 
   // Camera lifecycle refs
   const cameraHoldRef = useRef(false)
@@ -275,6 +294,7 @@ export function HeritageMap({
   const prevSiteRef = useRef(selectedId)
   const prevComponentIndexRef = useRef<number | null>(selectedComponentIndex)
   const prevParkRef = useRef(selectedParkId)
+  const prevArchRef = useRef(selectedArchaeologyId)
   const prevRegionFitKeyRef = useRef(regionFitKey)
   const prevAreaSigRef = useRef(areaSignature(area))
   const currentStyleRef = useRef<BaseStyleId>(baseStyle)
@@ -286,14 +306,18 @@ export function HeritageMap({
   useEffect(() => {
     onSelectRef.current = onSelect
     onSelectParkRef.current = onSelectPark
+    onSelectArchaeologyRef.current = onSelectArchaeology
     pickRef.current = onPick
     measuringRef.current = activeMeasuring
     isExpandedRef.current = isExpanded
     showParksRef.current = showParks
     showSitesRef.current = showSites
+    showArchaeologyRef.current = showArchaeology
+    activeDatasetRef.current = activeDataset
     sitesByIdRef.current = sitesById
     fitSitesRef.current = fitSites
     parksRef.current = parks
+    archaeologyRef.current = archaeology
     parkFitOutlinesRef.current = parkFitOutlines
     verifiedGeometriesRef.current = verifiedGeometries
     effective3DRef.current = effective3D
@@ -308,26 +332,33 @@ export function HeritageMap({
       parkOutlines,
       parkTrails,
       selectedParkId,
+      archaeology,
+      selectedArchaeologyId,
+      showSites,
       area,
       measurementData: measurementGeoJSON,
       verifiedGeometries: verifiedList,
       localFeatures,
       activeRouteData: routeGeoJSON,
     }
-    visibilityRef.current = { showSites, showParks, showLocalFeatures, selectedParkId }
+    visibilityRef.current = { showSites, showParks, showArchaeology, showLocalFeatures, selectedParkId }
   }, [
     onSelect,
     onSelectPark,
+    onSelectArchaeology,
     onPick,
     activeMeasuring,
     isExpanded,
     showParks,
     showSites,
+    showArchaeology,
     showLocalFeatures,
+    activeDataset,
     sites,
     sitesById,
     fitSites,
     parks,
+    archaeology,
     parkPolygons,
     parkPoints,
     parkOutlines,
@@ -336,6 +367,7 @@ export function HeritageMap({
     selectedId,
     selectedComponentIndex,
     selectedParkId,
+    selectedArchaeologyId,
     area,
     measurementGeoJSON,
     verifiedList,
@@ -592,8 +624,10 @@ export function HeritageMap({
       const siteLayers = SITE_HIT_LAYERS.filter((id) => map.getLayer(id))
       const parkPointLayers = PARK_POINT_HIT_LAYERS.filter((id) => map.getLayer(id))
       const parkAreaLayers = PARK_AREA_HIT_LAYERS.filter((id) => map.getLayer(id))
+      const archLayers = ARCHAEOLOGY_HIT_LAYERS.filter((id) => map.getLayer(id))
 
-      if (showSitesRef.current && siteLayers.length) {
+      const tryHitSites = async (): Promise<boolean> => {
+        if (!showSitesRef.current || !siteLayers.length) return false
         const siteHits = map.queryRenderedFeatures(event.point, { layers: siteLayers })
         const cluster = siteHits.find((feature) => feature.properties?.cluster_id != null)
         if (cluster && cluster.geometry.type === 'Point') {
@@ -605,7 +639,7 @@ export function HeritageMap({
             zoom,
             duration: prefersReducedMotion() ? 0 : 280,
           })
-          return
+          return true
         }
 
         const hit = siteHits.find((feature) => feature.properties?.id)
@@ -632,45 +666,83 @@ export function HeritageMap({
                 y: projected.y,
                 trigger: 'tap',
               })
-              return
+              return true
             }
           }
 
           setPreview(null)
           onSelectRef.current(siteId)
-          return
+          return true
         }
+        return false
       }
 
-      if (showParksRef.current && parkPointLayers.length) {
-        const parkHits = map.queryRenderedFeatures(event.point, { layers: parkPointLayers })
-        const cluster = parkHits.find((feature) => feature.properties?.cluster_id != null)
+      const tryHitArchaeology = async (): Promise<boolean> => {
+        if (!showArchaeologyRef.current || !archLayers.length) return false
+        const archHits = map.queryRenderedFeatures(event.point, { layers: archLayers })
+        const cluster = archHits.find((feature) => feature.properties?.cluster_id != null)
         if (cluster && cluster.geometry.type === 'Point') {
-          const source = map.getSource('park-points') as GeoJSONSource
+          const source = map.getSource('archaeology') as GeoJSONSource
           const zoom = await source.getClusterExpansionZoom(Number(cluster.properties?.cluster_id))
+          setClusterTooltip(null)
           map.easeTo({
             center: cluster.geometry.coordinates as [number, number],
             zoom,
             duration: prefersReducedMotion() ? 0 : 280,
           })
-          return
+          return true
         }
-        const parkId = parkHits.find((feature) => feature.properties?.id)?.properties?.id
-        if (parkId) {
+        const archId = archHits.find((feature) => feature.properties?.id)?.properties?.id
+        if (archId) {
           setPreview(null)
-          onSelectParkRef.current(String(parkId))
-          return
+          onSelectArchaeologyRef.current(String(archId))
+          return true
         }
+        return false
       }
 
-      if (showParksRef.current && parkAreaLayers.length) {
-        const parkHits = map.queryRenderedFeatures(event.point, { layers: parkAreaLayers })
-        const parkId = parkHits.find((feature) => feature.properties?.id)?.properties?.id
-        if (parkId) {
-          setPreview(null)
-          onSelectParkRef.current(String(parkId))
-          return
+      const tryHitParks = async (): Promise<boolean> => {
+        if (!showParksRef.current) return false
+        if (parkPointLayers.length) {
+          const parkHits = map.queryRenderedFeatures(event.point, { layers: parkPointLayers })
+          const cluster = parkHits.find((feature) => feature.properties?.cluster_id != null)
+          if (cluster && cluster.geometry.type === 'Point') {
+            const source = map.getSource('park-points') as GeoJSONSource
+            const zoom = await source.getClusterExpansionZoom(Number(cluster.properties?.cluster_id))
+            map.easeTo({
+              center: cluster.geometry.coordinates as [number, number],
+              zoom,
+              duration: prefersReducedMotion() ? 0 : 280,
+            })
+            return true
+          }
+          const parkId = parkHits.find((feature) => feature.properties?.id)?.properties?.id
+          if (parkId) {
+            setPreview(null)
+            onSelectParkRef.current(String(parkId))
+            return true
+          }
         }
+        if (parkAreaLayers.length) {
+          const parkHits = map.queryRenderedFeatures(event.point, { layers: parkAreaLayers })
+          const parkId = parkHits.find((feature) => feature.properties?.id)?.properties?.id
+          if (parkId) {
+            setPreview(null)
+            onSelectParkRef.current(String(parkId))
+            return true
+          }
+        }
+        return false
+      }
+
+      const order: Dataset[] = [
+        activeDatasetRef.current,
+        ...(['sites', 'archaeology', 'parks'] as const).filter((item) => item !== activeDatasetRef.current),
+      ]
+      for (const datasetKey of order) {
+        if (datasetKey === 'sites' && (await tryHitSites())) return
+        if (datasetKey === 'archaeology' && (await tryHitArchaeology())) return
+        if (datasetKey === 'parks' && (await tryHitParks())) return
       }
 
       setPreview(null)
@@ -734,7 +806,11 @@ export function HeritageMap({
       setClusterTooltip(null)
       setPreview((current) => (current?.trigger === 'hover' ? null : current))
 
-      const interactive = INTERACTIVE_LAYERS.filter((id) => map.getLayer(id))
+      const visibleInteractive: string[] = []
+      if (showSitesRef.current) visibleInteractive.push(...SITE_HIT_LAYERS)
+      if (showParksRef.current) visibleInteractive.push(...PARK_POINT_HIT_LAYERS, ...PARK_AREA_HIT_LAYERS)
+      if (showArchaeologyRef.current) visibleInteractive.push(...ARCHAEOLOGY_HIT_LAYERS)
+      const interactive = visibleInteractive.filter((id) => map.getLayer(id))
       const anyHit = interactive.length
         ? map.queryRenderedFeatures(event.point, { layers: interactive }).length > 0
         : false
@@ -804,10 +880,12 @@ export function HeritageMap({
 
     const sync = () => {
       if (!map.getSource('sites')) return
+      const zoom = map.getZoom()
       syncOverlayData(map, {
         ...overlayPayloadRef.current,
-        zoom: map.getZoom(),
+        zoom,
       })
+      syncOverlayVisibility(map, { ...visibilityRef.current, zoom })
     }
 
     if (map.getSource('sites')) sync()
@@ -825,6 +903,11 @@ export function HeritageMap({
     parkOutlines,
     parkTrails,
     selectedParkId,
+    archaeology,
+    selectedArchaeologyId,
+    showSites,
+    showParks,
+    showArchaeology,
     area,
     measurementGeoJSON,
     verifiedList,
@@ -832,7 +915,7 @@ export function HeritageMap({
     routeGeoJSON,
   ])
 
-  // Zoom-band overlay visibility & component source updates
+  // Zoom-band overlay visibility & component/archaeology source updates
   useEffect(() => {
     const map = mapRef.current
     if (!map) return
@@ -841,11 +924,11 @@ export function HeritageMap({
     const update = () => {
       if (!map.getSource('components')) return
       const zoom = map.getZoom()
-      const band = zoom < 6 ? 0 : zoom < 6.5 ? 1 : 2
+      const band = zoom < 6 ? 0 : zoom < 6.5 ? 1 : zoom < 9 ? 2 : 3
       if (band === currentBand) return
       currentBand = band
       syncOverlayData(map, { ...overlayPayloadRef.current, zoom })
-      syncOverlayVisibility(map, { zoom, showSites, showParks, showLocalFeatures, selectedParkId })
+      syncOverlayVisibility(map, { zoom, showSites, showParks, showArchaeology, showLocalFeatures, selectedParkId })
     }
 
     if (map.getSource('sites')) {
@@ -853,6 +936,7 @@ export function HeritageMap({
         zoom: map.getZoom(),
         showSites,
         showParks,
+        showArchaeology,
         showLocalFeatures,
         selectedParkId,
       })
@@ -865,7 +949,18 @@ export function HeritageMap({
       map.off('load', update)
       map.off('zoomend', update)
     }
-  }, [sites, selectedId, selectedComponentIndex, selectedParkId, showSites, showParks, showLocalFeatures])
+  }, [
+    sites,
+    selectedId,
+    selectedComponentIndex,
+    selectedParkId,
+    archaeology,
+    selectedArchaeologyId,
+    showSites,
+    showParks,
+    showArchaeology,
+    showLocalFeatures,
+  ])
 
   // Fit active planned/saved route when explicitly requested
   const prevRouteFitKeyRef = useRef(routeFitKey)
@@ -917,6 +1012,24 @@ export function HeritageMap({
         if (target) {
           fittedViewRef.current = view
           fittedSelectionRef.current = `park:${selectedPark.id}`
+          cameraHoldRef.current = false
+          map.fitBounds(
+            [
+              [target.bounds.west, target.bounds.south],
+              [target.bounds.east, target.bounds.north],
+            ],
+            { padding, maxZoom: target.maxZoom, duration },
+          )
+          return
+        }
+      }
+
+      const selectedArch = archaeologyRef.current.find((site) => site.id === selectedArchaeologyId)
+      if (selectedArch) {
+        const target = computeArchaeologyFraming(selectedArch)
+        if (target) {
+          fittedViewRef.current = view
+          fittedSelectionRef.current = `arch:${selectedArch.id}`
           cameraHoldRef.current = false
           map.fitBounds(
             [
@@ -997,16 +1110,19 @@ export function HeritageMap({
       )
     }
 
-    const hadSelection = Boolean(prevSiteRef.current || prevParkRef.current)
-    const hasSelection = Boolean(selectedId || selectedParkId)
+    const hadSelection = Boolean(prevSiteRef.current || prevParkRef.current || prevArchRef.current)
+    const hasSelection = Boolean(selectedId || selectedParkId || selectedArchaeologyId)
     const desiredSelectionKey = selectedParkId
       ? `park:${selectedParkId}`
-      : selectedId
-        ? `site:${selectedId}:${selectedComponentIndex ?? 'all'}`
-        : ''
+      : selectedArchaeologyId
+        ? `arch:${selectedArchaeologyId}`
+        : selectedId
+          ? `site:${selectedId}:${selectedComponentIndex ?? 'all'}`
+          : ''
     const selectionChanged =
       prevSiteRef.current !== selectedId ||
       prevParkRef.current !== selectedParkId ||
+      prevArchRef.current !== selectedArchaeologyId ||
       prevComponentIndexRef.current !== selectedComponentIndex
     const needsDeepLinkFit = Boolean(desiredSelectionKey && fittedSelectionRef.current !== desiredSelectionKey)
     const regionFitRequested = prevRegionFitKeyRef.current !== regionFitKey
@@ -1020,7 +1136,7 @@ export function HeritageMap({
     if (regionFitRequested || areaChanged || viewChanged || needsDeepLinkFit) {
       cameraHoldRef.current = false
     } else if (hadSelection && !hasSelection) {
-      // Returning from site/park detail preserves current camera and active area
+      // Returning from site/park/archaeology detail preserves current camera and active area
       cameraHoldRef.current = true
       fittedSelectionRef.current = ''
     } else if (hasSelection && selectionChanged) {
@@ -1030,6 +1146,7 @@ export function HeritageMap({
     prevSiteRef.current = selectedId
     prevComponentIndexRef.current = selectedComponentIndex
     prevParkRef.current = selectedParkId
+    prevArchRef.current = selectedArchaeologyId
 
     const duration = prefersReducedMotion() ? 0 : 320
     const shouldFit =
@@ -1068,8 +1185,10 @@ export function HeritageMap({
     selectedId,
     selectedComponentIndex,
     selectedParkId,
+    selectedArchaeologyId,
     fitSites,
     parks,
+    archaeology,
     parkFitOutlines,
     regionFitKey,
     area,

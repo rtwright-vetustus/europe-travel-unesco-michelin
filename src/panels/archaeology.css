@@ -1,5 +1,5 @@
 .arch-list-wrap {
-  --arch-bronze: #7c4d12;
+  --arch-bronze: var(--archaeology, #7c4d12);
   --arch-bronze-soft: #f6ead6;
   --arch-bronze-border: #cfa568;
   display: flex;

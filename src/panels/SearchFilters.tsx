@@ -1,5 +1,11 @@
 import { useState } from 'react'
 import { Icon } from '../Icon'
+import {
+  ARCHAEOLOGY_ERA_LABELS,
+  DEFAULT_ARCHAEOLOGY_MIN_TIER,
+  type ArchaeologyEra,
+  type ArchaeologyTier,
+} from '../data/archaeologyTypes'
 import type { Dataset, Filters } from '../data/types'
 
 type Props = {
@@ -11,13 +17,23 @@ type Props = {
   onChange: (patch: Partial<Filters>) => void
 }
 
+const ARCH_ERAS: readonly ArchaeologyEra[] = ['prehistoric', 'greek', 'roman', 'other']
+
 export function SearchFilters({ dataset, filters, countries, yearMin, yearMax, onChange }: Props) {
   const [expanded, setExpanded] = useState(false)
   const parks = dataset === 'parks'
-  const country = parks ? filters.parkCountry : filters.country
-  const query = parks ? filters.parkQ : filters.q
-  const count = parks ? Number(Boolean(country)) :
-    [country, filters.category, filters.yearFrom, filters.yearTo, filters.danger].filter(Boolean).length
+  const archaeology = dataset === 'archaeology'
+  const country = parks ? filters.parkCountry : archaeology ? filters.archCountry : filters.country
+  const query = parks ? filters.parkQ : archaeology ? filters.archQ : filters.q
+  const count = parks
+    ? Number(Boolean(country))
+    : archaeology
+      ? [
+          country,
+          filters.archEra !== 'all',
+          filters.archMinTier !== DEFAULT_ARCHAEOLOGY_MIN_TIER,
+        ].filter(Boolean).length
+      : [country, filters.category, filters.yearFrom, filters.yearTo, filters.danger].filter(Boolean).length
 
   return (
     <form className="filters" onSubmit={(event) => event.preventDefault()}>
@@ -26,10 +42,24 @@ export function SearchFilters({ dataset, filters, countries, yearMin, yearMax, o
           <Icon name="search" />
           <input
             type="search"
-            aria-label={parks ? 'Search parks' : 'Search sites'}
-            placeholder="Name or country"
+            aria-label={
+              parks
+                ? 'Search parks'
+                : archaeology
+                  ? 'Search archaeological sites'
+                  : 'Search sites'
+            }
+            placeholder={archaeology ? 'Name, country, culture, or Pleiades' : 'Name or country'}
             value={query}
-            onChange={(event) => onChange(parks ? { parkQ: event.target.value } : { q: event.target.value })}
+            onChange={(event) =>
+              onChange(
+                parks
+                  ? { parkQ: event.target.value }
+                  : archaeology
+                    ? { archQ: event.target.value }
+                    : { q: event.target.value },
+              )
+            }
           />
         </label>
         <button type="button" className="filter-toggle" aria-expanded={expanded} aria-controls="filter-fields"
@@ -40,14 +70,73 @@ export function SearchFilters({ dataset, filters, countries, yearMin, yearMax, o
       <div className="filter-fields" id="filter-fields" hidden={!expanded}>
       <label className="field">
         <span>Country</span>
-        <select value={country} onChange={(event) => onChange(parks ? { parkCountry: event.target.value } : { country: event.target.value })}>
+        <select
+          value={country}
+          onChange={(event) =>
+            onChange(
+              parks
+                ? { parkCountry: event.target.value }
+                : archaeology
+                  ? { archCountry: event.target.value }
+                  : { country: event.target.value },
+            )
+          }
+        >
           <option value="">All countries</option>
-          {countries.map((country) => (
-            <option key={country} value={country}>{country}</option>
+          {countries.map((item) => (
+            <option key={item} value={item}>{item}</option>
           ))}
         </select>
       </label>
-      {!parks && <>
+      {archaeology && <>
+        <label className="field">
+          <span>Era</span>
+          <select
+            aria-label="Era"
+            value={filters.archEra}
+            onChange={(event) =>
+              onChange({ archEra: event.target.value as Filters['archEra'] })
+            }
+          >
+            <option value="all">All eras</option>
+            {ARCH_ERAS.map((era) => (
+              <option key={era} value={era}>{ARCHAEOLOGY_ERA_LABELS[era]}</option>
+            ))}
+          </select>
+        </label>
+        <label className="field">
+          <span>Minimum tier</span>
+          <select
+            aria-label="Minimum tier"
+            value={String(filters.archMinTier)}
+            onChange={(event) =>
+              onChange({ archMinTier: Number(event.target.value) as ArchaeologyTier })
+            }
+          >
+            <option value="5">Tier 5 only</option>
+            <option value="4">Tier 4–5</option>
+            <option value="3">Tier 3–5 (default)</option>
+            <option value="2">Tier 2–5</option>
+            <option value="1">All tiers (1–5)</option>
+          </select>
+        </label>
+        <div className="danger-field">
+          <button
+            type="button"
+            className="danger-toggle"
+            aria-pressed={filters.archMinTier <= 1}
+            onClick={() =>
+              onChange({
+                archMinTier: filters.archMinTier <= 1 ? DEFAULT_ARCHAEOLOGY_MIN_TIER : 1,
+              })
+            }
+          >
+            <span className="swatch archaeology" />
+            {filters.archMinTier <= 1 ? 'Showing tiers 1–5 (click for 3–5)' : 'Show tiers 1 and 2'}
+          </button>
+        </div>
+      </>}
+      {!parks && !archaeology && <>
       <label className="field">
         <span>Category</span>
         <select value={filters.category} onChange={(event) => onChange({ category: event.target.value })}>

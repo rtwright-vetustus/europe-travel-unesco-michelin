@@ -12,6 +12,9 @@ type Props = {
   onToggleParkLayer: () => void
   parksUnavailable: boolean
   parksSourceLabel?: string
+  archLayer: boolean
+  onToggleArchLayer: () => void
+  archaeologyUnavailable: boolean
   showLocalFeatures: boolean
   onToggleLocalFeatures: () => void
   terrain3d: boolean
@@ -32,6 +35,9 @@ export function MapStyleControls({
   onToggleParkLayer,
   parksUnavailable,
   parksSourceLabel,
+  archLayer,
+  onToggleArchLayer,
+  archaeologyUnavailable,
   showLocalFeatures,
   onToggleLocalFeatures,
   terrain3d,
@@ -93,6 +99,12 @@ export function MapStyleControls({
               <Icon name="park" />National parks
             </button>
           )}
+          <button type="button" className="layer-toggle" aria-pressed={archLayer} onClick={onToggleArchLayer}>
+            <Icon name="archaeology" />Archaeological sites
+          </button>
+          {archaeologyUnavailable ? (
+            <p className="meta">Archaeology data unavailable</p>
+          ) : null}
           <button
             type="button"
             className="layer-toggle"

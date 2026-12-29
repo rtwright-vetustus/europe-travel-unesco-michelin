@@ -12,6 +12,14 @@ import {
   uniqueArchaeologyCountries,
 } from '../src/data/archaeologyFilters.ts'
 import { DEFAULT_ARCHAEOLOGY_FILTERS } from '../src/data/archaeologyTypes.ts'
+import {
+  DEFAULT_FILTERS,
+  activeDataset,
+  archaeologyVisible,
+  filtersFromSearch,
+  parksVisible,
+  searchFromFilters,
+} from '../src/data/filters.ts'
 import { loadArchaeology, MISSING_ARCHAEOLOGY_MESSAGE } from '../src/data/loadArchaeology.ts'
 
 function makeSite(overrides) {
@@ -244,16 +252,31 @@ test('filterArchaeologySites defaults to minTier 3 and supports revealing tiers 
 
 test('filterArchaeologySites keeps archaeology available in North America, Europe, and All views', () => {
   const northAmerica = filterArchaeologySites(fixtures, { ...DEFAULT_ARCHAEOLOGY_FILTERS, minTier: 1 }, 'north-america')
+  // Stage 1 coordinate geography includes Mexico (Teotihuacan Q172613) inside North America.
   assert.deepEqual(
     northAmerica.map((site) => site.id),
-    ['Q237128', 'Q200002', 'Q200003'],
+    ['Q237128', 'Q172613', 'Q200002', 'Q200003'],
   )
 
-  // Teotihuacan (lat 19.69) lies south of the North America view southern bound (24),
-  // but appears in the All view.
-  const allView = filterArchaeologySites(fixtures, { ...DEFAULT_ARCHAEOLOGY_FILTERS, minTier: 1 }, 'all')
-  assert.equal(allView.length, fixtures.length)
+  // Anatolia (Troy Q22647) is outside physical Europe and North America, retained in All view.
+  const troy = makeSite({
+    id: 'Q22647',
+    name: 'Troy',
+    country: 'Türkiye',
+    iso2: 'TR',
+    lat: 39.9575,
+    lon: 26.2389,
+    eras: ['greek', 'roman'],
+    tier: 5,
+  })
+  const withOther = [...fixtures, troy]
+  const europeOnly = filterArchaeologySites(withOther, { ...DEFAULT_ARCHAEOLOGY_FILTERS, minTier: 1 }, 'europe')
+  assert.equal(europeOnly.some((site) => site.id === 'Q22647'), false)
+
+  const allView = filterArchaeologySites(withOther, { ...DEFAULT_ARCHAEOLOGY_FILTERS, minTier: 1 }, 'all')
+  assert.equal(allView.length, withOther.length)
   assert.ok(allView.some((site) => site.id === 'Q172613'))
+  assert.ok(allView.some((site) => site.id === 'Q22647'))
 })
 
 test('filterArchaeologySites supports query (with diacritics and Pleiades names), country, and multi-era filters', () => {
@@ -402,4 +425,38 @@ test('loadArchaeology gracefully handles 404, non-JSON, network errors, and vali
   } finally {
     globalThis.fetch = originalFetch
   }
+})
+
+test('URL state and dataset rules keep archLayer default off and allow archaeology in North America while hiding parks', () => {
+  const defaults = filtersFromSearch('')
+  assert.equal(defaults.dataset, 'sites')
+  assert.equal(defaults.archLayer, false)
+  assert.equal(defaults.archMinTier, 3)
+  assert.equal(defaults.archEra, 'all')
+  assert.equal(archaeologyVisible(defaults), false)
+  assert.equal(searchFromFilters(defaults), '')
+
+  // North America hides parks but allows archaeology
+  const naParks = filtersFromSearch('?view=north-america&dataset=parks&park=101')
+  assert.equal(naParks.dataset, 'sites')
+  assert.equal(naParks.park, '')
+  assert.equal(parksVisible(naParks), false)
+  assert.equal(activeDataset({ ...DEFAULT_FILTERS, view: 'north-america', dataset: 'parks' }), 'sites')
+
+  const naArch = filtersFromSearch(
+    '?view=north-america&dataset=archaeology&archLayer=1&arch=Q237128&archEra=prehistoric&archMinTier=1&archCountry=United+States&archQ=mesa',
+  )
+  assert.equal(naArch.view, 'north-america')
+  assert.equal(naArch.dataset, 'archaeology')
+  assert.equal(activeDataset(naArch), 'archaeology')
+  assert.equal(naArch.archLayer, true)
+  assert.equal(archaeologyVisible(naArch), true)
+  assert.equal(naArch.arch, 'Q237128')
+  assert.equal(naArch.archEra, 'prehistoric')
+  assert.equal(naArch.archMinTier, 1)
+  assert.equal(naArch.archCountry, 'United States')
+  assert.equal(naArch.archQ, 'mesa')
+
+  const roundTrip = filtersFromSearch(searchFromFilters(naArch))
+  assert.deepEqual(roundTrip, naArch)
 })

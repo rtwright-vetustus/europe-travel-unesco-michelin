@@ -1,3 +1,9 @@
+import type {
+  ArchaeologyEra,
+  ArchaeologyTier,
+  PleiadesEnrichment,
+} from './archaeologyTypes.ts'
+
 export type Provenance<T> = {
   value: T
   source: string
@@ -56,17 +62,37 @@ export type SiteEnrichment = {
   wikidataId: string | null
   image: Provenance<ImageValue> | null
   extract: Provenance<ExtractValue> | null
+  pleiadesId?: string | null
+  pleiades?: PleiadesEnrichment | null
+  eras?: ArchaeologyEra[]
+  periods?: string[]
+  cultures?: string[]
+  classes?: string[]
+  tier?: ArchaeologyTier | null
+  sizeScore?: ArchaeologyTier | null
+  materialityScore?: ArchaeologyTier | null
+  tierReasons?: string[]
 }
 
 export type Site = SiteCore & {
   image: Provenance<ImageValue> | null
   extract: Provenance<ExtractValue> | null
   wikidataId: string | null
+  pleiadesId?: string | null
+  pleiades?: PleiadesEnrichment | null
+  eras?: ArchaeologyEra[]
+  periods?: string[]
+  cultures?: string[]
+  classes?: string[]
+  tier?: ArchaeologyTier | null
+  sizeScore?: ArchaeologyTier | null
+  materialityScore?: ArchaeologyTier | null
+  tierReasons?: string[]
 }
 
 export type MapView = 'europe' | 'north-america' | 'all'
 
-export type Dataset = 'sites' | 'parks'
+export type Dataset = 'sites' | 'parks' | 'archaeology'
 
 export type Filters = {
   q: string
@@ -82,6 +108,12 @@ export type Filters = {
   park: string
   parkQ: string
   parkCountry: string
+  arch: string
+  archQ: string
+  archCountry: string
+  archEra: ArchaeologyEra | 'all'
+  archMinTier: ArchaeologyTier
   whLayer: boolean
   parkLayer: boolean
+  archLayer: boolean
 }

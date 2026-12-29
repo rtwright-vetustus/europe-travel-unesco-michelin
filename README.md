@@ -9,7 +9,8 @@ The repository is public and designed to deploy as a static public atlas on Verc
 ### Public assets (`public/` and `dist/`)
 Only cleared public atlas data is stored in `public/data/` and emitted into `dist/`:
 - `public/data/sites.core.json`, `public/data/sites.geojson`, `public/data/components.geojson`, `public/data/ingest-report.json` — World Heritage site metadata and locator coordinates.
-- `public/data/sites.enrichment.json` — Wikipedia extracts (CC BY-SA 4.0) and Wikimedia Commons photo metadata filtered to open, reusable licences (Public Domain, CC0, CC BY, CC BY-SA, FAL, GFDL) with author, licence, and source file URLs.
+- `public/data/sites.enrichment.json` — Wikipedia extracts (CC BY-SA 4.0), Wikimedia Commons photo metadata filtered to open, reusable licences (Public Domain, CC0, CC BY, CC BY-SA, FAL, GFDL) with author, licence, and source file URLs, plus Wikidata era/culture/tier and Pleiades gazetteer enrichment.
+- `public/data/archaeology.core.json`, `public/data/archaeology-report.json` — Prehistoric, Classical Greek, Roman, and other archaeological sites in Europe and North America from Wikidata (CC0), Pleiades (CC BY 3.0), OpenStreetMap (ODbL), and Wikipedia (CC BY-SA 4.0).
 
 ### Restricted / private data (excluded from `public/`, `dist/`, git, and offline packs)
 The following sources are never committed to git, never written to `public/`, never copied into `dist/`, and must be excluded from any downloadable offline packs:
@@ -31,11 +32,21 @@ A Vite build safeguard (`public-boundary-guard` in `vite.config.ts`) fails the b
 
 1. Install dependencies with `npm install`.
 2. Build or refresh the public World Heritage data with `npm run ingest` (or `npm run ingest -- --refresh`).
-3. Start the public atlas locally with `npm run dev`.
-4. Optional private local features (parks, Europeana pictures, MICHELIN Guide lookups):
+3. Build or refresh the archaeological sites dataset and UNESCO period/Pleiades/tier enrichment with `npm run ingest:archaeology` (no API keys required; caches raw downloads under `data/raw/`).
+4. Start the public atlas locally with `npm run dev`.
+5. Optional private local features (parks, Europeana pictures, MICHELIN Guide lookups):
    - Copy `.env.example` to `.env`.
    - Set `PROTECTED_PLANET_TOKEN`, `EUROPEANA_API_KEY`, and `ANAKIN_API_KEY` in `.env`.
    - Ingest European national parks into private storage (`data/private/`) with `npm run ingest:parks` (or `npm run ingest:parks -- --refresh`).
+
+## Archaeological sites and tiering
+
+The archaeological sites layer covers Europe and North America and stays non-blocking if `public/data/archaeology.core.json` is absent. Every site receives two independent 1–5 scores and an overall tier:
+
+- **Size score (1–5)**: derived from Wikidata area (`P2046`, unit-converted to hectares), OpenStreetMap polygon area, or a Wikidata `P31` class proxy (with an optional +1 Pleiades type boost).
+- **Materiality score (1–5)**: derived from UNESCO World Heritage membership, Wikipedia sitelink counts, and national/scheduled heritage designations.
+- **Tier (1–5)**: `round((sizeScore + materialityScore) / 2)`, with floors (`tier >= 4` for UNESCO sites, castles, ancient cities, archaeological landscapes, and limes) and caps (`tier = 1` for findspots and isolated portable finds).
+- **Map & list behaviour**: the archaeology map layer defaults to **off** (`archLayer=0`). When enabled, zoom < 6 displays tiers 4–5, zoom 6–8.9 displays tiers 3–5, zoom ≥ 9 displays all tiers 1–5, marker radius scales with tier, and rows linked to a UNESCO World Heritage site (`unescoId`) are suppressed when the World Heritage layer is visible so overlapping places never draw duplicate markers. The list defaults to minimum tier 3 with a one-click control to reveal tiers 1–2.
 
 ## Vercel deployment and environment variables
 
@@ -64,10 +75,11 @@ To enable private API routes on Vercel, configure **server-side** environment va
 ## Data sources and attribution
 
 - **UNESCO Open Data Hub (`whc001`)**: World Heritage List site facts, criteria, danger status, and component coordinates from [`https://data.unesco.org/explore/dataset/whc001/`](https://data.unesco.org/explore/dataset/whc001/) under [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/). Derived `public/data/sites.*` datasets are published under CC BY-SA 4.0, unused UNESCO site photo URLs (`unescoImageUrl`) are excluded, and each site panel links to the official property page at `https://whc.unesco.org`.
-- **Wikidata**: Coordinates and cross-links under [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/).
-- **Wikipedia**: Site extracts under [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/), with links to each source article.
+- **Wikidata**: Archaeological site records, coordinates, periods, cultures, classes, areas, and cross-links under [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/).
+- **Pleiades**: Ancient place titles, attested/romanized names, place types, and connected places from the [Pleiades](https://pleiades.stoa.org) community (Ancient World Mapping Center, Institute for the Study of the Ancient World, Stoa Consortium, and contributors) under [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/).
+- **Wikipedia**: Site extracts and article links under [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/), with links to each source article.
 - **Wikimedia Commons**: Site photos filtered to open, reusable licences; author, licence link, and Commons file URL are shown on each site panel.
-- **OpenFreeMap / OpenMapTiles / OpenStreetMap**: Basemap tiles and local POI / trail queries. Map data `© OpenStreetMap contributors` ([ODbL](https://www.openstreetmap.org/copyright)), `© OpenMapTiles`, `OpenFreeMap`.
+- **OpenFreeMap / OpenMapTiles / OpenStreetMap**: Basemap tiles, archaeological footprint areas and fill records, and local POI / trail queries. Map data `© OpenStreetMap contributors` ([ODbL](https://www.openstreetmap.org/copyright)), `© OpenMapTiles`, `OpenFreeMap`.
 - **Protected Planet (WDPCA)** *(private only — excluded from public builds and offline packs)*: Non-commercial use only; no redistribution or download access. Displays the required UNEP-WCMC & IUCN citation with release month/year and link to `https://www.protectedplanet.net`.
 - **MICHELIN Guide via Anakin** *(private/local only — excluded from public builds and offline packs)*: Personal, non-commercial viewing only; every listing links to `https://guide.michelin.com`.
 - **Europeana** *(private API route)*: Metadata is CC0; images are filtered to `reusability=open` (Public Domain, CC0, CC BY, CC BY-SA) excluding `previewNoDistribute`, with provider, rights URL, and Europeana record link displayed.

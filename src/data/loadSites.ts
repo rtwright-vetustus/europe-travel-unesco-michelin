@@ -21,6 +21,16 @@ export async function loadSites(): Promise<Site[]> {
       image: more?.image ?? null,
       extract: more?.extract ?? null,
       wikidataId: more?.wikidataId ?? null,
+      pleiadesId: more?.pleiadesId ?? null,
+      pleiades: more?.pleiades ?? null,
+      eras: more?.eras ?? [],
+      periods: more?.periods ?? [],
+      cultures: more?.cultures ?? [],
+      classes: more?.classes ?? [],
+      tier: more?.tier ?? null,
+      sizeScore: more?.sizeScore ?? null,
+      materialityScore: more?.materialityScore ?? null,
+      tierReasons: more?.tierReasons ?? [],
     }
   })
 }

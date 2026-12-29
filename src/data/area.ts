@@ -1,3 +1,4 @@
+import type { ArchaeologySite } from './archaeologyTypes.ts'
 import type { Park } from './loadParks'
 import type { NearbyMichelin } from './loadMichelin'
 import type { Site } from './types'
@@ -8,7 +9,7 @@ export type CoordinatePrecision = 'confirmed' | 'city-only'
 export type Stop = {
   key: string
   name: string
-  kind: 'UNESCO' | 'Park' | 'Restaurant' | 'Hotel'
+  kind: 'UNESCO' | 'Park' | 'Archaeology' | 'Restaurant' | 'Hotel'
   url: string
   city?: string
   point?: Point
@@ -119,6 +120,20 @@ export function parksInArea(parks: Park[], area: Area) {
     const km = distance(area, park.representative)
     return km <= area.km ? [{ ...park, distance: km }] : []
   }).sort((a, b) => a.distance - b.distance)
+}
+
+export function archaeologyInArea(sites: readonly ArchaeologySite[], area: Area) {
+  return sites.flatMap((site) => {
+    if (!Number.isFinite(site.lat) || !Number.isFinite(site.lon)) return []
+    const km = distance(area, { lat: site.lat, lon: site.lon })
+    return km <= area.km ? [{ ...site, distance: km }] : []
+  }).sort((a, b) => {
+    if (b.tier !== a.tier) return b.tier - a.tier
+    if (a.distance !== b.distance) return a.distance - b.distance
+    const byName = a.name.localeCompare(b.name)
+    if (byName !== 0) return byName
+    return a.id.localeCompare(b.id)
+  })
 }
 
 // Only use a cached city if its original lookup point is also in the area.

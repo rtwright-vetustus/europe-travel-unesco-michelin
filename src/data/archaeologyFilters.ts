@@ -1,4 +1,4 @@
-import { viewBounds } from './filters.ts'
+import { classifyCoordinate } from './geography.ts'
 import type {
   ArchaeologyFilterState,
   ArchaeologyPoint,
@@ -27,10 +27,8 @@ function normalizeText(text: string): string {
 
 export function isArchaeologyInView(site: Pick<ArchaeologySite, 'lat' | 'lon'>, view: ArchaeologyView): boolean {
   if (!Number.isFinite(site.lat) || !Number.isFinite(site.lon)) return false
-  const bounds = viewBounds(view)
-  if (!bounds) return true
-  const [[west, south], [east, north]] = bounds
-  return site.lon >= west && site.lon <= east && site.lat >= south && site.lat <= north
+  if (view === 'all') return true
+  return classifyCoordinate({ lat: site.lat, lon: site.lon }) === view
 }
 
 export function filterArchaeologySites(

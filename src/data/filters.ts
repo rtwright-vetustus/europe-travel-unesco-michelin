@@ -1,4 +1,9 @@
 import { anchorComponent, countLocations } from './area.ts'
+import {
+  DEFAULT_ARCHAEOLOGY_MIN_TIER,
+  type ArchaeologyEra,
+  type ArchaeologyTier,
+} from './archaeologyTypes.ts'
 import { componentsForView, statesForView } from './geography.ts'
 import type { Park } from './loadParks.ts'
 import type { Dataset, Filters, MapView, Site } from './types.ts'
@@ -17,8 +22,14 @@ export const DEFAULT_FILTERS: Filters = {
   park: '',
   parkQ: '',
   parkCountry: '',
+  arch: '',
+  archQ: '',
+  archCountry: '',
+  archEra: 'all',
+  archMinTier: DEFAULT_ARCHAEOLOGY_MIN_TIER,
   whLayer: true,
   parkLayer: true,
+  archLayer: false,
 }
 
 export type SiteSummary = {
@@ -31,10 +42,28 @@ export type SiteSummary = {
   unmapped: number
 }
 
+function parseArchEra(raw: string | null): ArchaeologyEra | 'all' {
+  if (raw === 'prehistoric' || raw === 'greek' || raw === 'roman' || raw === 'other') return raw
+  return 'all'
+}
+
+function parseArchMinTier(raw: string | null): ArchaeologyTier {
+  const num = Number(raw)
+  if (num === 1 || num === 2 || num === 3 || num === 4 || num === 5) return num
+  return DEFAULT_ARCHAEOLOGY_MIN_TIER
+}
+
 export function filtersFromSearch(search: string): Filters {
   const params = new URLSearchParams(search)
-  const view = params.get('view')
-  const dataset = params.get('dataset')
+  const rawView = params.get('view')
+  const view: MapView = rawView === 'north-america' || rawView === 'all' ? rawView : 'europe'
+  const rawDataset = params.get('dataset')
+  const dataset: Dataset =
+    rawDataset === 'archaeology'
+      ? 'archaeology'
+      : rawDataset === 'parks' && view !== 'north-america'
+        ? 'parks'
+        : 'sites'
   return {
     q: params.get('q') ?? '',
     country: params.get('country') ?? '',
@@ -43,14 +72,20 @@ export function filtersFromSearch(search: string): Filters {
     yearFrom: params.get('yearFrom') ?? '',
     yearTo: params.get('yearTo') ?? '',
     site: params.get('site') ?? '',
-    view: view === 'north-america' || view === 'all' ? view : 'europe',
+    view,
     insights: params.get('insights') === '1',
-    dataset: view === 'north-america' ? 'sites' : dataset === 'parks' ? 'parks' : 'sites',
+    dataset,
     park: view === 'north-america' ? '' : params.get('park') ?? '',
     parkQ: params.get('parkQ') ?? '',
     parkCountry: params.get('parkCountry') ?? '',
+    arch: params.get('arch') ?? '',
+    archQ: params.get('archQ') ?? '',
+    archCountry: params.get('archCountry') ?? '',
+    archEra: parseArchEra(params.get('archEra')),
+    archMinTier: parseArchMinTier(params.get('archMinTier')),
     whLayer: params.get('whLayer') !== '0',
     parkLayer: params.get('parkLayer') !== '0',
+    archLayer: params.get('archLayer') === '1',
   }
 }
 
@@ -69,8 +104,14 @@ export function searchFromFilters(filters: Filters): string {
   if (filters.park) params.set('park', filters.park)
   if (filters.parkQ) params.set('parkQ', filters.parkQ)
   if (filters.parkCountry) params.set('parkCountry', filters.parkCountry)
+  if (filters.arch) params.set('arch', filters.arch)
+  if (filters.archQ) params.set('archQ', filters.archQ)
+  if (filters.archCountry) params.set('archCountry', filters.archCountry)
+  if (filters.archEra !== 'all') params.set('archEra', filters.archEra)
+  if (filters.archMinTier !== DEFAULT_ARCHAEOLOGY_MIN_TIER) params.set('archMinTier', String(filters.archMinTier))
   if (!filters.whLayer) params.set('whLayer', '0')
   if (!filters.parkLayer) params.set('parkLayer', '0')
+  if (filters.archLayer) params.set('archLayer', '1')
   const text = params.toString()
   return text ? `?${text}` : ''
 }
@@ -190,7 +231,11 @@ export function sitesVisible(filters: Filters) {
   return filters.whLayer
 }
 
+export function archaeologyVisible(filters: Filters) {
+  return filters.archLayer
+}
+
 export function activeDataset(filters: Filters): Dataset {
-  if (filters.view === 'north-america') return 'sites'
+  if (filters.view === 'north-america' && filters.dataset === 'parks') return 'sites'
   return filters.dataset
 }
