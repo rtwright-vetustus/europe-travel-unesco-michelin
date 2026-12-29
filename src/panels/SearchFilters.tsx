@@ -6,6 +6,7 @@ import {
   type ArchaeologyEra,
   type ArchaeologyTier,
 } from '../data/archaeologyTypes'
+import { ROAD_SEASONS } from '../data/roadTypes'
 import type { SearchHit } from '../data/typedSearch'
 import type { Dataset, Filters } from '../data/types'
 
@@ -13,6 +14,8 @@ type Props = {
   dataset: Dataset
   filters: Filters
   countries: string[]
+  regions?: string[]
+  evidenceOptions?: string[]
   yearMin: number
   yearMax: number
   suggestions?: SearchHit[]
@@ -26,6 +29,8 @@ export function SearchFilters({
   dataset,
   filters,
   countries,
+  regions = [],
+  evidenceOptions = [],
   yearMin,
   yearMax,
   suggestions = [],
@@ -35,8 +40,15 @@ export function SearchFilters({
   const [expanded, setExpanded] = useState(false)
   const parks = dataset === 'parks'
   const archaeology = dataset === 'archaeology'
-  const country = parks ? filters.parkCountry : archaeology ? filters.archCountry : filters.country
-  const query = parks ? filters.parkQ : archaeology ? filters.archQ : filters.q
+  const roads = dataset === 'roads'
+  const country = parks
+    ? filters.parkCountry
+    : archaeology
+      ? filters.archCountry
+      : roads
+        ? filters.roadCountry
+        : filters.country
+  const query = parks ? filters.parkQ : archaeology ? filters.archQ : roads ? filters.roadQ : filters.q
   const count = parks
     ? Number(Boolean(country))
     : archaeology
@@ -45,7 +57,14 @@ export function SearchFilters({
           filters.archEra !== 'all',
           filters.archMinTier !== DEFAULT_ARCHAEOLOGY_MIN_TIER,
         ].filter(Boolean).length
-      : [country, filters.category, filters.yearFrom, filters.yearTo, filters.danger].filter(Boolean).length
+      : roads
+        ? [
+            country,
+            filters.roadRegion,
+            filters.roadSeason !== 'all',
+            filters.roadEvidence,
+          ].filter(Boolean).length
+        : [country, filters.category, filters.yearFrom, filters.yearTo, filters.danger].filter(Boolean).length
 
   return (
     <form className="filters" onSubmit={(event) => event.preventDefault()}>
@@ -59,9 +78,17 @@ export function SearchFilters({
                 ? 'Search parks'
                 : archaeology
                   ? 'Search archaeological sites'
-                  : 'Search sites'
+                  : roads
+                    ? 'Search driving roads'
+                    : 'Search sites'
             }
-            placeholder={archaeology ? 'Name, country, culture, or Pleiades' : 'Name or country'}
+            placeholder={
+              archaeology
+                ? 'Name, country, culture, or Pleiades'
+                : roads
+                  ? 'Name, country, or region'
+                  : 'Name or country'
+            }
             value={query}
             onChange={(event) =>
               onChange(
@@ -69,7 +96,9 @@ export function SearchFilters({
                   ? { parkQ: event.target.value }
                   : archaeology
                     ? { archQ: event.target.value }
-                    : { q: event.target.value },
+                    : roads
+                      ? { roadQ: event.target.value }
+                      : { q: event.target.value },
               )
             }
           />
@@ -107,7 +136,9 @@ export function SearchFilters({
                 ? { parkCountry: event.target.value }
                 : archaeology
                   ? { archCountry: event.target.value }
-                  : { country: event.target.value },
+                  : roads
+                    ? { roadCountry: event.target.value }
+                    : { country: event.target.value },
             )
           }
         >
@@ -165,7 +196,50 @@ export function SearchFilters({
           </button>
         </div>
       </>}
-      {!parks && !archaeology && <>
+      {roads && <>
+        <label className="field">
+          <span>Region</span>
+          <select
+            aria-label="Region"
+            value={filters.roadRegion}
+            onChange={(event) => onChange({ roadRegion: event.target.value })}
+          >
+            <option value="">All regions</option>
+            {regions.map((item) => (
+              <option key={item} value={item}>{item}</option>
+            ))}
+          </select>
+        </label>
+        <label className="field">
+          <span>Season</span>
+          <select
+            aria-label="Season"
+            value={filters.roadSeason}
+            onChange={(event) => onChange({ roadSeason: event.target.value as Filters['roadSeason'] })}
+          >
+            <option value="all">All seasons</option>
+            {ROAD_SEASONS.map((season) => (
+              <option key={season} value={season}>{season[0].toUpperCase() + season.slice(1)}</option>
+            ))}
+          </select>
+        </label>
+        <label className="field">
+          <span>Evidence</span>
+          <select
+            aria-label="Evidence"
+            value={filters.roadEvidence}
+            onChange={(event) => onChange({ roadEvidence: event.target.value })}
+          >
+            <option value="">All evidence</option>
+            <option value="checked">Source-checked</option>
+            <option value="unchecked">Not source-checked</option>
+            {evidenceOptions.map((item) => (
+              <option key={item} value={item}>{item}</option>
+            ))}
+          </select>
+        </label>
+      </>}
+      {!parks && !archaeology && !roads && <>
       <label className="field">
         <span>Category</span>
         <select value={filters.category} onChange={(event) => onChange({ category: event.target.value })}>

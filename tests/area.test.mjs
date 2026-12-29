@@ -11,6 +11,7 @@ import {
   guideSites,
   nearestLocation,
   parksInArea,
+  roadsInArea,
   radii,
   sitesInArea,
   sphericalCentroid,
@@ -66,6 +67,56 @@ test('park marker inclusion is inclusive at the edge, excluding missing and dist
   const area = { ...base, km: distance(base, near) }
   const parks = [near, far, null].map((representative) => ({ representative }))
   assert.deepEqual(parksInArea(parks, area).map((item) => item.representative), [near])
+})
+
+test('roadsInArea matches start, end, via, or sampled route points and skips unmapped roads', () => {
+  const area = { ...base, km: 5 }
+  const mappedNearStart = {
+    id: 'susten',
+    mapped: true,
+    start: { lat: 0.01, lon: 0 },
+    end: { lat: 2, lon: 0 },
+    via: [],
+    routePoints: [],
+  }
+  const mappedNearVia = {
+    id: 'furka-grimsel',
+    mapped: true,
+    start: { lat: 3, lon: 0 },
+    end: { lat: 4, lon: 0 },
+    via: [{ lat: 0.02, lon: 0 }],
+    routePoints: [],
+  }
+  const mappedNearSample = {
+    id: 'transfagarasan',
+    mapped: true,
+    start: { lat: 5, lon: 0 },
+    end: { lat: 6, lon: 0 },
+    via: [],
+    routePoints: [{ lat: 0.03, lon: 0 }],
+  }
+  const unmappedNear = {
+    id: 'unmapped',
+    mapped: false,
+    start: { lat: 0.005, lon: 0 },
+    end: { lat: 0.006, lon: 0 },
+    via: [],
+    routePoints: [],
+  }
+  const mappedFar = {
+    id: 'far',
+    mapped: true,
+    start: far,
+    end: { lat: 3, lon: 0 },
+    via: [],
+    routePoints: [],
+  }
+  const result = roadsInArea(
+    [mappedNearSample, unmappedNear, mappedNearVia, mappedFar, mappedNearStart],
+    area,
+  )
+  assert.deepEqual(result.map((road) => road.id), ['susten', 'furka-grimsel', 'transfagarasan'])
+  assert.ok(result[0].distance < result[1].distance)
 })
 
 test('archaeologyInArea filters by radius and orders by tier descending then distance ascending', () => {

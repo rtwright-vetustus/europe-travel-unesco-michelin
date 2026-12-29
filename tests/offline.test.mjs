@@ -377,6 +377,7 @@ test('Rights-cleared asset filtering strictly excludes Protected Planet, MICHELI
   const privateRoutes = [
     '/api/parks/dataset',
     '/api/parks/europeana?id=101',
+    '/api/roads/dataset',
     '/api/michelin/cached?ids=600',
     '/api/michelin/nearby?id=600',
     '/api/auth/session',

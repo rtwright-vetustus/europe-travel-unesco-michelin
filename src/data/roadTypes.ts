@@ -1,0 +1,98 @@
+export type RoadSeason = 'spring' | 'summer' | 'autumn' | 'winter'
+
+export type RoadSeasonFlag = 'best' | 'care' | 'avoid'
+
+export type RoadListKind = 'top100' | 'justMissed'
+
+export type RoadPoint = {
+  name: string | null
+  lat: number
+  lon: number
+}
+
+export type RoadSeasons = Record<RoadSeason, RoadSeasonFlag | null>
+
+export type Road = {
+  id: string
+  rank: number
+  name: string
+  country: string
+  countries: string[]
+  region: string
+  score: number | null
+  seasons: RoadSeasons
+  startName: string
+  endName: string
+  viaNames: string[]
+  start: RoadPoint | null
+  end: RoadPoint | null
+  via: RoadPoint[]
+  routePoints: Array<{ lat: number; lon: number }>
+  representative: { lat: number; lon: number } | null
+  miles: number | null
+  km: number | null
+  lengthEstimated: boolean
+  character: string
+  surface: string
+  timeOfDay: string
+  cost: string
+  drawback: string
+  nearbyAlternative: string
+  pairsWith: string
+  drivingScore: number | null
+  trafficScore: number | null
+  surfaceScore: number | null
+  sceneryScore: number | null
+  evidence: string
+  sourceChecked: boolean
+  sourceUrl: string
+  mapped: boolean
+  loop: boolean
+  list: RoadListKind
+}
+
+export type RoadsReport = {
+  retrievedAt: string
+  roadCount: number
+  mappedCount: number
+  unmappedCount: number
+  mismatchCount: number
+}
+
+export type RoadsNotes = {
+  method: string[]
+  overhyped: Array<{ name: string; substitute: string; note: string }>
+  notes: string[]
+}
+
+export type RoadFeatureCollection = {
+  type: 'FeatureCollection'
+  features: Array<{
+    type: 'Feature'
+    properties: Record<string, unknown> | null
+    geometry: { type: string; coordinates: unknown }
+  }>
+}
+
+export type RoadsData = {
+  roads: Road[]
+  lines: RoadFeatureCollection
+  points: RoadFeatureCollection
+  report: RoadsReport | null
+  notes: RoadsNotes | null
+  missing: boolean
+  restricted?: boolean
+}
+
+export const EMPTY_ROAD_COLLECTION: RoadFeatureCollection = {
+  type: 'FeatureCollection',
+  features: [],
+}
+
+export const MISSING_ROADS_MESSAGE =
+  'Road records are missing from private storage. Run npm run ingest:roads, then reload.'
+
+export const RESTRICTED_ROADS_MESSAGE =
+  'Driving road records require private access and are excluded from the public atlas.'
+
+export const ROAD_SEASONS: readonly RoadSeason[] = ['spring', 'summer', 'autumn', 'winter']

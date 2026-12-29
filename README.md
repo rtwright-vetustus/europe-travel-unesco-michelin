@@ -15,7 +15,7 @@ Only cleared public atlas data is stored in `public/data/` and emitted into `dis
 ### Restricted / private data (excluded from `public/`, `dist/`, git, and offline packs)
 The following sources are never committed to git, never written to `public/`, never copied into `dist/`, and must be excluded from any downloadable offline packs:
 - **Protected Planet / WDPCA park records and geometry** (`parks/core.json`, `parks/polygons.geojson`, `parks/points.geojson`, `parks/report.json`): written only to private storage (`data/private/` locally or Vercel Blob/KV), never to `public/data/`. Protected Planet terms prohibit non-commercial redistribution, sub-licensing, and offering WDPCA records as downloads.
-- **Personal driving-roads ranking** (`roads.core.json`, `roads.geojson`, `roads.points.geojson`, `roads-report.json`, `roads.notes.json`): written only to private storage. Personal scores, GT3 notes, and the ranking must not enter `public/data` or a public `dist/`. The source workbook stays out of git.
+- **Personal driving-roads ranking** (`roads.core.json`, `roads.geojson`, `roads.points.geojson`, `roads-report.json`, `roads.notes.json`; served as `roads/core.json`, `roads/lines.geojson`, `roads/points.geojson`, `roads/report.json`, `roads/notes.json`): written only to private storage and served through `/api/roads/*`. Personal scores, GT3 notes, the ranking, and the source workbook stay out of git, `public/data`, and a public `dist/`. Missing road files leave an empty roads dataset and a non-blocking notice; sites, parks, and archaeology still load.
 - **MICHELIN Guide caches** (`michelin/<siteId>.json`): stored only in private storage, never written to `public/` or `dist/`, and never packed for offline download. The public atlas reads live Guide restaurants, accommodations, and tourism through `/api/michelin/*`. Each listing links to the official Guide, Tablet, or travel-guide page.
 - **Europeana park picture lookups** (`/api/parks/europeana`) and **park trail/outline caches** (`parks/osm-outlines.geojson`, `osm/trails/<parkId>.json`): served only through `/api/parks/*` using server-side keys and private storage.
 - **Unlicensed or non-commercial/no-derivatives photos**: rejected during ingestion (`scripts/sources/commons.mjs` and `scripts/sources/europeana.mjs`).
@@ -24,8 +24,8 @@ A Vite build safeguard (`public-boundary-guard` in `vite.config.ts`) fails the b
 
 ### API behaviour
 - `/api/michelin/*` is a public live lookup route. It returns `Cache-Control: private, no-store, max-age=0` and `X-Robots-Tag: noindex, nofollow`. It needs hosted private storage for Guide caches, and `ANAKIN_API_KEY` when a cache miss requires a live Anakin lookup.
-- All `/api/parks/*` routes return `Cache-Control: private, no-store, max-age=0` and `X-Robots-Tag: noindex, nofollow`.
-- On hosted deployments (Vercel) and in `vite preview`, private park routes **fail closed**:
+- All `/api/parks/*` and `/api/roads/*` routes return `Cache-Control: private, no-store, max-age=0` and `X-Robots-Tag: noindex, nofollow`.
+- On hosted deployments (Vercel) and in `vite preview`, private park and road routes **fail closed**:
   - HTTP `503` when private authentication (`PRIVATE_API_TOKEN` or `PRIVATE_SESSION_SECRET`) or hosted private storage is not configured.
   - HTTP `401` when authentication is configured and the request does not provide a valid bearer token (`Authorization: Bearer ...` / `x-private-access-token`) or signed `wtg_session` cookie.
 - In local `vite dev`, loopback requests (`127.0.0.1` / `localhost` without forwarding headers) are permitted when no auth secret is set unless `PUBLIC_BOUNDARY_STRICT=1` is enabled.
@@ -64,7 +64,7 @@ To enable live MICHELIN Guide lookups and private park routes on Vercel, configu
 
 | Variable | Scope | Purpose |
 | --- | --- | --- |
-| `PRIVATE_API_TOKEN` | Server only | Bearer / `x-private-access-token` secret for `/api/parks/*`. |
+| `PRIVATE_API_TOKEN` | Server only | Bearer / `x-private-access-token` secret for `/api/parks/*` and `/api/roads/*`. |
 | `PRIVATE_SESSION_SECRET` | Server only | HMAC-SHA256 signing secret for `HttpOnly` `wtg_session` cookies. |
 | `PRIVATE_STORAGE_DRIVER` | Server only | `auto` (default), `vercel-blob`, `vercel-kv`, or `fs` (dev only). |
 | `BLOB_READ_WRITE_TOKEN` | Server only | Vercel Blob token (private blobs) when using `vercel-blob`. |

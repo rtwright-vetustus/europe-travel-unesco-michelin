@@ -92,7 +92,7 @@ export type Site = SiteCore & {
 
 export type MapView = 'europe' | 'north-america' | 'all'
 
-export type Dataset = 'sites' | 'parks' | 'archaeology'
+export type Dataset = 'sites' | 'parks' | 'archaeology' | 'roads'
 
 export type Filters = {
   q: string
@@ -113,7 +113,14 @@ export type Filters = {
   archCountry: string
   archEra: ArchaeologyEra | 'all'
   archMinTier: ArchaeologyTier
+  road: string
+  roadQ: string
+  roadCountry: string
+  roadRegion: string
+  roadSeason: 'spring' | 'summer' | 'autumn' | 'winter' | 'all'
+  roadEvidence: string
   whLayer: boolean
   parkLayer: boolean
   archLayer: boolean
+  roadLayer: boolean
 }

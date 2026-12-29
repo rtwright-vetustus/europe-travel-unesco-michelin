@@ -9,6 +9,7 @@ export const SW_PUBLIC_ASSETS_CACHE = 'wtg-public-assets-v1'
 export const PRIVATE_API_PREFIXES = [
   '/api/',
   '/api/parks/',
+  '/api/roads/',
   '/api/michelin/',
   '/api/auth/',
   '/api/trips/',
@@ -56,6 +57,9 @@ export function isPrivateOrForbiddenSwUrl(rawUrl: string, appOrigin = 'https://g
       /parks(\.[^/]+)?\.(json|geojson)$/i.test(url.pathname) &&
       !url.pathname.includes('open-national-parks')
     ) {
+      return true
+    }
+    if (/roads(\.[^/]+)?\.(json|geojson)$/i.test(url.pathname) || /roads-report\.json$/i.test(url.pathname)) {
       return true
     }
     if (/michelin|wdpa|wdpca|protected[-_]?planet/i.test(url.pathname)) return true
