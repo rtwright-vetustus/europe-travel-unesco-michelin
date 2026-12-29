@@ -464,3 +464,26 @@ test('route config stores Stelvio hairpin vias and a one-way Sa Calobra plan', (
   assert.ok(saCalobra.endPoint)
   assert.ok(saCalobra.viaPoints.length >= 1)
 })
+
+test('Black Mountain Pass keeps Llangadog and puts Tro Gwcw on the A4069 hairpin', () => {
+  const plan = routePlanForRoad({
+    id: 'black-mountain-pass',
+    name: 'Black Mountain Pass',
+    startName: 'Llandovery',
+    endName: 'Brynamman',
+    viaNames: ['Llangadog', 'Black Mountain'],
+    loop: false,
+  })
+  assert.equal(plan.startName, 'Llandovery')
+  assert.equal(plan.endName, 'Brynamman')
+  assert.ok(plan.viaNames.includes('Llangadog'))
+  assert.ok(plan.viaPoints.some((point) => point.name === 'Llangadog'))
+  const hairpin = plan.viaPoints.find((point) => point.name === 'Tro Gwcw')
+  assert.ok(hairpin)
+  assert.equal(hairpin.lat, 51.8578726)
+  assert.equal(hairpin.lon, -3.8544694)
+  for (const point of plan.viaPoints) {
+    assert.notEqual(point.lat, 51.8686)
+    assert.notEqual(point.lon, -3.7934)
+  }
+})

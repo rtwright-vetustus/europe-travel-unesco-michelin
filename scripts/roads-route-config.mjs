@@ -105,9 +105,10 @@ export const ROAD_ROUTE_CONFIG = Object.freeze({
     endPoint: { name: 'Cerrigydrudion', lat: 53.0252, lon: -3.5604 },
   },
   'black-mountain-pass': {
-    viaNames: ['Llangadog'],
+    viaNames: ['Llangadog', 'Tro Gwcw'],
     viaPoints: [
-      { name: 'Tro Gwcw', lat: 51.8686, lon: -3.7934 },
+      { name: 'Llangadog', lat: 51.93783, lon: -3.88032 },
+      { name: 'Tro Gwcw', lat: 51.8578726, lon: -3.8544694 },
     ],
   },
   'north-coast-500': {
