@@ -1298,6 +1298,9 @@ export default function App() {
                       : `This ${isParks ? 'park' : isRoads ? 'road' : 'site'} is unavailable.`}
                 </p>
               )}
+              {isRoads && gpxDownloadFailed && !busy && !roadsRestricted && (
+                <p className="notice" role="status">Could not download the GPX file.</p>
+              )}
             </> : isSites ? (
               <SiteDetail
                 key={selected?.id}

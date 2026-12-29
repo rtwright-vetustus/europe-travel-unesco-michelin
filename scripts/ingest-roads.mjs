@@ -182,7 +182,41 @@ async function geocodeStop({ place, road, cacheDir, role }) {
   return lastMiss || { ok: false, place, reason: 'geocode failed' }
 }
 
-async function ingestRoad(road, cacheDir) {
+function namedStop(place, hit, role) {
+  if (hit?.ok) {
+    return {
+      name: place,
+      query: hit.query,
+      lat: hit.lat,
+      lon: hit.lon,
+      displayName: hit.displayName,
+      country: hit.country,
+      countryCode: hit.countryCode,
+      role,
+    }
+  }
+  return {
+    name: place,
+    query: hit?.query || '',
+    lat: null,
+    lon: null,
+    displayName: '',
+    country: '',
+    countryCode: '',
+    role,
+  }
+}
+
+function stopRecord(stop) {
+  if (!stop) return null
+  return { name: stop.name, lat: stop.lat, lon: stop.lon }
+}
+
+function stopHasCoords(stop) {
+  return Boolean(stop) && Number.isFinite(stop.lat) && Number.isFinite(stop.lon)
+}
+
+export async function ingestRoad(road, cacheDir) {
   const plan = routePlanForRoad(road)
   const failures = []
   const stops = []
@@ -202,17 +236,8 @@ async function ingestRoad(road, cacheDir) {
         message: hit?.reason || 'geocode failed',
         candidates: hit?.candidates || [],
       })
-    } else {
-      stops.push({
-        name: place,
-        query: hit.query,
-        lat: hit.lat,
-        lon: hit.lon,
-        displayName: hit.displayName,
-        country: hit.country,
-        countryCode: hit.countryCode,
-      })
     }
+    stops.push(namedStop(place, hit, role))
   }
 
   let route = null
@@ -238,9 +263,9 @@ async function ingestRoad(road, cacheDir) {
   const mismatch = route ? kmMismatch(road.km, route.distanceKm) : { mismatch: false, absKm: null, rel: null }
   const lineDrawn = Boolean(route?.ok && !mismatch.mismatch && !failures.length)
   const mapped = lineDrawn
-  const start = stops[0] || null
-  const end = stops[stops.length - 1] || null
-  const vias = stops.slice(1, -1)
+  const start = stopRecord(stops[0] || null)
+  const end = stopRecord(stops.length ? stops[stops.length - 1] : null)
+  const vias = stops.slice(1, -1).map(stopRecord)
   const representative = lineDrawn
     ? representativePoint(route.geometry, start)
     : start
@@ -252,9 +277,9 @@ async function ingestRoad(road, cacheDir) {
       endName: plan.endName,
       viaNames: plan.viaNames,
       loop: plan.loop,
-      start: start ? { name: start.name, lat: start.lat, lon: start.lon } : null,
-      end: end ? { name: end.name, lat: end.lat, lon: end.lon } : null,
-      vias: vias.map((stop) => ({ name: stop.name, lat: stop.lat, lon: stop.lon })),
+      start,
+      end,
+      vias,
       stops,
       mapped,
       lineDrawn,
@@ -274,13 +299,13 @@ async function ingestRoad(road, cacheDir) {
           geometry: route.geometry,
         }
       : null,
-    points: stops.map((stop, index) => ({
+    points: stops.filter(stopHasCoords).map((stop) => ({
       type: 'Feature',
       properties: {
         id: road.id,
         name: road.name,
         rank: road.rank,
-        role: index === 0 ? 'start' : index === stops.length - 1 ? 'end' : 'via',
+        role: stop.role,
         place: stop.name,
         mapped,
       },
