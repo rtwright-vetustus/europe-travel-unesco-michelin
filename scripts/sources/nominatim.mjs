@@ -1,5 +1,5 @@
 import { join } from 'node:path'
-import { WIKI_UA, fetchWithRetry, fileExists, readJson, sleep, writeJson } from './http.mjs'
+import { WIKI_UA, fileExists, readJson, sleep, writeJson } from './http.mjs'
 
 const REVERSE_ZOOM = '16'
 
@@ -161,7 +161,24 @@ export async function searchPlace({
   let lastError
   for (let attempt = 0; attempt < 4; attempt += 1) {
     try {
-      response = await fetchWithRetry(url, { headers: { 'User-Agent': WIKI_UA } })
+      response = await fetch(url, { headers: { 'User-Agent': WIKI_UA } })
+      if (response.status === 429 || response.status === 629) {
+        lastError = new Error(`HTTP ${response.status} for ${url}`)
+        const waitMs = 60000 * (attempt + 1)
+        console.warn(`Nominatim HTTP ${response.status}; waiting ${waitMs / 1000}s before retry.`)
+        await sleep(waitMs)
+        response = null
+        continue
+      }
+      if (response.status >= 500) {
+        lastError = new Error(`HTTP ${response.status} for ${url}`)
+        await sleep(1500 * (attempt + 1))
+        response = null
+        continue
+      }
+      if (!response.ok) {
+        throw new Error(`HTTP ${response.status} for ${url}`)
+      }
       break
     } catch (error) {
       lastError = error

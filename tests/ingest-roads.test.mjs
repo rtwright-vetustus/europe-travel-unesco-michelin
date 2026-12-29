@@ -18,6 +18,7 @@ import {
 } from '../scripts/roads-parse.mjs'
 import { namedPassVia, placeQueryOverride, routePlanForRoad } from '../scripts/roads-route-config.mjs'
 import { toAppNotes, toAppRoad, toAppRoads } from '../scripts/roads-app-shape.mjs'
+import { normalizeExtraRoad, readExtraRoads } from '../scripts/ingest-roads.mjs'
 import { pickNominatimHit } from '../scripts/sources/nominatim.mjs'
 
 test('parses Start → end into start and end names', () => {
@@ -365,4 +366,101 @@ test('a failed stop geocode keeps the named start, via, and end', async () => {
   assert.equal(startMissNav.roads[0].mapsUrl, null)
   assert.doesNotMatch(startMissNav.roads[0].gpx || '', /lat="0" lon="0"/)
   assert.equal(buildRoadGpx(startMissApp, null)?.gpx.includes('lat="0"'), false)
+})
+
+test('toAppRoad keeps extras unranked with list extra', () => {
+  const extra = toAppRoad({
+    id: 'stelvio-pass',
+    list: 'extra',
+    rank: null,
+    name: 'Stelvio Pass',
+    country: 'Italy',
+    score: null,
+    seasons: { spring: 'care', summer: 'best', autumn: 'care', winter: 'care' },
+    highPoint: '2758 m',
+    drivingTime: '1.5-2 hours',
+    bestTimeOfDay: '',
+    toll: 'Free',
+    officialUrl: 'https://example.test/stelvio',
+    porscheTrailsUrl: 'https://porschetrails.com/trails/stelvio-pass/',
+    mapped: false,
+  })
+  assert.equal(extra.rank, null)
+  assert.equal(extra.list, 'extra')
+  assert.equal(extra.score, null)
+  assert.equal(extra.highPoint, '2758 m')
+  assert.equal(extra.drivingTime, '1.5-2 hours')
+  assert.equal(extra.timeOfDay, '')
+  assert.equal(extra.porscheTrailsUrl, 'https://porschetrails.com/trails/stelvio-pass/')
+  const separated = toAppRoad({
+    id: 'stelvio-pass',
+    list: 'extra',
+    rank: null,
+    name: 'Stelvio Pass',
+    drivingTime: '1.5-2 hours',
+    bestTimeOfDay: '',
+    mapped: false,
+  })
+  assert.equal(separated.drivingTime, '1.5-2 hours')
+  assert.equal(separated.timeOfDay, '')
+  const missingRank = toAppRoad({ id: 'missing-rank', name: 'Missing rank', sheet: 'Top 100' })
+  assert.equal(missingRank.rank, 0)
+  assert.equal(missingRank.list, 'top100')
+})
+
+test('extras file stores unranked Europe coverage roads with season flags', async () => {
+  const extras = await readExtraRoads()
+  assert.equal(extras.length, 16)
+  for (const extra of extras) {
+    assert.equal(extra.list, 'extra')
+    assert.equal(extra.rank, null)
+    assert.equal(extra.score, null)
+    for (const season of ['spring', 'summer', 'autumn', 'winter']) {
+      assert.ok(extra.seasons[season] === 'best' || extra.seasons[season] === 'care')
+    }
+  }
+  const saCalobra = extras.find((road) => road.id === 'sa-calobra')
+  assert.equal(saCalobra.km, 13)
+  assert.equal(saCalobra.loop, false)
+  const stelvio = extras.find((road) => road.id === 'stelvio-pass')
+  assert.equal(stelvio.drivingTime, '1.5-2 hours')
+  assert.equal(stelvio.bestTimeOfDay, '')
+  const normalized = normalizeExtraRoad({
+    id: 'demo-extra',
+    name: 'Demo Extra',
+    country: 'Italy',
+    start: 'A',
+    end: 'B',
+    km: 10,
+    seasons: { spring: 'best', summer: 'best', autumn: 'care', winter: 'care' },
+    list: 'extra',
+    rank: null,
+  })
+  assert.equal(normalized.list, 'extra')
+  assert.equal(normalized.rank, null)
+})
+
+test('route config stores Stelvio hairpin vias and a one-way Sa Calobra plan', () => {
+  const stelvio = routePlanForRoad({
+    id: 'stelvio-pass',
+    name: 'Stelvio Pass',
+    startName: 'Prato allo Stelvio',
+    endName: 'Bormio',
+    viaNames: [],
+    loop: false,
+  })
+  assert.ok(stelvio.viaPoints.length >= 3)
+  const saCalobra = routePlanForRoad({
+    id: 'sa-calobra',
+    name: 'Sa Calobra',
+    startName: 'Coll dels Reis',
+    endName: 'Sa Calobra',
+    viaNames: [],
+    loop: false,
+  })
+  assert.equal(saCalobra.loop, false)
+  assert.equal(saCalobra.endName, 'Sa Calobra')
+  assert.ok(saCalobra.startPoint)
+  assert.ok(saCalobra.endPoint)
+  assert.ok(saCalobra.viaPoints.length >= 1)
 })

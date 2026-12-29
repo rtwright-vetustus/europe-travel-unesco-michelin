@@ -75,7 +75,10 @@ export function toAppRoad(record, geometry = null) {
   const evidence = text(record.evidence)
   const sheet = text(record.sheet)
   const lengthBasis = text(record.lengthBasis)
-  const representative = finitePoint(record.representative) || finitePoint(record.start) || finitePoint(record.end)
+  const representative = finitePoint(record.representative)
+    || finitePoint(record.start)
+    || finitePoint(record.end)
+    || finitePoint(record.coordinates)
   const routePoints = Array.isArray(record.routePoints) && record.routePoints.length
     ? record.routePoints
         .map((point) => finitePoint(point))
@@ -83,9 +86,16 @@ export function toAppRoad(record, geometry = null) {
         .map(({ lat, lon }) => ({ lat, lon }))
     : sampleRoutePoints(geometry)
 
+  const list = record.list === 'extra'
+    ? 'extra'
+    : record.list === 'justMissed' || /^just missed$/i.test(sheet)
+      ? 'justMissed'
+      : 'top100'
+  const rank = list === 'extra' ? numberOrNull(record.rank) : (numberOrNull(record.rank) ?? 0)
+
   return {
     id: text(record.id),
-    rank: numberOrNull(record.rank) ?? 0,
+    rank,
     name: text(record.name),
     country: text(record.country),
     countries: Array.isArray(record.countries) ? record.countries.map((part) => text(part)).filter(Boolean) : [],
@@ -120,10 +130,20 @@ export function toAppRoad(record, geometry = null) {
     sourceChecked: typeof record.sourceChecked === 'boolean'
       ? record.sourceChecked
       : evidence !== '' && !/^not source-checked$/i.test(evidence),
-    sourceUrl: text(record.sourceUrl),
+    sourceUrl: text(record.sourceUrl || record.officialUrl),
     mapped: Boolean(record.mapped),
     loop: Boolean(record.loop),
-    list: record.list === 'justMissed' || /^just missed$/i.test(sheet) ? 'justMissed' : 'top100',
+    list,
+    highPoint: text(record.highPoint),
+    drivingTime: list === 'extra' ? text(record.drivingTime) : text(record.drivingTime || record.bestTimeOfDay),
+    toll: text(record.toll || record.cost),
+    seasonWindow: text(record.seasonWindow),
+    notes: text(record.notes),
+    officialUrl: text(record.officialUrl || record.sourceUrl),
+    porscheTrailsUrl: text(record.porscheTrailsUrl),
+    relatedRankedIds: Array.isArray(record.relatedRankedIds)
+      ? record.relatedRankedIds.map((id) => text(id)).filter(Boolean)
+      : [],
   }
 }
 

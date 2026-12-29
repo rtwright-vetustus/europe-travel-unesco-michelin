@@ -68,6 +68,141 @@ export const ROAD_ROUTE_CONFIG = Object.freeze({
   'susten-pass': {
     viaNames: ['Susten Pass'],
   },
+  'stelvio-pass': {
+    startName: 'Prato allo Stelvio',
+    startPoint: { name: 'Prato allo Stelvio', lat: 46.6194, lon: 10.5917 },
+    viaNames: ['Trafoi', 'Passo dello Stelvio'],
+    viaPoints: [
+      { name: 'Trafoi hairpins', lat: 46.5564, lon: 10.5128 },
+      { name: 'Tornante 22', lat: 46.5458, lon: 10.4786 },
+      { name: 'Franzenshöhe', lat: 46.5369, lon: 10.4672 },
+      { name: 'Passo dello Stelvio', lat: 46.5286, lon: 10.4527 },
+      { name: 'Tornante 8 Bormio side', lat: 46.5124, lon: 10.4301 },
+    ],
+    endName: 'Bormio',
+    endPoint: { name: 'Bormio', lat: 46.4681, lon: 10.3722 },
+  },
+  'trollstigen': {
+    viaNames: ['Trollstigen'],
+    viaPoints: [
+      { name: 'Trollstigen visitor centre', lat: 62.4567, lon: 7.6672 },
+    ],
+  },
+  'black-forest-high-road': {
+    viaNames: ['Bühlerhöhe', 'Mummelsee', 'Ruhestein'],
+  },
+  'evo-triangle': {
+    loop: true,
+    startName: 'Cerrigydrudion',
+    startPoint: { name: 'Cerrigydrudion', lat: 53.0252, lon: -3.5604 },
+    viaNames: ['Pentrefoelas', 'Llyn Brenig'],
+    viaPoints: [
+      { name: 'Pentrefoelas', lat: 53.0495, lon: -3.6834 },
+      { name: 'B4501 north of Llyn Brenig', lat: 53.0786, lon: -3.5418 },
+      { name: 'A543 east of Cerrigydrudion', lat: 53.0468, lon: -3.5452 },
+    ],
+    endName: 'Cerrigydrudion',
+    endPoint: { name: 'Cerrigydrudion', lat: 53.0252, lon: -3.5604 },
+  },
+  'black-mountain-pass': {
+    viaNames: ['Llangadog'],
+    viaPoints: [
+      { name: 'Tro Gwcw', lat: 51.8686, lon: -3.7934 },
+    ],
+  },
+  'north-coast-500': {
+    loop: true,
+    startName: 'Inverness',
+    viaNames: ['Applecross', 'Ullapool', 'Durness', "John o' Groats", 'Wick'],
+    endName: 'Inverness',
+  },
+  'targa-florio-circuit': {
+    loop: true,
+    startName: 'Cerda',
+    viaNames: ['Caltavuturo', 'Collesano', 'Campofelice di Roccella'],
+    endName: 'Cerda',
+  },
+  'atlantic-ocean-road': {
+    startName: 'Vevang',
+    viaNames: ['Storseisundet Bridge'],
+    viaPoints: [
+      { name: 'Storseisundet Bridge', lat: 63.0166, lon: 7.3544 },
+    ],
+    endName: 'Kårvåg',
+  },
+  'stuttgart-porsche-loop': {
+    loop: true,
+    startName: 'Porscheplatz',
+    startPoint: { name: 'Porscheplatz', lat: 48.8342, lon: 9.1522 },
+    viaNames: ['Schloss Solitude', 'Weissach'],
+    viaPoints: [
+      { name: 'North of Zuffenhausen', lat: 48.8920, lon: 9.1920 },
+      { name: 'Schloss Solitude', lat: 48.7872, lon: 9.0847 },
+      { name: 'Weissach', lat: 48.8467, lon: 8.9283 },
+      { name: 'South of Weissach', lat: 48.7780, lon: 8.9350 },
+    ],
+    endName: 'Porscheplatz',
+    endPoint: { name: 'Porscheplatz', lat: 48.8342, lon: 9.1522 },
+  },
+  'sa-calobra': {
+    startName: 'Coll dels Reis',
+    startPoint: { name: 'Coll dels Reis', lat: 39.81609, lon: 2.82417 },
+    viaNames: ['Nus de sa Corbata'],
+    viaPoints: [
+      { name: 'Nus de sa Corbata', lat: 39.83227, lon: 2.81572 },
+      { name: 'MA-2141 descent', lat: 39.83922, lon: 2.80559 },
+    ],
+    endName: 'Sa Calobra',
+    endPoint: { name: 'Sa Calobra', lat: 39.84807, lon: 2.79868 },
+  },
+  'route-napoleon': {
+    startName: 'Grasse',
+    viaNames: ['Castellane', 'Digne-les-Bains', 'Gap', 'Corps'],
+    viaPoints: [
+      { name: 'Castellane', lat: 43.8465, lon: 6.5134 },
+      { name: 'Digne-les-Bains', lat: 44.0918, lon: 6.2346 },
+      { name: 'Gap', lat: 44.5612, lon: 6.0821 },
+      { name: 'Corps', lat: 44.8186, lon: 5.9483 },
+    ],
+    endName: 'Grenoble',
+  },
+  'furka-grimsel-susten-loop': {
+    loop: true,
+    startName: 'Andermatt',
+    viaNames: ['Realp', 'Furka Pass', 'Gletsch', 'Grimsel Pass', 'Innertkirchen', 'Susten Pass', 'Wassen'],
+    endName: 'Andermatt',
+  },
+  'route-des-grandes-alpes': {
+    startName: 'Thonon-les-Bains',
+    viaNames: ["Col de l'Iseran", 'Col du Galibier', "Col d'Izoard", 'Col de la Cayolle'],
+    endName: 'Nice',
+  },
+  'great-dolomites-road': {
+    startName: 'Bolzano',
+    viaNames: ['Passo Costalunga', 'Passo Pordoi', 'Passo Falzarego'],
+    endName: "Cortina d'Ampezzo",
+  },
+  'isle-of-man-tt-mountain-course': {
+    loop: true,
+    startName: 'Douglas',
+    viaNames: ['Ballacraine', 'Kirk Michael', 'Ramsey', 'Snaefell'],
+    endName: 'Douglas',
+  },
+  'nurburgring-nordschleife': {
+    loop: true,
+    startName: 'Nürburgring Nordschleife',
+    startPoint: { name: 'Nürburgring Nordschleife', lat: 50.3356, lon: 6.9475 },
+    viaNames: ['Hatzenbach', 'Karussell', 'Pflanzgarten'],
+    viaPoints: [
+      { name: 'Hatzenbach', lat: 50.3379, lon: 6.9390 },
+      { name: 'Flugplatz', lat: 50.3786, lon: 6.9486 },
+      { name: 'Karussell', lat: 50.3717, lon: 6.9858 },
+      { name: 'Pflanzgarten', lat: 50.3638, lon: 7.0005 },
+      { name: 'Döttinger Höhe', lat: 50.3487, lon: 6.9728 },
+    ],
+    endName: 'Nürburgring Nordschleife',
+    endPoint: { name: 'Nürburgring Nordschleife', lat: 50.3356, lon: 6.9475 },
+  },
 })
 
 export const PLACE_QUERY_OVERRIDES = Object.freeze({
@@ -109,6 +244,72 @@ export const PLACE_QUERY_OVERRIDES = Object.freeze({
   'Lecht|United Kingdom': 'Lecht, Aberdeenshire, United Kingdom',
   'Lukovo Šugarje|Croatia': 'Lukovo Šugarje, Croatia',
   'Saint-George|Switzerland': 'Saint-George, Vaud, Switzerland',
+  'Prato allo Stelvio|Italy': 'Prato allo Stelvio, Italy',
+  'Trafoi|Italy': 'Trafoi, Stelvio, Italy',
+  'Passo dello Stelvio|Italy': 'Passo dello Stelvio, Italy',
+  'Bormio|Italy': 'Bormio, Italy',
+  'Trollstigen|Norway': 'Trollstigen, Rauma, Norway',
+  'Åndalsnes|Norway': 'Åndalsnes, Norway',
+  'Valldal|Norway': 'Valldal, Norway',
+  'Bühlerhöhe|Germany': 'Bühlerhöhe, Bühl, Germany',
+  'Mummelsee|Germany': 'Mummelsee, Seebach, Germany',
+  'Ruhestein|Germany': 'Ruhestein, Baiersbronn, Germany',
+  'Cerrigydrudion|United Kingdom': 'Cerrigydrudion, Conwy, United Kingdom',
+  'Pentrefoelas|United Kingdom': 'Pentrefoelas, Conwy, United Kingdom',
+  'Llyn Brenig|United Kingdom': 'Llyn Brenig, Conwy, United Kingdom',
+  'Llandovery|United Kingdom': 'Llandovery, Carmarthenshire, United Kingdom',
+  'Llangadog|United Kingdom': 'Llangadog, Carmarthenshire, United Kingdom',
+  'Black Mountain|United Kingdom': 'Black Mountain, Carmarthenshire, United Kingdom',
+  'Brynamman|United Kingdom': 'Brynamman, Carmarthenshire, United Kingdom',
+  'Applecross|United Kingdom': 'Applecross, Highland, United Kingdom',
+  'Ullapool|United Kingdom': 'Ullapool, Highland, United Kingdom',
+  'Durness|United Kingdom': 'Durness, Highland, United Kingdom',
+  "John o' Groats|United Kingdom": "John o' Groats, Highland, United Kingdom",
+  'Wick|United Kingdom': 'Wick, Highland, United Kingdom',
+  'Inverness|United Kingdom': 'Inverness, Highland, United Kingdom',
+  'Cerda|Italy': 'Cerda, Palermo, Italy',
+  'Caltavuturo|Italy': 'Caltavuturo, Palermo, Italy',
+  'Collesano|Italy': 'Collesano, Palermo, Italy',
+  'Campofelice di Roccella|Italy': 'Campofelice di Roccella, Palermo, Italy',
+  'Vevang|Norway': 'Vevang, Hustadvika, Norway',
+  'Kårvåg|Norway': 'Kårvåg, Norway',
+  'Storseisundet Bridge|Norway': 'Storseisundbrua, Norway',
+  'Porscheplatz|Germany': 'Porscheplatz, Stuttgart, Germany',
+  'Schloss Solitude|Germany': 'Schloss Solitude, Stuttgart, Germany',
+  'Weissach|Germany': 'Weissach, Böblingen, Germany',
+  'Coll dels Reis|Spain': 'Coll dels Reis, Escorca, Spain',
+  'Nus de sa Corbata|Spain': 'Nus de sa Corbata, Mallorca, Spain',
+  'Sa Calobra|Spain': 'Sa Calobra, Escorca, Spain',
+  'Digne-les-Bains|France': 'Digne-les-Bains, France',
+  'Castellane|France': 'Castellane, Alpes-de-Haute-Provence, France',
+  'Gap|France': 'Gap, Hautes-Alpes, France',
+  'Grenoble|France': 'Grenoble, Isère, France',
+  'Andermatt|Switzerland': 'Andermatt, Switzerland',
+  'Furka Pass|Switzerland': 'Furkapass, Switzerland',
+  'Grimsel Pass|Switzerland': 'Grimselpass, Switzerland',
+  'Thonon-les-Bains|France': "Thonon-les-Bains, France",
+  "Col de l'Iseran|France": "Col de l'Iseran, France",
+  'Col du Galibier|France': 'Col du Galibier, France',
+  "Col d'Izoard|France": "Col d'Izoard, France",
+  'Col de la Cayolle|France': 'Col de la Cayolle, France',
+  'Passo Costalunga|Italy': 'Passo Costalunga, Italy',
+  'Passo Pordoi|Italy': 'Passo Pordoi, Italy',
+  'Passo Falzarego|Italy': 'Passo Falzarego, Italy',
+  "Cortina d'Ampezzo|Italy": "Cortina d'Ampezzo, Italy",
+  'Douglas|Isle of Man': 'Douglas, Isle of Man',
+  'Douglas|United Kingdom': 'Douglas, Isle of Man',
+  'Ballacraine|Isle of Man': 'Ballacraine, Isle of Man',
+  'Ballacraine|United Kingdom': 'Ballacraine, Isle of Man',
+  'Kirk Michael|Isle of Man': 'Kirk Michael, Isle of Man',
+  'Kirk Michael|United Kingdom': 'Kirk Michael, Isle of Man',
+  'Ramsey|Isle of Man': 'Ramsey, Isle of Man',
+  'Ramsey|United Kingdom': 'Ramsey, Isle of Man',
+  'Snaefell|Isle of Man': 'Snaefell, Isle of Man',
+  'Snaefell|United Kingdom': 'Snaefell, Isle of Man',
+  'Nürburgring Nordschleife|Germany': 'Nürburgring Nordschleife, Nürburg, Germany',
+  'Hatzenbach|Germany': 'Hatzenbach, Nürburgring, Germany',
+  'Karussell|Germany': 'Karussell, Nürburgring, Germany',
+  'Pflanzgarten|Germany': 'Pflanzgarten, Nürburgring, Germany',
 })
 
 export function placeQueryOverride(place, countryName) {
@@ -145,10 +346,27 @@ export function routePlanForRoad(road) {
   for (const name of road.viaNames || []) addVia(name)
   for (const name of override.viaNames || []) addVia(name)
   if (!override.viaNames && !road.loop) addVia(namedPassVia(road.name))
+  const viaPoints = Array.isArray(override.viaPoints)
+    ? override.viaPoints.map(finiteNamedPoint).filter(Boolean)
+    : []
   return {
     loop: Boolean(override.loop || road.loop),
     startName,
     endName,
     viaNames,
+    viaPoints,
+    startPoint: finiteNamedPoint(override.startPoint),
+    endPoint: finiteNamedPoint(override.endPoint),
+  }
+}
+
+function finiteNamedPoint(point) {
+  const lat = Number(point?.lat)
+  const lon = Number(point?.lon)
+  if (!Number.isFinite(lat) || !Number.isFinite(lon)) return null
+  return {
+    name: String(point?.name || '').trim() || 'Via',
+    lat,
+    lon,
   }
 }

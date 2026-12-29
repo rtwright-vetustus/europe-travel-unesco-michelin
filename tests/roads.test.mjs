@@ -12,7 +12,7 @@ import {
 } from '../src/data/filters.ts'
 import { loadRoads, MISSING_ROADS_MESSAGE, RESTRICTED_ROADS_MESSAGE } from '../src/data/loadRoads.ts'
 import { applyRoadFilters, uniqueRoadCountries } from '../src/data/roadFilters.ts'
-import { matchUniqueRoadName, roadDirectionsUrl } from '../src/data/roadMatch.ts'
+import { matchUniqueRoadName, roadDirectionsUrl, sortRoadsByRank } from '../src/data/roadMatch.ts'
 import { parseSeasonFlag, parseStartEndRoute, splitRoadCountries } from '../src/data/roadParse.ts'
 import { mapClickPriority } from '../src/map/clickPriority.ts'
 import { computeRoadFraming } from '../src/map/framing.ts'
@@ -90,6 +90,36 @@ const sampleRoad = {
   loop: false,
   list: 'top100',
 }
+
+test('sortRoadsByRank puts unranked extras after ranks 1 to 113', () => {
+  const extra = {
+    ...sampleRoad,
+    id: 'stelvio-pass',
+    name: 'Stelvio Pass',
+    rank: null,
+    score: null,
+    list: 'extra',
+  }
+  const justMissed = { ...sampleRoad, id: 'just-missed', name: 'Just missed road', rank: 113, list: 'justMissed' }
+  const sorted = sortRoadsByRank([extra, justMissed, sampleRoad])
+  assert.deepEqual(sorted.map((road) => road.id), ['susten-pass', 'just-missed', 'stelvio-pass'])
+})
+
+test('season filter still shows extras that have best or care flags', () => {
+  const extra = {
+    ...sampleRoad,
+    id: 'sa-calobra',
+    name: 'Sa Calobra',
+    rank: null,
+    score: null,
+    list: 'extra',
+    seasons: { spring: 'best', summer: 'care', autumn: 'best', winter: 'care' },
+  }
+  assert.deepEqual(
+    applyRoadFilters([sampleRoad, extra], { ...DEFAULT_FILTERS, roadSeason: 'winter' }).map((road) => road.id),
+    ['sa-calobra'],
+  )
+})
 
 test('nearby advice links only when the whole text matches one road name', () => {
   const roads = [

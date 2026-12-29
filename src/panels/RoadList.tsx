@@ -1,5 +1,5 @@
 import { Icon } from '../Icon'
-import { formatOpinionScore, roadSeasonFlagLabel, selectedSeasonFlag } from '../data/roadMatch'
+import { formatOpinionScore, formatRoadRank, roadListLabel, roadSeasonFlagLabel, selectedSeasonFlag } from '../data/roadMatch'
 import type { Road, RoadSeason } from '../data/roadTypes'
 
 type Props = {
@@ -32,7 +32,7 @@ export function RoadList({ roads, selectedId, season, onSelect }: Props) {
             >
               <span className="thumb road-thumb">
                 <Icon name="road" size={28} />
-                <span className="road-rank">{road.rank}</span>
+                <span className="road-rank">{formatRoadRank(road.rank)}</span>
               </span>
               <span className="result-text">
                 <span className="site-name">{road.name}</span>
@@ -42,7 +42,10 @@ export function RoadList({ roads, selectedId, season, onSelect }: Props) {
                 </span>
                 <span className="classification">
                   <span className="swatch road" />
-                  {formatOpinionScore(road.score)}
+                  {road.list === 'extra' ? roadListLabel(road.list) : null}
+                  {road.list !== 'extra' || road.score != null
+                    ? `${road.list === 'extra' ? ' · ' : ''}${formatOpinionScore(road.score)}`
+                    : null}
                   {flag && (
                     <span className="year">
                       {season[0].toUpperCase() + season.slice(1)}: {roadSeasonFlagLabel(flag)}

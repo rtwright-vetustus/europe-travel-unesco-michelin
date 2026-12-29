@@ -1,4 +1,4 @@
-import { access } from 'node:fs/promises'
+import { access, readFile } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import ExcelJS from 'exceljs'
@@ -7,10 +7,12 @@ import { searchPlace } from './sources/nominatim.mjs'
 import { routeDriving } from './sources/osrm.mjs'
 import {
   cellValue,
+  countrySearchSpec,
   geocodeQuery,
   kmMismatch,
   normalizeRoadRow,
   roadRowFromSheet,
+  splitCountries,
 } from './roads-parse.mjs'
 import { placeQueryOverride, routePlanForRoad } from './roads-route-config.mjs'
 import { toAppNotes, toAppRoads } from './roads-app-shape.mjs'
@@ -22,6 +24,7 @@ const WORKBOOK_NAME = 'Europe top 100 driving roads.xlsx'
 const RAW_DIR = join(root, 'data', 'raw', 'roads')
 const WINDOWS_WORKBOOK =
   'C:\\Users\\rtwri\\OneDrive - Vetustus\\Documents\\Travel\\Europe top 100 driving roads.xlsx'
+const EXTRAS_PATH = join(root, 'scripts', 'roads-extras.json')
 
 const PRIVATE_FILES = Object.freeze({
   core: 'roads/core.json',
@@ -104,6 +107,87 @@ export async function readWorkbook(path) {
   })).filter((row) => row.area || row.note)
 
   return { roads, overhyped, methodRows, notesRows }
+}
+
+function extraText(value) {
+  if (value == null) return ''
+  return String(value).trim()
+}
+
+function extraNumber(value) {
+  if (value == null || value === '') return null
+  const number = Number(value)
+  return Number.isFinite(number) ? number : null
+}
+
+export function normalizeExtraRoad(extra) {
+  const name = extraText(extra?.name)
+  const id = extraText(extra?.id)
+  if (!id || !name) {
+    throw new Error('Each extra road needs an id and a name.')
+  }
+  const country = extraText(extra.country)
+  const viaNames = Array.isArray(extra.via) ? extra.via.map(extraText).filter(Boolean) : []
+  const startName = extraText(extra.start)
+  const endName = extraText(extra.end)
+  const seasons = extra.seasons && typeof extra.seasons === 'object' ? extra.seasons : {}
+  return {
+    id,
+    rank: null,
+    name,
+    sheet: 'Extra',
+    list: 'extra',
+    country,
+    countries: splitCountries(country),
+    searchCountries: countrySearchSpec(country),
+    score: extraNumber(extra.score),
+    seasons: {
+      spring: extraText(seasons.spring) || null,
+      summer: extraText(seasons.summer) || null,
+      autumn: extraText(seasons.autumn) || null,
+      winter: extraText(seasons.winter) || null,
+    },
+    startEnd: [startName, ...viaNames, endName].filter(Boolean).join(' → '),
+    startName,
+    endName,
+    viaNames,
+    loop: Boolean(extra.loop),
+    routeKind: extra.loop ? 'loop' : viaNames.length ? 'via' : 'path',
+    miles: extraNumber(extra.miles),
+    km: extraNumber(extra.km),
+    lengthBasis: 'Published',
+    character: extraText(extra.character),
+    surface: extraText(extra.surface),
+    bestTimeOfDay: '',
+    cost: extraText(extra.cost || extra.toll),
+    drawback: extraText(extra.drawback),
+    nearbyAlternative: '',
+    pairsWith: '',
+    region: extraText(extra.region),
+    subScores: { driving: null, lowTraffic: null, surface: null, scenery: null },
+    evidence: extra.sourceChecked ? 'Source-checked' : 'Not source-checked',
+    sourceChecked: Boolean(extra.sourceChecked),
+    sourceUrl: extraText(extra.officialUrl),
+    officialUrl: extraText(extra.officialUrl),
+    porscheTrailsUrl: extraText(extra.porscheTrailsUrl),
+    relatedRankedIds: Array.isArray(extra.relatedRankedIds)
+      ? extra.relatedRankedIds.map(extraText).filter(Boolean)
+      : [],
+    notes: extraText(extra.notes),
+    seasonWindow: extraText(extra.seasonWindow),
+    toll: extraText(extra.toll),
+    highPoint: extraText(extra.highPoint),
+    drivingTime: extraText(extra.drivingTime),
+    coordinates: extra.coordinates && typeof extra.coordinates === 'object' ? extra.coordinates : null,
+  }
+}
+
+export async function readExtraRoads(path = EXTRAS_PATH) {
+  const extras = JSON.parse(await readFile(path, 'utf8'))
+  if (!Array.isArray(extras) || !extras.length) {
+    throw new Error('scripts/roads-extras.json must contain the Europe extra roads.')
+  }
+  return extras.map(normalizeExtraRoad)
 }
 
 function representativePoint(geometry, fallback) {
@@ -216,18 +300,40 @@ function stopHasCoords(stop) {
   return Boolean(stop) && Number.isFinite(stop.lat) && Number.isFinite(stop.lon)
 }
 
+function storedStop(point, fallbackName) {
+  if (!point) return null
+  return {
+    ok: true,
+    name: point.name || fallbackName,
+    query: 'stored coordinates',
+    lat: point.lat,
+    lon: point.lon,
+    displayName: point.name || fallbackName,
+    country: '',
+    countryCode: '',
+  }
+}
+
 export async function ingestRoad(road, cacheDir) {
   const plan = routePlanForRoad(road)
   const failures = []
   const stops = []
-  const names = [plan.startName, ...plan.viaNames, plan.endName].filter(Boolean)
+  const useStoredVias = plan.viaPoints.length > 0
+  const names = useStoredVias
+    ? [plan.startName, ...plan.viaPoints.map((point) => point.name), plan.endName].filter(Boolean)
+    : [plan.startName, ...plan.viaNames, plan.endName].filter(Boolean)
   if (names.length < 2) {
     failures.push({ kind: 'parse', message: `Could not parse a start and end from "${road.startEnd}"` })
   }
 
   for (const [index, place] of names.entries()) {
     const role = index === 0 ? 'start' : index === names.length - 1 ? 'end' : 'via'
-    const hit = await geocodeStop({ place, road, cacheDir, role })
+    const stored =
+      role === 'start' ? storedStop(plan.startPoint, place)
+        : role === 'end' ? storedStop(plan.endPoint, place)
+          : useStoredVias ? storedStop(plan.viaPoints[index - 1], place)
+            : null
+    const hit = stored || await geocodeStop({ place, road, cacheDir, role })
     if (!hit?.ok) {
       failures.push({
         kind: 'geocode',
@@ -275,7 +381,7 @@ export async function ingestRoad(road, cacheDir) {
       ...road,
       startName: plan.startName,
       endName: plan.endName,
-      viaNames: plan.viaNames,
+      viaNames: useStoredVias ? plan.viaPoints.map((point) => point.name) : plan.viaNames,
       loop: plan.loop,
       start,
       end,
@@ -338,6 +444,8 @@ export async function runRoadsIngest() {
   if (parsed.roads.length !== 113) {
     throw new Error(`Expected 113 ranked roads, found ${parsed.roads.length}.`)
   }
+  const extras = process.argv.includes('--ranked-only') ? [] : await readExtraRoads()
+  const ingestRows = [...parsed.roads, ...extras]
 
   const records = []
   const lineFeatures = []
@@ -347,8 +455,11 @@ export async function runRoadsIngest() {
   const parseFailures = []
   const mismatches = []
 
-  for (const [index, road] of parsed.roads.entries()) {
-    console.log(`Roads ingest ${index + 1}/${parsed.roads.length}: ${road.name}`)
+  for (const [index, road] of ingestRows.entries()) {
+    const label = index < parsed.roads.length
+      ? `${index + 1}/${parsed.roads.length}`
+      : `extra ${index - parsed.roads.length + 1}/${extras.length}`
+    console.log(`Roads ingest ${label}: ${road.name}`)
     const result = await ingestRoad(road, RAW_DIR)
     const { searchCountries: _searchCountries, ...saved } = result.record
   records.push(saved)
@@ -364,12 +475,18 @@ export async function runRoadsIngest() {
   }
 
   const drawnMismatches = records.filter((road) => road.lineDrawn && road.mismatch)
+  const rankedRecords = records.filter((road) => road.list !== 'extra')
+  const extraRecords = records.filter((road) => road.list === 'extra')
   const report = {
     retrievedAt: new Date().toISOString(),
     workbook: WORKBOOK_NAME,
     roadCount: records.length,
+    rankedCount: rankedRecords.length,
+    extraCount: extraRecords.length,
     mappedCount: records.filter((road) => road.mapped).length,
     unmappedCount: records.filter((road) => !road.mapped).length,
+    mappedExtraCount: extraRecords.filter((road) => road.mapped).length,
+    unmappedExtraCount: extraRecords.filter((road) => !road.mapped).length,
     lineCount: lineFeatures.length,
     geocodeFailures,
     routeFailures,
@@ -381,6 +498,7 @@ export async function runRoadsIngest() {
       'Spreadsheet km is kept. OSRM length is QA only.',
       'A line is drawn only when routing succeeded and the km check passed.',
       'Flagged mismatches stay in the list with mapped: false until a via-point or override is stored.',
+      'Workbook ingest still requires 113 ranked roads. Extra coverage roads are appended after that check.',
     ],
   }
 
@@ -411,8 +529,12 @@ async function main() {
   console.log(`Saved private roads dataset to ${privateStore.driver} store (excluded from public/).`)
   console.log(JSON.stringify({
     roadCount: report.roadCount,
+    rankedCount: report.rankedCount,
+    extraCount: report.extraCount,
     mappedCount: report.mappedCount,
     unmappedCount: report.unmappedCount,
+    mappedExtraCount: report.mappedExtraCount,
+    unmappedExtraCount: report.unmappedExtraCount,
     lineCount: report.lineCount,
     geocodeFailures: report.geocodeFailures.length,
     routeFailures: report.routeFailures.length,
