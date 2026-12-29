@@ -19,6 +19,22 @@ function metaValue(ext, key) {
     .trim()
 }
 
+export function isPermittedCommonsLicense(licenseShortName, licenseUrl = '') {
+  const short = String(licenseShortName || '').trim()
+  const url = String(licenseUrl || '').trim().toLowerCase()
+  if (!short) return false
+  if (
+    /non-?commercial|no-?deriv|all rights|copyrighted|fair use|see commons|restricted|(?:^|[\s/-])(nc|nd)(?:$|[\s/-])/i.test(short) ||
+    /\/licenses\/by-nc|\/licenses\/by-nd/i.test(url)
+  ) {
+    return false
+  }
+  return (
+    /^(public domain|pd(\s|$)|cc0(\s|$)|cc[- ]?by(-sa)?(\s|$)|fal(\s|$)|gfdl(\s|$)|attribution$)/i.test(short) ||
+    /publicdomain\/(zero|mark)|\/licenses\/by(-sa)?\//i.test(url)
+  )
+}
+
 export async function loadCommons({ rawDir, refresh, files }) {
   await ensureDir(rawDir)
   const cachePath = join(rawDir, 'images.json')
@@ -47,12 +63,15 @@ export async function loadCommons({ rawDir, refresh, files }) {
       if (!info) continue
       const fileName = page.title.replace(/^File:/, '')
       const ext = info.extmetadata ?? {}
+      const license = metaValue(ext, 'LicenseShortName') || metaValue(ext, 'License') || ''
+      const licenseUrl = metaValue(ext, 'LicenseUrl') || null
+      if (!isPermittedCommonsLicense(license, licenseUrl)) continue
       byFile[fileName] = {
         thumbUrl: info.thumburl || info.url,
         fileUrl: info.descriptionurl || info.url,
         author: metaValue(ext, 'Artist') || metaValue(ext, 'Credit') || 'Wikimedia Commons contributor',
-        license: metaValue(ext, 'LicenseShortName') || metaValue(ext, 'License') || 'See Commons file page',
-        licenseUrl: metaValue(ext, 'LicenseUrl') || null,
+        license,
+        licenseUrl,
       }
     }
     await sleep(250)

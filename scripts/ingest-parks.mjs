@@ -1,9 +1,9 @@
 import { access } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { createPrivateStoreFromEnv } from '../server/private-storage.mjs'
 import { loadOsmOutlines, boundsOfGeometry } from './sources/osm-trails.mjs'
 import { createProtectedPlanetClient, readReleaseTitle } from './sources/protected-planet.mjs'
-import { fileExists, readJson, writeJson } from './sources/http.mjs'
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..')
 const refresh = process.argv.includes('--refresh')
@@ -112,24 +112,26 @@ async function pageAll(client, path, listKey, cachePrefix) {
 }
 
 async function main() {
-  await requireEnvFile()
+  if (!process.env.PROTECTED_PLANET_TOKEN) {
+    await requireEnvFile()
+  }
   const token = process.env.PROTECTED_PLANET_TOKEN || ''
   const rawDir = join(root, 'data', 'raw', 'protected-planet')
-  const publicData = join(root, 'public', 'data')
+  const privateStore = createPrivateStoreFromEnv(process.env, { rootDir: root })
+  if (privateStore.driver === 'unconfigured') {
+    throw new Error('Private storage is not configured. Set PRIVATE_STORAGE_DRIVER or storage credentials.')
+  }
   const client = createProtectedPlanetClient(token, rawDir)
 
   console.log('Confirming Protected Planet token...')
   await client.get('/test', refresh ? null : 'test.json')
 
   const release = await readReleaseTitle()
-  const reportPath = join(publicData, 'parks-report.json')
-  if (!refresh && (await fileExists(reportPath))) {
-    const previous = await readJson(reportPath)
-    if (previous.releaseTitle === release.title && (await fileExists(join(publicData, 'parks.core.json')))) {
-      console.log(`Parks already match ${release.title}. Use --refresh to download again.`)
-      console.log(JSON.stringify(previous, null, 2))
-      return
-    }
+  const previous = !refresh ? await privateStore.getJson('parks/report.json') : null
+  if (!refresh && previous && previous.releaseTitle === release.title && (await privateStore.has('parks/core.json'))) {
+    console.log(`Parks already match ${release.title} in private store (${privateStore.driver}). Use --refresh to download again.`)
+    console.log(JSON.stringify(previous, null, 2))
+    return
   }
 
   console.log('Loading Protected Planet countries...')
@@ -286,6 +288,7 @@ async function main() {
   await loadOsmOutlines({
     parks: core,
     cachePath: join(root, 'data', 'raw', 'osm', 'outlines.geojson'),
+    store: privateStore,
     refresh,
   })
 
@@ -308,10 +311,11 @@ async function main() {
     realmCounts,
   }
 
-  await writeJson(join(publicData, 'parks.core.json'), core)
-  await writeJson(join(publicData, 'parks.geojson'), polygons)
-  await writeJson(join(publicData, 'parks.points.geojson'), points)
-  await writeJson(reportPath, report)
+  await privateStore.putJson('parks/core.json', core)
+  await privateStore.putJson('parks/polygons.geojson', polygons)
+  await privateStore.putJson('parks/points.geojson', points)
+  await privateStore.putJson('parks/report.json', report)
+  console.log(`Saved private park dataset to ${privateStore.driver} store (excluded from public/).`)
   console.log(JSON.stringify(report, null, 2))
 }
 

@@ -1,18 +1,15 @@
 import type { Park } from '../data/loadParks'
+import { Icon } from '../Icon'
 
 type Props = {
   parks: Park[]
   selectedId: string
-  missing: boolean
   onSelect: (id: string) => void
 }
 
-export function ParkList({ parks, selectedId, missing, onSelect }: Props) {
-  if (missing) {
-    return <p className="empty" style={{ padding: 16 }}>Park files are missing. Run npm run ingest:parks, then reload.</p>
-  }
+export function ParkList({ parks, selectedId, onSelect }: Props) {
   if (!parks.length) {
-    return <p className="empty" style={{ padding: 16 }}>No parks match these filters. Clear search or country to see the list again.</p>
+    return <p className="notice"><Icon name="search" />No parks match these filters. Clear search or country to see the list again.</p>
   }
 
   return (
@@ -24,13 +21,14 @@ export function ParkList({ parks, selectedId, missing, onSelect }: Props) {
             aria-current={park.id === selectedId ? 'true' : undefined}
             onClick={() => onSelect(park.id)}
           >
-            <span>
-              <p className="site-name">{park.nameEnglish || park.name}</p>
-              <p className="meta">
-                {park.countries.join(', ')} · {park.designation}
-                {!park.boundaryAvailable ? ' · Boundary unavailable' : ''}
-              </p>
+            <span className="thumb"><Icon name="park" size={32} /></span>
+            <span className="result-text">
+              <span className="site-name">{park.nameEnglish || park.name}</span>
+              <span className="location"><Icon name="pin" size={15} />{park.countries.join(', ')}</span>
+              <span className="classification"><span className="swatch park" />{park.designation}</span>
+              {!park.boundaryAvailable && <span className="meta">Boundary unavailable</span>}
             </span>
+            <Icon name="next" size={17} />
           </button>
         </li>
       ))}

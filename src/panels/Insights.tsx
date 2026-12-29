@@ -1,5 +1,6 @@
 import { CountryBars } from '../charts/CountryBars'
 import { YearHistogram } from '../charts/YearHistogram'
+import { summarizeSites } from '../data/filters'
 import type { Site } from '../data/types'
 
 type Props = {
@@ -7,6 +8,7 @@ type Props = {
 }
 
 export function Insights({ sites }: Props) {
+  const summary = summarizeSites(sites)
   const countryCounts = new Map<string, number>()
   for (const site of sites) {
     for (const country of site.states) {
@@ -31,6 +33,10 @@ export function Insights({ sites }: Props) {
 
   return (
     <section className="insights" aria-label="Insights">
+      <p className="meta">
+        {summary.sites.toLocaleString()} {summary.sites === 1 ? 'site' : 'sites'} · {summary.locations.toLocaleString()}{' '}
+        {summary.locations === 1 ? 'location' : 'locations'}
+      </p>
       <h2>Sites by country</h2>
       <CountryBars rows={top} />
       <h2>Inscription years</h2>

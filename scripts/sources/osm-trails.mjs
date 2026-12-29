@@ -354,13 +354,19 @@ export function clipTrails(features, geometry) {
   return { features: clipped, clipped: true }
 }
 
-export async function loadParkTrails({ park, geometry = null, cacheDir, refresh = false }) {
-  const cachePath = join(cacheDir, `${park.id}.json`)
+export async function loadParkTrails({ park, geometry = null, cacheDir, store = null, refresh = false }) {
+  const storeKey = `osm/trails/${park.id}.json`
+  const cachePath = cacheDir ? join(cacheDir, `${park.id}.json`) : ''
   const bounds = trailQueryBounds(park, geometry)
   const clippedExpected = isPolygonGeometry(geometry)
-  if (!refresh && (await fileExists(cachePath))) {
-    const cached = await readJson(cachePath)
+  if (!refresh) {
+    const cached = store
+      ? await store.getJson(storeKey)
+      : cachePath && (await fileExists(cachePath))
+        ? await readJson(cachePath)
+        : null
     if (
+      cached &&
       cached.clipVersion === CLIP_VERSION &&
       cached.clipped === clippedExpected &&
       sameBounds(cached.bounds, bounds)
@@ -377,7 +383,8 @@ export async function loadParkTrails({ park, geometry = null, cacheDir, refresh 
       clipVersion: CLIP_VERSION,
       bounds: null,
     }
-    await writeJson(cachePath, empty)
+    if (store) await store.putJson(storeKey, empty)
+    else if (cachePath) await writeJson(cachePath, empty)
     return empty
   }
   const query = `[out:json][timeout:90];
@@ -395,7 +402,8 @@ out geom;`
     bounds,
     features: clipped.features,
   }
-  await writeJson(cachePath, collection)
+  if (store) await store.putJson(storeKey, collection)
+  else if (cachePath) await writeJson(cachePath, collection)
   return collection
 }
 
@@ -408,11 +416,16 @@ function sameIdList(left, right) {
   return left.every((id, index) => String(id) === right[index])
 }
 
-export async function loadOsmOutlines({ parks, cachePath, refresh = false }) {
+export async function loadOsmOutlines({ parks, cachePath, store = null, refresh = false }) {
+  const storeKey = 'parks/osm-outlines.geojson'
   const ids = missingParkIds(parks)
-  if (!refresh && (await fileExists(cachePath))) {
-    const cached = await readJson(cachePath)
-    if (sameIdList(cached.parkIds, ids)) return cached
+  if (!refresh) {
+    const cached = store
+      ? await store.getJson(storeKey)
+      : cachePath && (await fileExists(cachePath))
+        ? await readJson(cachePath)
+        : null
+    if (cached && sameIdList(cached.parkIds, ids)) return cached
   }
   const missing = parks.filter((park) => !park.hasPolygon)
   const features = []
@@ -456,6 +469,7 @@ out geom;`
   }
 
   const collection = { type: 'FeatureCollection', parkIds: ids, features: matched }
-  await writeJson(cachePath, collection)
+  if (store) await store.putJson(storeKey, collection)
+  if (cachePath) await writeJson(cachePath, collection)
   return collection
 }

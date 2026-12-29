@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { Icon } from '../Icon'
 import {
   citationFromReport,
   loadParkImage,
@@ -47,12 +48,13 @@ export function ParkDetail({ park, report, trailsStatus, geometrySource, onClose
 
   return (
     <article className="detail-body">
-      <button type="button" className="btn" onClick={onClose}>Close park</button>
+      <button type="button" onClick={onClose}><Icon name="back" />Close park</button>
       {imageLoading ? <p className="status">Loading picture…</p> : null}
-      {image ? (
+      {image && !imageError ? (
         <img
           className="hero-photo"
           src={image.previewUrl}
+          onError={() => setImageError('The park picture could not load.')}
           alt={image.title}
           width={640}
           height={180}
@@ -71,7 +73,7 @@ export function ParkDetail({ park, report, trailsStatus, geometrySource, onClose
         <p>Reported area: {park.reportedArea != null ? `${park.reportedArea} km²` : 'Not listed'}</p>
         <p>Geometry source: {geometrySource}</p>
         {!park.boundaryAvailable ? <p className="meta">The official boundary is unavailable.</p> : null}
-        <p className="meta">{trailsStatus}</p>
+        <p className="meta" role="status">{trailsStatus}</p>
       </section>
       <section>
         <h3>Sources</h3>

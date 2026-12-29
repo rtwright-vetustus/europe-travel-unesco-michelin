@@ -5,12 +5,17 @@ export type Provenance<T> = {
   license: string
 }
 
+export type GeographicRegion = 'europe' | 'north-america' | 'other'
+
+export type RegionView = 'europe' | 'north-america'
+
 export type ComponentPoint = {
   name: string | null
   lat: number
   lon: number
   iso2: string | null
   inRegion: boolean
+  region?: GeographicRegion
 }
 
 export type SiteCore = {
@@ -19,12 +24,12 @@ export type SiteCore = {
   states: string[]
   isoCodes: string[]
   regions: string[]
+  geographicRegions?: RegionView[]
   category: 'Cultural' | 'Natural' | 'Mixed' | string
   criteria: string
   danger: boolean
   year: number | null
   unescoUrl: string
-  unescoImageUrl: string | null
   shortDescription: string
   components: ComponentPoint[]
   representative: { lat: number; lon: number } | null

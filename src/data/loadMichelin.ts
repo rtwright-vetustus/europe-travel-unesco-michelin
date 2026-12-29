@@ -33,10 +33,16 @@ export type NearbyMichelin = {
 }
 
 export async function loadNearbyMichelin(siteId: string, signal?: AbortSignal): Promise<NearbyMichelin> {
-  const response = await fetch(`/api/michelin/nearby?id=${encodeURIComponent(siteId)}`, { signal })
-  const body = await response.json() as NearbyMichelin & { error?: string }
+  const response = await fetch(`/api/michelin/nearby?id=${encodeURIComponent(siteId)}`, {
+    signal,
+    credentials: 'same-origin',
+  })
+  const body = await response.json().catch(() => ({})) as Partial<NearbyMichelin> & { error?: string }
+  if (response.status === 401 || response.status === 403 || response.status === 503) {
+    throw new Error(body.error || 'MICHELIN Guide lookups require private access and are unavailable on the public atlas.')
+  }
   if (!response.ok) {
     throw new Error(body.error || 'Could not load MICHELIN Guide listings.')
   }
-  return body
+  return body as NearbyMichelin
 }

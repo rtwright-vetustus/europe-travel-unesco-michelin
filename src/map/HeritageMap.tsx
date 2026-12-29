@@ -1,22 +1,48 @@
-import { useEffect, useRef } from 'react'
-import { Map, NavigationControl, setWorkerUrl } from 'maplibre-gl'
+import { useCallback, useEffect, useMemo, useRef, useState, type RefObject } from 'react'
+import { Map as MapLibreMap, NavigationControl, ScaleControl, setWorkerUrl } from 'maplibre-gl'
 import type { GeoJSONSource, MapMouseEvent } from 'maplibre-gl'
 import workerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?worker&url'
 import 'maplibre-gl/dist/maplibre-gl.css'
+import './map.css'
 import type { FeatureCollection, Park } from '../data/loadParks'
 import type { MapView, Site } from '../data/types'
 import { viewBounds } from '../data/filters'
+import { circle, type Area, type Point } from '../data/area'
+import { Icon } from '../Icon'
+import {
+  computeMapPadding,
+  computeParkFraming,
+  computeSiteFraming,
+  type VerifiedGeometryInput,
+  type VerifiedPropertyGeometry,
+} from './framing'
+import {
+  enterNativeFullscreen,
+  exitNativeFullscreen,
+  getActiveFullscreenElement,
+  resolveFullscreenMode,
+} from './fullscreen'
+import { measurementToGeoJSON, summarizeMeasurement, type MeasurementPoint } from './measurement'
+import {
+  ClusterTooltipPill,
+  MapPreviewCard,
+  type ClusterTooltip,
+  type PreviewTarget,
+} from './MapPreviewCard'
+import {
+  INTERACTIVE_LAYERS,
+  PARK_AREA_HIT_LAYERS,
+  PARK_POINT_HIT_LAYERS,
+  SITE_HIT_LAYERS,
+  mountOverlays,
+  syncOverlayData,
+  syncOverlayVisibility,
+} from './overlays'
+import { DEFAULT_BASE_STYLE, getBaseStyle, type BaseStyleId } from './styles'
+import { registerMapSymbols } from './symbolIcons'
+import { summarizeCluster } from './symbols'
 
 setWorkerUrl(workerUrl)
-
-const CATEGORY_COLOR: Record<string, string> = {
-  Cultural: '#1a4fd8',
-  Natural: '#2f6b4f',
-  Mixed: '#1f6f78',
-}
-
-const PARK_COLOR = '#7c6a3a'
-const EMPTY: FeatureCollection = { type: 'FeatureCollection', features: [] }
 
 type Props = {
   sites: Site[]
@@ -35,83 +61,43 @@ type Props = {
   showSites: boolean
   showParks: boolean
   onSelectPark: (id: string) => void
-  sheetOpen: boolean
+  area: Area | null
+  onPick?: (point: Point) => void
+  cancelPick: () => void
+  /** Layout awareness for MapLibre padding and fullscreen fallback */
+  hasPanel?: boolean
+  isMobile?: boolean
+  mapShellRef?: RefObject<HTMLDivElement | null>
+  onExpandedChange?: (expanded: boolean) => void
+  /** Stage 2 plugin hooks */
+  baseStyle?: BaseStyleId
+  verifiedGeometries?: VerifiedGeometryInput
 }
 
-function siteCollection(sites: Site[], selectedId: string) {
-  return {
-    type: 'FeatureCollection' as const,
-    features: sites
-      .filter((site) => site.representative)
-      .map((site) => ({
-        type: 'Feature' as const,
-        geometry: {
-          type: 'Point' as const,
-          coordinates: [site.representative!.lon, site.representative!.lat],
-        },
-        properties: {
-          id: site.id,
-          name: site.name,
-          category: site.category,
-          danger: site.danger ? 1 : 0,
-          selected: site.id === selectedId ? 1 : 0,
-        },
-      })),
-  }
+function areaSignature(area: Area | null): string {
+  if (!area) return ''
+  return `${area.lat.toFixed(5)}:${area.lon.toFixed(5)}:${area.km}`
 }
 
-function componentCollection(sites: Site[], selectedId: string, zoom: number) {
-  if (zoom < 6.5) return { type: 'FeatureCollection' as const, features: [] }
-  const features = sites.flatMap((site) => {
-    return site.components.map((point) => ({
-      type: 'Feature' as const,
-      geometry: { type: 'Point' as const, coordinates: [point.lon, point.lat] },
-      properties: {
-        id: site.id,
-        name: site.name,
-        category: site.category,
-        danger: site.danger ? 1 : 0,
-        selected: site.id === selectedId ? 1 : 0,
-      },
-    }))
-  })
-  return { type: 'FeatureCollection' as const, features }
+function resolveVerifiedList(
+  input: VerifiedGeometryInput,
+  sites: Site[],
+): VerifiedPropertyGeometry[] {
+  if (!input) return []
+  if (typeof (input as { getSiteGeometry?: unknown }).getSiteGeometry === 'function') {
+    const provider = input as { getSiteGeometry: (id: string) => VerifiedPropertyGeometry | null }
+    const results: VerifiedPropertyGeometry[] = []
+    for (const site of sites) {
+      const item = provider.getSiteGeometry(site.id)
+      if (item) results.push(item)
+    }
+    return results
+  }
+  return Object.values(input as Record<string, VerifiedPropertyGeometry>)
 }
 
-function parkBounds(park: Park, outlines: FeatureCollection) {
-  if (park.bounds && park.hasPolygon) return park.bounds
-  const outline = outlines.features.find((feature) => String(feature.properties?.id) === park.id)
-  if (outline) {
-    const coords: number[][] = []
-    const walk = (node: unknown) => {
-      if (!Array.isArray(node)) return
-      if (typeof node[0] === 'number' && typeof node[1] === 'number') {
-        coords.push(node as number[])
-        return
-      }
-      node.forEach(walk)
-    }
-    walk(outline.geometry.coordinates)
-    if (coords.length) {
-      const lons = coords.map((item) => item[0])
-      const lats = coords.map((item) => item[1])
-      return {
-        west: Math.min(...lons),
-        south: Math.min(...lats),
-        east: Math.max(...lons),
-        north: Math.max(...lats),
-      }
-    }
-  }
-  if (park.representative) {
-    return {
-      west: park.representative.lon,
-      south: park.representative.lat,
-      east: park.representative.lon,
-      north: park.representative.lat,
-    }
-  }
-  return park.bounds
+function prefersReducedMotion(): boolean {
+  return typeof window !== 'undefined' && window.matchMedia('(prefers-reduced-motion: reduce)').matches
 }
 
 export function HeritageMap({
@@ -131,63 +117,301 @@ export function HeritageMap({
   showSites,
   showParks,
   onSelectPark,
-  sheetOpen,
+  area,
+  onPick,
+  cancelPick,
+  hasPanel = false,
+  isMobile = false,
+  mapShellRef,
+  onExpandedChange,
+  baseStyle = DEFAULT_BASE_STYLE,
+  verifiedGeometries = null,
 }: Props) {
-  const sheetOpenRef = useRef(sheetOpen)
   const containerRef = useRef<HTMLDivElement | null>(null)
-  const mapRef = useRef<Map | null>(null)
+  const mapRef = useRef<MapLibreMap | null>(null)
+
+  // Selected component tracking (preserved across return/sheet toggles for serial sites)
+  const [selectedComponent, setSelectedComponent] = useState<{
+    siteId: string
+    index: number
+  } | null>(null)
+
+  const selectedComponentIndex =
+    selectedComponent && selectedComponent.siteId === selectedId ? selectedComponent.index : null
+
+  // Interactive distance measurement state (automatically inactive during area crosshair picking)
+  const [measuring, setMeasuring] = useState(false)
+  const [measurePoints, setMeasurePoints] = useState<MeasurementPoint[]>([])
+  const activeMeasuring = measuring && !onPick
+
+  // Fullscreen & expanded-map fallback state
+  const [nativeFullscreen, setNativeFullscreen] = useState(false)
+  const [fallbackExpanded, setFallbackExpanded] = useState(false)
+  const isExpanded = nativeFullscreen || fallbackExpanded
+
+  // Hover / focus / tap preview state
+  const [preview, setPreview] = useState<PreviewTarget | null>(null)
+  const [clusterTooltip, setClusterTooltip] = useState<ClusterTooltip | null>(null)
+  const [containerSize, setContainerSize] = useState({ width: 800, height: 600 })
+
+  const measurementSummary = useMemo(
+    () => summarizeMeasurement(activeMeasuring ? measurePoints : []),
+    [activeMeasuring, measurePoints],
+  )
+  const measurementGeoJSON = useMemo(
+    () => measurementToGeoJSON(measurementSummary),
+    [measurementSummary],
+  )
+  const verifiedList = useMemo(
+    () => resolveVerifiedList(verifiedGeometries, sites),
+    [verifiedGeometries, sites],
+  )
+
+  const sitesById = useMemo(() => new Map(sites.map((site) => [site.id, site])), [sites])
+
+  // Latest-value refs for MapLibre event handlers
   const onSelectRef = useRef(onSelect)
   const onSelectParkRef = useRef(onSelectPark)
+  const pickRef = useRef(onPick)
+  const measuringRef = useRef(activeMeasuring)
+  const isExpandedRef = useRef(isExpanded)
   const showParksRef = useRef(showParks)
   const showSitesRef = useRef(showSites)
-  const selectedIdRef = useRef(selectedId)
-  const selectedParkIdRef = useRef(selectedParkId)
+  const sitesByIdRef = useRef(sitesById)
   const fitSitesRef = useRef(fitSites)
   const parksRef = useRef(parks)
   const parkFitOutlinesRef = useRef(parkFitOutlines)
+  const verifiedGeometriesRef = useRef(verifiedGeometries)
+  const overlayPayloadRef = useRef({
+    sites,
+    selectedId,
+    selectedComponentIndex,
+    parks,
+    parkPolygons,
+    parkPoints,
+    parkOutlines,
+    parkTrails,
+    selectedParkId,
+    area,
+    measurementData: measurementGeoJSON,
+    verifiedGeometries: verifiedList,
+  })
+  const visibilityRef = useRef({ showSites, showParks, selectedParkId })
+
+  // Camera lifecycle refs
   const cameraHoldRef = useRef(false)
   const fittedViewRef = useRef<MapView | null>(null)
+  const fittedSelectionRef = useRef('')
   const prevSiteRef = useRef(selectedId)
+  const prevComponentIndexRef = useRef<number | null>(selectedComponentIndex)
   const prevParkRef = useRef(selectedParkId)
   const prevRegionFitKeyRef = useRef(regionFitKey)
+  const prevAreaSigRef = useRef(areaSignature(area))
+  const currentStyleRef = useRef<BaseStyleId>(baseStyle)
 
   useEffect(() => {
     onSelectRef.current = onSelect
-  }, [onSelect])
-
-  useEffect(() => {
     onSelectParkRef.current = onSelectPark
-  }, [onSelectPark])
-
-  useEffect(() => {
+    pickRef.current = onPick
+    measuringRef.current = activeMeasuring
+    isExpandedRef.current = isExpanded
     showParksRef.current = showParks
     showSitesRef.current = showSites
-  }, [showParks, showSites])
-
-  useEffect(() => {
-    selectedIdRef.current = selectedId
-    selectedParkIdRef.current = selectedParkId
-  }, [selectedId, selectedParkId])
-
-  useEffect(() => {
+    sitesByIdRef.current = sitesById
     fitSitesRef.current = fitSites
     parksRef.current = parks
     parkFitOutlinesRef.current = parkFitOutlines
-  }, [fitSites, parks, parkFitOutlines])
+    verifiedGeometriesRef.current = verifiedGeometries
+    overlayPayloadRef.current = {
+      sites,
+      selectedId,
+      selectedComponentIndex,
+      parks,
+      parkPolygons,
+      parkPoints,
+      parkOutlines,
+      parkTrails,
+      selectedParkId,
+      area,
+      measurementData: measurementGeoJSON,
+      verifiedGeometries: verifiedList,
+    }
+    visibilityRef.current = { showSites, showParks, selectedParkId }
+  }, [
+    onSelect,
+    onSelectPark,
+    onPick,
+    activeMeasuring,
+    isExpanded,
+    showParks,
+    showSites,
+    sites,
+    sitesById,
+    fitSites,
+    parks,
+    parkPolygons,
+    parkPoints,
+    parkOutlines,
+    parkFitOutlines,
+    parkTrails,
+    selectedId,
+    selectedComponentIndex,
+    selectedParkId,
+    area,
+    measurementGeoJSON,
+    verifiedList,
+    verifiedGeometries,
+  ])
 
+  // Notify parent when expanded fallback changes
   useEffect(() => {
-    sheetOpenRef.current = sheetOpen
-  }, [sheetOpen])
+    onExpandedChange?.(fallbackExpanded)
+  }, [fallbackExpanded, onExpandedChange])
 
+  // Reflect measuring class on shell for crosshair cursor
+  useEffect(() => {
+    const shell = mapShellRef?.current ?? containerRef.current?.parentElement
+    if (!shell) return
+    shell.classList.toggle('is-measuring', activeMeasuring)
+    return () => {
+      shell.classList.remove('is-measuring')
+    }
+  }, [activeMeasuring, mapShellRef])
+
+  // Escape key handling for measurement, preview dismissal, and expanded-map fallback
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key !== 'Escape') return
+      if (activeMeasuring) {
+        event.preventDefault()
+        setMeasurePoints([])
+        setMeasuring(false)
+        return
+      }
+      if (preview && preview.trigger !== 'hover') {
+        event.preventDefault()
+        setPreview(null)
+        return
+      }
+      if (fallbackExpanded) {
+        event.preventDefault()
+        setFallbackExpanded(false)
+      }
+    }
+    window.addEventListener('keydown', onKeyDown)
+    return () => window.removeEventListener('keydown', onKeyDown)
+  }, [activeMeasuring, preview, fallbackExpanded])
+
+  // Sync native fullscreen change events
+  useEffect(() => {
+    const syncFullscreen = () => {
+      const shell = mapShellRef?.current ?? containerRef.current?.parentElement
+      const active = getActiveFullscreenElement()
+      const isActive = Boolean(shell && active === shell)
+      setNativeFullscreen(isActive)
+      cameraHoldRef.current = true
+      requestAnimationFrame(() => mapRef.current?.resize())
+    }
+    document.addEventListener('fullscreenchange', syncFullscreen)
+    document.addEventListener('webkitfullscreenchange', syncFullscreen)
+    return () => {
+      document.removeEventListener('fullscreenchange', syncFullscreen)
+      document.removeEventListener('webkitfullscreenchange', syncFullscreen)
+    }
+  }, [mapShellRef])
+
+  // Resize map cleanly when expanded fallback toggles (preserve camera)
+  useEffect(() => {
+    const map = mapRef.current
+    if (!map) return
+    cameraHoldRef.current = true
+    const frame = requestAnimationFrame(() => {
+      map.resize()
+      const container = map.getContainer()
+      setContainerSize({ width: container.clientWidth, height: container.clientHeight })
+    })
+    return () => cancelAnimationFrame(frame)
+  }, [fallbackExpanded])
+
+  const exitExpanded = useCallback(async () => {
+    if (nativeFullscreen) await exitNativeFullscreen()
+    setFallbackExpanded(false)
+  }, [nativeFullscreen])
+
+  const toggleFullscreen = useCallback(async () => {
+    const shell = mapShellRef?.current ?? containerRef.current?.parentElement ?? containerRef.current
+    if (!shell) return
+    cameraHoldRef.current = true
+
+    if (isExpanded) {
+      await exitExpanded()
+      return
+    }
+
+    const mode = resolveFullscreenMode(shell)
+    if (mode === 'native') {
+      const entered = await enterNativeFullscreen(shell)
+      if (!entered) setFallbackExpanded(true)
+    } else {
+      setFallbackExpanded(true)
+    }
+  }, [isExpanded, exitExpanded, mapShellRef])
+
+  const toggleMeasure = useCallback(() => {
+    setPreview(null)
+    setClusterTooltip(null)
+    setMeasuring((current) => {
+      if (current) setMeasurePoints([])
+      return !current
+    })
+  }, [])
+
+  const openFromPreview = useCallback(
+    async (siteId: string) => {
+      setPreview(null)
+      if (isExpanded) await exitExpanded()
+      onSelectRef.current(siteId)
+    },
+    [isExpanded, exitExpanded],
+  )
+
+  const focusSelectedSitePreview = useCallback(() => {
+    const map = mapRef.current
+    if (!map || !selectedId) return
+    const site = sitesById.get(selectedId)
+    if (!site) return
+    const point =
+      selectedComponentIndex != null && site.components[selectedComponentIndex]
+        ? site.components[selectedComponentIndex]
+        : site.representative
+    if (!point) return
+    const projected = map.project([point.lon, point.lat])
+    const container = map.getContainer()
+    setContainerSize({ width: container.clientWidth, height: container.clientHeight })
+    setPreview({
+      site,
+      componentName:
+        selectedComponentIndex != null ? site.components[selectedComponentIndex]?.name ?? null : null,
+      x: projected.x,
+      y: projected.y,
+      trigger: 'focus',
+    })
+  }, [selectedId, selectedComponentIndex, sitesById])
+
+  // Initialize MapLibre instance once
   useEffect(() => {
     if (!containerRef.current || mapRef.current) return
-    const map = new Map({
+    const initialStyle = getBaseStyle(currentStyleRef.current)
+
+    const map = new MapLibreMap({
       container: containerRef.current,
-      style: 'https://tiles.openfreemap.org/styles/liberty',
+      style: initialStyle.styleUrl,
+      transformStyle: (prev, next) => getBaseStyle(currentStyleRef.current).transformStyle(prev, next),
+      fadeDuration: 0,
       center: [10, 50],
       zoom: 3.4,
-      minZoom: 0,
-      maxZoom: 16,
+      minZoom: -1.25,
+      maxZoom: 18,
       maxPitch: 0,
       pitchWithRotate: false,
       dragRotate: false,
@@ -195,350 +419,387 @@ export function HeritageMap({
       attributionControl: { compact: true },
       canvasContextAttributes: { antialias: true },
     })
-    map.addControl(new NavigationControl({ showCompass: false, visualizePitch: false }), 'bottom-right')
+
+    map.addControl(new ScaleControl({ maxWidth: 112, unit: 'metric' }), 'bottom-left')
+    map.addControl(
+      new NavigationControl({ showCompass: false, visualizePitch: false }),
+      'bottom-right',
+    )
     map.touchZoomRotate.disableRotation()
     map.keyboard.disableRotation()
     mapRef.current = map
     map.getContainer().querySelector('.maplibregl-ctrl-attrib')?.classList.remove('maplibregl-compact-show')
 
-    const pinMercator = () => {
+    const syncStyleOverlays = () => {
       if (!map.isStyleLoaded()) return
       map.setProjection({ type: 'mercator' })
+      registerMapSymbols(map)
+      mountOverlays(map)
+      const zoom = map.getZoom()
+      syncOverlayData(map, { ...overlayPayloadRef.current, zoom })
+      syncOverlayVisibility(map, { ...visibilityRef.current, zoom })
     }
-    map.on('style.load', pinMercator)
+
+    map.on('style.load', syncStyleOverlays)
 
     map.on('load', () => {
-      pinMercator()
+      syncStyleOverlays()
       map.resize()
-      map.getContainer().querySelector('.maplibregl-ctrl-attrib')?.classList.remove('maplibregl-compact-show')
-      map.addSource('sites', {
-        type: 'geojson',
-        data: siteCollection([], ''),
-        cluster: true,
-        clusterRadius: 46,
-        clusterMaxZoom: 8,
-      })
-      map.addSource('components', {
-        type: 'geojson',
-        data: componentCollection([], '', 0),
-      })
-      map.addSource('parks', { type: 'geojson', data: EMPTY })
-      map.addSource('park-points', {
-        type: 'geojson',
-        data: EMPTY,
-        cluster: true,
-        clusterRadius: 46,
-        clusterMaxZoom: 5,
-      })
-      map.addSource('park-osm-outlines', { type: 'geojson', data: EMPTY })
-      map.addSource('park-trails', { type: 'geojson', data: EMPTY })
+      const container = map.getContainer()
+      setContainerSize({ width: container.clientWidth, height: container.clientHeight })
+      container.querySelector('.maplibregl-ctrl-attrib')?.classList.remove('maplibregl-compact-show')
+    })
 
-      map.addLayer({
-        id: 'park-fill',
-        type: 'fill',
-        source: 'parks',
-        paint: { 'fill-color': PARK_COLOR, 'fill-opacity': 0.32 },
-      })
-      map.addLayer({
-        id: 'park-outline',
-        type: 'line',
-        source: 'parks',
-        paint: { 'line-color': PARK_COLOR, 'line-width': ['interpolate', ['linear'], ['zoom'], 6, 1.2, 10, 2.2] },
-      })
-      map.addLayer({
-        id: 'park-osm-fill',
-        type: 'fill',
-        source: 'park-osm-outlines',
-        paint: { 'fill-color': PARK_COLOR, 'fill-opacity': 0.18 },
-      })
-      map.addLayer({
-        id: 'park-osm-outline',
-        type: 'line',
-        source: 'park-osm-outlines',
-        paint: { 'line-color': PARK_COLOR, 'line-width': ['interpolate', ['linear'], ['zoom'], 6, 1.2, 10, 2.2], 'line-dasharray': [2, 1] },
-      })
-      map.addLayer({
-        id: 'park-trails',
-        type: 'line',
-        source: 'park-trails',
-        paint: { 'line-color': '#3f4a32', 'line-width': ['interpolate', ['linear'], ['zoom'], 8, 1.2, 12, 2.4] },
-      })
-      map.addLayer({
-        id: 'park-clusters',
-        type: 'circle',
-        source: 'park-points',
-        filter: ['has', 'point_count'],
-        paint: {
-          'circle-color': PARK_COLOR,
-          'circle-radius': ['step', ['get', 'point_count'], 16, 25, 20, 80, 26],
-          'circle-stroke-width': 2,
-          'circle-stroke-color': '#f7fbfb',
-        },
-      })
-      map.addLayer({
-        id: 'park-cluster-count',
-        type: 'symbol',
-        source: 'park-points',
-        filter: ['has', 'point_count'],
-        layout: {
-          'text-field': '{point_count_abbreviated}',
-          'text-font': ['Noto Sans Regular'],
-          'text-size': 12,
-        },
-        paint: { 'text-color': '#f7fbfb' },
-      })
-      map.addLayer({
-        id: 'park-points',
-        type: 'circle',
-        source: 'park-points',
-        filter: ['!', ['has', 'point_count']],
-        paint: {
-          'circle-color': PARK_COLOR,
-          'circle-radius': ['interpolate', ['linear'], ['zoom'], 3, 5, 8, 7, 12, 9],
-          'circle-stroke-width': 1.5,
-          'circle-stroke-color': '#ffffff',
-        },
-      })
-
-      map.addLayer({
-        id: 'site-clusters',
-        type: 'circle',
-        source: 'sites',
-        filter: ['has', 'point_count'],
-        paint: {
-          'circle-color': '#1f6f78',
-          'circle-radius': ['step', ['get', 'point_count'], 16, 25, 20, 80, 26],
-          'circle-stroke-width': 2,
-          'circle-stroke-color': '#f7fbfb',
-        },
-      })
-      map.addLayer({
-        id: 'site-cluster-count',
-        type: 'symbol',
-        source: 'sites',
-        filter: ['has', 'point_count'],
-        layout: {
-          'text-field': '{point_count_abbreviated}',
-          'text-font': ['Noto Sans Regular'],
-          'text-size': 12,
-        },
-        paint: { 'text-color': '#f7fbfb' },
-      })
-      map.addLayer({
-        id: 'site-points',
-        type: 'circle',
-        source: 'sites',
-        filter: ['!', ['has', 'point_count']],
-        paint: {
-          'circle-color': [
-            'match',
-            ['get', 'category'],
-            'Natural', CATEGORY_COLOR.Natural,
-            'Mixed', CATEGORY_COLOR.Mixed,
-            CATEGORY_COLOR.Cultural,
-          ],
-          'circle-radius': [
-            'case',
-            ['==', ['get', 'selected'], 1],
-            8,
-            ['interpolate', ['linear'], ['zoom'], 3, 5, 8, 7, 12, 9],
-          ],
-          'circle-stroke-width': ['case', ['==', ['get', 'selected'], 1], 3, ['case', ['==', ['get', 'danger'], 1], 3, 1.5]],
-          'circle-stroke-color': ['case', ['==', ['get', 'danger'], 1], '#9b2c2c', '#ffffff'],
-        },
-      })
-      map.addLayer({
-        id: 'component-points',
-        type: 'circle',
-        source: 'components',
-        paint: {
-          'circle-color': [
-            'match',
-            ['get', 'category'],
-            'Natural', CATEGORY_COLOR.Natural,
-            'Mixed', CATEGORY_COLOR.Mixed,
-            CATEGORY_COLOR.Cultural,
-          ],
-          'circle-radius': ['case', ['==', ['get', 'selected'], 1], 7, 4],
-          'circle-stroke-width': ['case', ['==', ['get', 'selected'], 1], 2, 1],
-          'circle-stroke-color': '#ffffff',
-        },
-      })
-
-      map.on('click', async (event: MapMouseEvent) => {
-        const siteLayers = ['site-points', 'component-points', 'site-clusters'].filter((id) => map.getLayer(id))
-        const parkPointLayers = ['park-points', 'park-clusters'].filter((id) => map.getLayer(id))
-        const parkAreaLayers = ['park-fill', 'park-outline', 'park-osm-fill', 'park-osm-outline'].filter((id) => map.getLayer(id))
-
-        if (showSitesRef.current && siteLayers.length) {
-          const siteHits = map.queryRenderedFeatures(event.point, { layers: siteLayers })
-          const cluster = siteHits.find((feature) => feature.properties?.cluster_id != null)
-          if (cluster && cluster.geometry.type === 'Point') {
-            const source = map.getSource('sites') as GeoJSONSource
-            const zoom = await source.getClusterExpansionZoom(Number(cluster.properties?.cluster_id))
-            map.easeTo({ center: cluster.geometry.coordinates as [number, number], zoom })
-            return
-          }
-          const siteId = siteHits.find((feature) => feature.properties?.id)?.properties?.id
-          if (siteId) {
-            onSelectRef.current(String(siteId))
-            return
-          }
-        }
-
-        if (showParksRef.current && parkPointLayers.length) {
-          const parkHits = map.queryRenderedFeatures(event.point, { layers: parkPointLayers })
-          const cluster = parkHits.find((feature) => feature.properties?.cluster_id != null)
-          if (cluster && cluster.geometry.type === 'Point') {
-            const source = map.getSource('park-points') as GeoJSONSource
-            const zoom = await source.getClusterExpansionZoom(Number(cluster.properties?.cluster_id))
-            map.easeTo({ center: cluster.geometry.coordinates as [number, number], zoom })
-            return
-          }
-          const parkId = parkHits.find((feature) => feature.properties?.id)?.properties?.id
-          if (parkId) {
-            onSelectParkRef.current(String(parkId))
-            return
-          }
-        }
-
-        if (showParksRef.current && parkAreaLayers.length) {
-          const parkHits = map.queryRenderedFeatures(event.point, { layers: parkAreaLayers })
-          const parkId = parkHits.find((feature) => feature.properties?.id)?.properties?.id
-          if (parkId) onSelectParkRef.current(String(parkId))
-        }
-      })
-
-      for (const layer of ['site-clusters', 'site-points', 'component-points', 'park-clusters', 'park-points', 'park-fill', 'park-outline', 'park-osm-fill', 'park-osm-outline']) {
-        map.on('mouseenter', layer, () => {
-          map.getCanvas().style.cursor = 'pointer'
-        })
-        map.on('mouseleave', layer, () => {
-          map.getCanvas().style.cursor = ''
-        })
+    map.on('click', async (event: MapMouseEvent) => {
+      if (pickRef.current) {
+        pickRef.current({ lat: event.lngLat.lat, lon: event.lngLat.lng })
+        return
       }
+
+      if (measuringRef.current) {
+        setMeasurePoints((current) => [
+          ...current,
+          { lat: event.lngLat.lat, lon: event.lngLat.lng },
+        ])
+        return
+      }
+
+      const siteLayers = SITE_HIT_LAYERS.filter((id) => map.getLayer(id))
+      const parkPointLayers = PARK_POINT_HIT_LAYERS.filter((id) => map.getLayer(id))
+      const parkAreaLayers = PARK_AREA_HIT_LAYERS.filter((id) => map.getLayer(id))
+
+      if (showSitesRef.current && siteLayers.length) {
+        const siteHits = map.queryRenderedFeatures(event.point, { layers: siteLayers })
+        const cluster = siteHits.find((feature) => feature.properties?.cluster_id != null)
+        if (cluster && cluster.geometry.type === 'Point') {
+          const source = map.getSource('sites') as GeoJSONSource
+          const zoom = await source.getClusterExpansionZoom(Number(cluster.properties?.cluster_id))
+          setClusterTooltip(null)
+          map.easeTo({
+            center: cluster.geometry.coordinates as [number, number],
+            zoom,
+            duration: prefersReducedMotion() ? 0 : 280,
+          })
+          return
+        }
+
+        const hit = siteHits.find((feature) => feature.properties?.id)
+        if (hit && hit.properties?.id) {
+          const siteId = String(hit.properties.id)
+          const hasComponentIdx =
+            hit.layer.id === 'component-points' && hit.properties.componentIndex != null
+          const componentIdx = hasComponentIdx ? Number(hit.properties.componentIndex) : null
+          setSelectedComponent(componentIdx != null ? { siteId, index: componentIdx } : null)
+
+          if (isExpandedRef.current) {
+            const site = sitesByIdRef.current.get(siteId)
+            if (site && hit.geometry.type === 'Point') {
+              const projected = map.project(hit.geometry.coordinates as [number, number])
+              const container = map.getContainer()
+              setContainerSize({ width: container.clientWidth, height: container.clientHeight })
+              setPreview({
+                site,
+                componentName:
+                  typeof hit.properties.componentName === 'string' && hit.properties.componentName
+                    ? hit.properties.componentName
+                    : null,
+                x: projected.x,
+                y: projected.y,
+                trigger: 'tap',
+              })
+              return
+            }
+          }
+
+          setPreview(null)
+          onSelectRef.current(siteId)
+          return
+        }
+      }
+
+      if (showParksRef.current && parkPointLayers.length) {
+        const parkHits = map.queryRenderedFeatures(event.point, { layers: parkPointLayers })
+        const cluster = parkHits.find((feature) => feature.properties?.cluster_id != null)
+        if (cluster && cluster.geometry.type === 'Point') {
+          const source = map.getSource('park-points') as GeoJSONSource
+          const zoom = await source.getClusterExpansionZoom(Number(cluster.properties?.cluster_id))
+          map.easeTo({
+            center: cluster.geometry.coordinates as [number, number],
+            zoom,
+            duration: prefersReducedMotion() ? 0 : 280,
+          })
+          return
+        }
+        const parkId = parkHits.find((feature) => feature.properties?.id)?.properties?.id
+        if (parkId) {
+          setPreview(null)
+          onSelectParkRef.current(String(parkId))
+          return
+        }
+      }
+
+      if (showParksRef.current && parkAreaLayers.length) {
+        const parkHits = map.queryRenderedFeatures(event.point, { layers: parkAreaLayers })
+        const parkId = parkHits.find((feature) => feature.properties?.id)?.properties?.id
+        if (parkId) {
+          setPreview(null)
+          onSelectParkRef.current(String(parkId))
+          return
+        }
+      }
+
+      setPreview(null)
+    })
+
+    // Hover photo preview for sites/components & breakdown pill for clusters
+    map.on('mousemove', (event: MapMouseEvent) => {
+      if (pickRef.current || measuringRef.current) {
+        setClusterTooltip(null)
+        return
+      }
+
+      const activeSiteLayers = ['site-points', 'component-points'].filter((id) => map.getLayer(id))
+      if (showSitesRef.current && activeSiteLayers.length) {
+        const hits = map.queryRenderedFeatures(event.point, { layers: activeSiteLayers })
+        const hit = hits.find((feature) => feature.properties?.id)
+        if (hit && hit.properties?.id && hit.geometry.type === 'Point') {
+          const site = sitesByIdRef.current.get(String(hit.properties.id))
+          if (site) {
+            const projected = map.project(hit.geometry.coordinates as [number, number])
+            const container = map.getContainer()
+            setContainerSize({ width: container.clientWidth, height: container.clientHeight })
+            setClusterTooltip(null)
+            setPreview((current) => {
+              if (current && current.trigger !== 'hover') return current
+              return {
+                site,
+                componentName:
+                  typeof hit.properties?.componentName === 'string' && hit.properties.componentName
+                    ? hit.properties.componentName
+                    : null,
+                x: projected.x,
+                y: projected.y,
+                trigger: 'hover',
+              }
+            })
+            map.getCanvas().style.cursor = 'pointer'
+            return
+          }
+        }
+
+        if (map.getLayer('site-clusters')) {
+          const clusterHits = map.queryRenderedFeatures(event.point, { layers: ['site-clusters'] })
+          const cluster = clusterHits.find((feature) => feature.properties?.cluster_id != null)
+          if (cluster && cluster.geometry.type === 'Point') {
+            const projected = map.project(cluster.geometry.coordinates as [number, number])
+            const container = map.getContainer()
+            setContainerSize({ width: container.clientWidth, height: container.clientHeight })
+            setPreview((current) => (current?.trigger === 'hover' ? null : current))
+            setClusterTooltip({
+              breakdown: summarizeCluster(cluster.properties as Record<string, unknown>),
+              x: projected.x,
+              y: projected.y,
+            })
+            map.getCanvas().style.cursor = 'pointer'
+            return
+          }
+        }
+      }
+
+      setClusterTooltip(null)
+      setPreview((current) => (current?.trigger === 'hover' ? null : current))
+
+      const interactive = INTERACTIVE_LAYERS.filter((id) => map.getLayer(id))
+      const anyHit = interactive.length
+        ? map.queryRenderedFeatures(event.point, { layers: interactive }).length > 0
+        : false
+      map.getCanvas().style.cursor = anyHit ? 'pointer' : ''
+    })
+
+    map.on('mouseout', () => {
+      setClusterTooltip(null)
+      setPreview((current) => (current?.trigger === 'hover' ? null : current))
+    })
+
+    map.on('movestart', (event) => {
+      if ('originalEvent' in event && event.originalEvent) {
+        cameraHoldRef.current = true
+      }
+      setClusterTooltip(null)
+      setPreview((current) => (current?.trigger === 'hover' ? null : current))
     })
 
     return () => {
-      map.off('style.load', pinMercator)
+      map.off('style.load', syncStyleOverlays)
       map.remove()
       mapRef.current = null
     }
   }, [])
 
+  // Stage 2 base style switcher — preserves camera, selection, filters, area & overlays
+  useEffect(() => {
+    const map = mapRef.current
+    if (!map || currentStyleRef.current === baseStyle) return
+    currentStyleRef.current = baseStyle
+    const nextStyle = getBaseStyle(baseStyle)
+    cameraHoldRef.current = true
+    map.setStyle(nextStyle.styleUrl, {
+      transformStyle: (prev, next) => nextStyle.transformStyle(prev, next),
+    })
+  }, [baseStyle])
+
+  // Sync GeoJSON data into mounted overlay sources
   useEffect(() => {
     const map = mapRef.current
     if (!map) return
 
-    const update = () => {
-      const siteSource = map.getSource('sites') as GeoJSONSource | undefined
-      const componentSource = map.getSource('components') as GeoJSONSource | undefined
-      const parkSource = map.getSource('parks') as GeoJSONSource | undefined
-      const parkPointSource = map.getSource('park-points') as GeoJSONSource | undefined
-      const outlineSource = map.getSource('park-osm-outlines') as GeoJSONSource | undefined
-      const trailSource = map.getSource('park-trails') as GeoJSONSource | undefined
-      if (!siteSource || !componentSource || !parkSource || !parkPointSource || !outlineSource || !trailSource) return
-      const zoom = map.getZoom()
-      siteSource.setData(siteCollection(sites, selectedId))
-      componentSource.setData(componentCollection(sites, selectedId, zoom))
-      parkSource.setData(parkPolygons)
-      parkPointSource.setData(parkPoints)
-      outlineSource.setData(parkOutlines)
-      trailSource.setData(selectedParkId ? parkTrails : EMPTY)
-
-      const showSitePoints = showSites && zoom < 6.5
-      const showParkClusters = showParks && zoom < 6
-      const showParkPolygons = showParks && zoom >= 6
-      map.setLayoutProperty('site-clusters', 'visibility', showSitePoints ? 'visible' : 'none')
-      map.setLayoutProperty('site-cluster-count', 'visibility', showSitePoints ? 'visible' : 'none')
-      map.setLayoutProperty('site-points', 'visibility', showSitePoints ? 'visible' : 'none')
-      map.setLayoutProperty('component-points', 'visibility', showSites && !showSitePoints ? 'visible' : 'none')
-      map.setLayoutProperty('park-clusters', 'visibility', showParkClusters ? 'visible' : 'none')
-      map.setLayoutProperty('park-cluster-count', 'visibility', showParkClusters ? 'visible' : 'none')
-      map.setLayoutProperty('park-points', 'visibility', showParks ? 'visible' : 'none')
-      map.setFilter(
-        'park-points',
-        zoom < 6
-          ? ['!', ['has', 'point_count']]
-          : ['all', ['!', ['has', 'point_count']], ['==', ['get', 'hasPolygon'], 0]],
-      )
-      map.setLayoutProperty('park-fill', 'visibility', showParkPolygons ? 'visible' : 'none')
-      map.setLayoutProperty('park-outline', 'visibility', showParkPolygons ? 'visible' : 'none')
-      if (map.getLayer('park-osm-fill')) {
-        map.setLayoutProperty('park-osm-fill', 'visibility', showParkPolygons ? 'visible' : 'none')
-      }
-      map.setLayoutProperty('park-osm-outline', 'visibility', showParkPolygons ? 'visible' : 'none')
-      map.setLayoutProperty('park-trails', 'visibility', showParks && selectedParkId ? 'visible' : 'none')
+    const sync = () => {
+      if (!map.getSource('sites')) return
+      syncOverlayData(map, {
+        ...overlayPayloadRef.current,
+        zoom: map.getZoom(),
+      })
     }
 
-    if (map.isStyleLoaded() && map.getSource('sites')) update()
+    if (map.getSource('sites')) sync()
+    else map.once('load', sync)
+    return () => {
+      map.off('load', sync)
+    }
+  }, [
+    sites,
+    selectedId,
+    selectedComponentIndex,
+    parks,
+    parkPolygons,
+    parkPoints,
+    parkOutlines,
+    parkTrails,
+    selectedParkId,
+    area,
+    measurementGeoJSON,
+    verifiedList,
+  ])
+
+  // Zoom-band overlay visibility & component source updates
+  useEffect(() => {
+    const map = mapRef.current
+    if (!map) return
+
+    let currentBand = -1
+    const update = () => {
+      if (!map.getSource('components')) return
+      const zoom = map.getZoom()
+      const band = zoom < 6 ? 0 : zoom < 6.5 ? 1 : 2
+      if (band === currentBand) return
+      currentBand = band
+      syncOverlayData(map, { ...overlayPayloadRef.current, zoom })
+      syncOverlayVisibility(map, { zoom, showSites, showParks, selectedParkId })
+    }
+
+    if (map.getSource('sites')) update()
     else map.once('load', update)
     map.on('zoomend', update)
     return () => {
+      map.off('load', update)
       map.off('zoomend', update)
     }
-  }, [sites, selectedId, parkPolygons, parkPoints, parkOutlines, parkTrails, selectedParkId, showSites, showParks])
+  }, [sites, selectedId, selectedComponentIndex, selectedParkId, showSites, showParks])
 
+  // Destination framing & responsive padding
   useEffect(() => {
     const map = mapRef.current
     if (!map) return
 
-    const fitPadding = () => {
-      const narrow = window.matchMedia('(max-width: 960px)').matches
-      if (!narrow) return { top: 36, right: 392, bottom: 56, left: 368 }
-      return sheetOpenRef.current
-        ? { top: 56, right: 28, bottom: Math.round(window.innerHeight * 0.42) + 16, left: 28 }
-        : { top: 56, right: 28, bottom: 72, left: 28 }
-    }
-
     const fitCurrentView = (duration: number) => {
       map.resize()
-      if (!map.isStyleLoaded()) return
-      map.setProjection({ type: 'mercator' })
-      const padding = fitPadding()
+      const { clientWidth, clientHeight } = map.getContainer()
+      if (!clientHeight || !clientWidth) return
+      setContainerSize({ width: clientWidth, height: clientHeight })
+
+      const padding = computeMapPadding({
+        width: clientWidth,
+        height: clientHeight,
+        isMobile,
+        hasPanel,
+        isFullscreen: isExpanded,
+      })
+
       const selectedPark = parksRef.current.find((park) => park.id === selectedParkId)
       if (selectedPark) {
-        const bounds = parkBounds(selectedPark, parkFitOutlinesRef.current)
-        if (bounds) {
+        const target = computeParkFraming(selectedPark, parkFitOutlinesRef.current)
+        if (target) {
           fittedViewRef.current = view
+          fittedSelectionRef.current = `park:${selectedPark.id}`
           cameraHoldRef.current = false
           map.fitBounds(
             [
-              [bounds.west, bounds.south],
-              [bounds.east, bounds.north],
+              [target.bounds.west, target.bounds.south],
+              [target.bounds.east, target.bounds.north],
             ],
-            { padding, maxZoom: 10, duration },
+            { padding, maxZoom: target.maxZoom, duration },
           )
           return
         }
       }
-      const selected = fitSitesRef.current.find((site) => site.id === selectedId)
-      if (selected?.components.length) {
-        const points = selected.components.filter((point) => point.inRegion)
-        const use = points.length ? points : selected.components
-        const lons = use.map((point) => point.lon)
-        const lats = use.map((point) => point.lat)
+
+      const selectedSite = fitSitesRef.current.find((site) => site.id === selectedId)
+      if (selectedSite) {
+        const target = computeSiteFraming(selectedSite, {
+          verifiedGeometries: verifiedGeometriesRef.current,
+          selectedComponentIndex,
+          activeArea: area,
+          view,
+        })
+        if (target) {
+          fittedViewRef.current = view
+          fittedSelectionRef.current = `site:${selectedSite.id}:${selectedComponentIndex ?? 'all'}`
+          cameraHoldRef.current = false
+          map.fitBounds(
+            [
+              [target.bounds.west, target.bounds.south],
+              [target.bounds.east, target.bounds.north],
+            ],
+            { padding, maxZoom: target.maxZoom, duration },
+          )
+          return
+        }
+      }
+
+      if (cameraHoldRef.current && fittedViewRef.current === view) return
+
+      if (area) {
         fittedViewRef.current = view
+        fittedSelectionRef.current = ''
         cameraHoldRef.current = false
+        const ring = circle(area)
+        const x = ring.map(([lon]) => lon)
+        const y = ring.map(([, lat]) => lat)
         map.fitBounds(
           [
-            [Math.min(...lons), Math.min(...lats)],
-            [Math.max(...lons), Math.max(...lats)],
+            [Math.min(...x), Math.min(...y)],
+            [Math.max(...x), Math.max(...y)],
           ],
-          { padding, maxZoom: 8, duration },
+          {
+            padding: { ...padding, bottom: clientHeight < 360 ? 22 : Math.max(padding.bottom, 94) },
+            duration,
+          },
         )
         return
       }
-      if (cameraHoldRef.current && fittedViewRef.current === view) return
-      fittedViewRef.current = view
+
+      fittedSelectionRef.current = ''
       cameraHoldRef.current = false
       const bounds = viewBounds(view)
       if (bounds) {
+        fittedViewRef.current = view
         map.fitBounds(bounds, { padding, duration: 0 })
         return
       }
+
       const mapped = fitSitesRef.current.filter((site) => site.representative)
       if (!mapped.length) return
+      fittedViewRef.current = view
       const lons = mapped.map((site) => site.representative!.lon)
       const lats = mapped.map((site) => site.representative!.lat)
       map.fitBounds(
@@ -552,45 +813,209 @@ export function HeritageMap({
 
     const hadSelection = Boolean(prevSiteRef.current || prevParkRef.current)
     const hasSelection = Boolean(selectedId || selectedParkId)
+    const desiredSelectionKey = selectedParkId
+      ? `park:${selectedParkId}`
+      : selectedId
+        ? `site:${selectedId}:${selectedComponentIndex ?? 'all'}`
+        : ''
+    const selectionChanged =
+      prevSiteRef.current !== selectedId ||
+      prevParkRef.current !== selectedParkId ||
+      prevComponentIndexRef.current !== selectedComponentIndex
+    const needsDeepLinkFit = Boolean(desiredSelectionKey && fittedSelectionRef.current !== desiredSelectionKey)
     const regionFitRequested = prevRegionFitKeyRef.current !== regionFitKey
+    const nextAreaSig = areaSignature(area)
+    const areaChanged = prevAreaSigRef.current !== nextAreaSig
+    const viewChanged = fittedViewRef.current !== view
+
     prevRegionFitKeyRef.current = regionFitKey
-    if (regionFitRequested || (fittedViewRef.current !== null && fittedViewRef.current !== view)) {
+    prevAreaSigRef.current = nextAreaSig
+
+    if (regionFitRequested || areaChanged || viewChanged || needsDeepLinkFit) {
       cameraHoldRef.current = false
     } else if (hadSelection && !hasSelection) {
+      // Returning from site/park detail preserves current camera and active area
       cameraHoldRef.current = true
+      fittedSelectionRef.current = ''
+    } else if (hasSelection && selectionChanged) {
+      cameraHoldRef.current = false
     }
-    if (hasSelection) cameraHoldRef.current = false
+
     prevSiteRef.current = selectedId
+    prevComponentIndexRef.current = selectedComponentIndex
     prevParkRef.current = selectedParkId
 
-    const duration = window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 600
-    const run = () => fitCurrentView(duration)
-    if (map.isStyleLoaded()) run()
-    else {
-      map.once('style.load', run)
-      map.once('load', run)
+    const duration = prefersReducedMotion() ? 0 : 320
+    const shouldFit =
+      regionFitRequested ||
+      areaChanged ||
+      viewChanged ||
+      needsDeepLinkFit ||
+      (hasSelection && selectionChanged)
+    if (shouldFit && !cameraHoldRef.current) {
+      fitCurrentView(duration)
     }
-    map.once('idle', run)
 
     const onResize = () => {
       map.resize()
-      if (!map.isStyleLoaded()) return
-      if (cameraHoldRef.current) return
-      if (!selectedIdRef.current && !selectedParkIdRef.current) {
-        fitCurrentView(0)
-      }
+      const container = map.getContainer()
+      setContainerSize({ width: container.clientWidth, height: container.clientHeight })
+      if (cameraHoldRef.current || pickRef.current || measuringRef.current) return
+      fitCurrentView(0)
     }
-    window.addEventListener('resize', onResize)
-    const observer = new ResizeObserver(onResize)
+
+    let width = map.getContainer().clientWidth
+    let height = map.getContainer().clientHeight
+    const observer = new ResizeObserver(() => {
+      const container = map.getContainer()
+      if (width === container.clientWidth && height === container.clientHeight) return
+      width = container.clientWidth
+      height = container.clientHeight
+      onResize()
+    })
     observer.observe(map.getContainer())
     return () => {
-      map.off('load', run)
-      map.off('style.load', run)
-      map.off('idle', run)
-      window.removeEventListener('resize', onResize)
       observer.disconnect()
     }
-  }, [view, selectedId, selectedParkId, sheetOpen, fitSites, parks, parkFitOutlines, regionFitKey])
+  }, [
+    view,
+    selectedId,
+    selectedComponentIndex,
+    selectedParkId,
+    fitSites,
+    parks,
+    parkFitOutlines,
+    regionFitKey,
+    area,
+    isMobile,
+    hasPanel,
+    isExpanded,
+  ])
 
-  return <div ref={containerRef} className="map-canvas" role="application" aria-label="Heritage and national parks map" />
+  return (
+    <>
+      <div
+        ref={containerRef}
+        className="map-canvas"
+        role="application"
+        aria-label="Heritage and national parks atlas map"
+      />
+
+      {!onPick && (
+        <div className="map-atlas-tools" role="toolbar" aria-label="Map tools">
+          <button
+            type="button"
+            className="map-tool-btn"
+            aria-pressed={activeMeasuring}
+            aria-label={activeMeasuring ? 'Exit distance measurement' : 'Measure distance'}
+            title={activeMeasuring ? 'Exit distance measurement (Esc)' : 'Measure distance'}
+            onClick={toggleMeasure}
+          >
+            <Icon name="ruler" size={20} />
+          </button>
+          <button
+            type="button"
+            className="map-tool-btn"
+            aria-pressed={isExpanded}
+            aria-label={isExpanded ? 'Exit full screen map' : 'Explore full screen map'}
+            title={isExpanded ? 'Exit full screen (Esc)' : 'Full screen map'}
+            onClick={toggleFullscreen}
+          >
+            <Icon name={isExpanded ? 'compress' : 'expand'} size={20} />
+          </button>
+          {selectedId && !activeMeasuring && (
+            <button
+              type="button"
+              className="map-tool-btn"
+              aria-label="Show photo preview for selected site"
+              title="Preview selected site"
+              onClick={focusSelectedSitePreview}
+            >
+              <Icon name="pin" size={20} />
+            </button>
+          )}
+        </div>
+      )}
+
+      {activeMeasuring && (
+        <div className="measure-toolbar" role="status" aria-live="polite">
+          <div className="measure-readout">
+            <strong>{measurementSummary.totalLabel}</strong>
+            <span>
+              {measurePoints.length === 0
+                ? 'Tap map to start measuring'
+                : measurePoints.length === 1
+                  ? 'Tap next point'
+                  : `${measurementSummary.segments.length} ${measurementSummary.segments.length === 1 ? 'leg' : 'legs'}`}
+            </span>
+          </div>
+          <div className="measure-actions">
+            <button
+              type="button"
+              disabled={measurePoints.length === 0}
+              aria-label="Undo last measurement point"
+              onClick={() => setMeasurePoints((points) => points.slice(0, -1))}
+            >
+              <Icon name="undo" size={16} /> Undo
+            </button>
+            <button
+              type="button"
+              disabled={measurePoints.length === 0}
+              onClick={() => setMeasurePoints([])}
+            >
+              Clear
+            </button>
+            <button
+              type="button"
+              className="primary"
+              onClick={() => {
+                setMeasurePoints([])
+                setMeasuring(false)
+              }}
+            >
+              Done
+            </button>
+          </div>
+        </div>
+      )}
+
+      {preview && !activeMeasuring && !onPick && (
+        <MapPreviewCard
+          target={preview}
+          containerWidth={containerSize.width}
+          containerHeight={containerSize.height}
+          onOpen={openFromPreview}
+          onDismiss={() => setPreview(null)}
+        />
+      )}
+
+      {clusterTooltip && !preview && !activeMeasuring && !onPick && (
+        <ClusterTooltipPill tooltip={clusterTooltip} containerWidth={containerSize.width} />
+      )}
+
+      {onPick && (
+        <>
+          <span className="target">
+            <Icon name="target" size={36} />
+          </span>
+          <div className="pick-toolbar">
+            <p>Tap the map or pan to the crosshair</p>
+            <button type="button" onClick={cancelPick}>
+              Cancel
+            </button>
+            <button
+              type="button"
+              className="primary"
+              onClick={() => {
+                const center = mapRef.current?.getCenter()
+                if (center) onPick({ lat: center.lat, lon: center.lng })
+              }}
+            >
+              Use map centre
+            </button>
+          </div>
+        </>
+      )}
+    </>
+  )
 }

@@ -57,60 +57,96 @@ export type ParksData = {
   outlines: FeatureCollection
   report: ParksReport | null
   missing: boolean
+  restricted?: boolean
 }
 
-async function readOptional<T>(path: string): Promise<T | null> {
-  const response = await fetch(path)
-  if (response.status === 404) return null
-  if (!response.ok) throw new Error(`Could not load ${path}.`)
-  const text = await response.text()
-  try {
-    return JSON.parse(text) as T
-  } catch {
-    return null
-  }
-}
+const EMPTY_COLLECTION: FeatureCollection = { type: 'FeatureCollection', features: [] }
 
 export async function loadParks(): Promise<ParksData> {
-  const [parks, polygons, points, report, outlines] = await Promise.all([
-    readOptional<Park[]>('/data/parks.core.json'),
-    readOptional<FeatureCollection>('/data/parks.geojson'),
-    readOptional<FeatureCollection>('/data/parks.points.geojson'),
-    readOptional<ParksReport>('/data/parks-report.json'),
-    readOptional<FeatureCollection>('/api/parks/osm-outlines'),
-  ])
-  if (!parks || !polygons || !points) {
+  const response = await fetch('/api/parks/dataset', { credentials: 'same-origin' })
+  if (response.status === 401 || response.status === 403 || response.status === 503) {
     return {
       parks: [],
-      polygons: { type: 'FeatureCollection', features: [] },
-      points: { type: 'FeatureCollection', features: [] },
-      outlines: { type: 'FeatureCollection', features: [] },
+      polygons: EMPTY_COLLECTION,
+      points: EMPTY_COLLECTION,
+      outlines: EMPTY_COLLECTION,
       report: null,
       missing: true,
+      restricted: true,
+    }
+  }
+  if (response.status === 404) {
+    return {
+      parks: [],
+      polygons: EMPTY_COLLECTION,
+      points: EMPTY_COLLECTION,
+      outlines: EMPTY_COLLECTION,
+      report: null,
+      missing: true,
+      restricted: false,
+    }
+  }
+  if (!response.ok) {
+    throw new Error('Could not load private park data.')
+  }
+  let body: Partial<ParksData>
+  try {
+    body = await response.json() as Partial<ParksData>
+  } catch {
+    return {
+      parks: [],
+      polygons: EMPTY_COLLECTION,
+      points: EMPTY_COLLECTION,
+      outlines: EMPTY_COLLECTION,
+      report: null,
+      missing: true,
+      restricted: false,
+    }
+  }
+  if (body.missing || !Array.isArray(body.parks) || !body.polygons || !body.points) {
+    return {
+      parks: [],
+      polygons: EMPTY_COLLECTION,
+      points: EMPTY_COLLECTION,
+      outlines: EMPTY_COLLECTION,
+      report: null,
+      missing: true,
+      restricted: false,
     }
   }
   return {
-    parks,
-    polygons,
-    points,
-    outlines: outlines ?? { type: 'FeatureCollection', features: [] },
-    report,
+    parks: body.parks,
+    polygons: body.polygons,
+    points: body.points,
+    outlines: body.outlines ?? EMPTY_COLLECTION,
+    report: body.report ?? null,
     missing: false,
+    restricted: false,
   }
 }
 
 export async function loadParkImage(parkId: string, signal?: AbortSignal) {
-  const response = await fetch(`/api/parks/europeana?id=${encodeURIComponent(parkId)}`, { signal })
-  const body = await response.json() as { image: ParkImage | null; error?: string }
+  const response = await fetch(`/api/parks/europeana?id=${encodeURIComponent(parkId)}`, {
+    signal,
+    credentials: 'same-origin',
+  })
+  const body = await response.json().catch(() => ({})) as { image?: ParkImage | null; error?: string }
   if (!response.ok) throw new Error(body.error || 'Could not load a Europeana picture.')
-  return body.image
+  return body.image ?? null
 }
 
 export async function loadParkTrails(parkId: string, signal?: AbortSignal) {
-  const response = await fetch(`/api/parks/trails?id=${encodeURIComponent(parkId)}`, { signal })
-  const body = await response.json() as FeatureCollection & { error?: string }
+  const response = await fetch(`/api/parks/trails?id=${encodeURIComponent(parkId)}`, {
+    signal,
+    credentials: 'same-origin',
+  })
+  const body = await response.json().catch(() => ({})) as Partial<FeatureCollection> & { error?: string }
   if (!response.ok) throw new Error(body.error || 'Trails are unavailable.')
-  return body
+  return {
+    type: 'FeatureCollection',
+    clipped: body.clipped,
+    features: Array.isArray(body.features) ? body.features : [],
+  } as FeatureCollection
 }
 
 export function citationFromReport(report: ParksReport | null) {

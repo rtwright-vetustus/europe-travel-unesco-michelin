@@ -5,9 +5,14 @@ function cacheKey(lat, lon) {
   return `${lat.toFixed(3)},${lon.toFixed(3)}`
 }
 
-export async function reverseGeocode({ lat, lon, cacheDir, language = '' }) {
-  const path = join(cacheDir, 'nominatim.json')
-  const cache = (await fileExists(path)) ? await readJson(path) : {}
+export async function reverseGeocode({ lat, lon, cacheDir, store = null, language = '' }) {
+  const storeKey = 'michelin/nominatim.json'
+  const path = cacheDir ? join(cacheDir, 'nominatim.json') : ''
+  const cache = store
+    ? (await store.getJson(storeKey)) || {}
+    : path && (await fileExists(path))
+      ? await readJson(path)
+      : {}
   const key = language ? `${cacheKey(lat, lon)}:${language}` : cacheKey(lat, lon)
   if (cache[key]) return cache[key]
 
@@ -38,7 +43,8 @@ export async function reverseGeocode({ lat, lon, cacheDir, language = '' }) {
     displayName: body.display_name || '',
   }
   cache[key] = place
-  await writeJson(path, cache)
+  if (store) await store.putJson(storeKey, cache)
+  else if (path) await writeJson(path, cache)
   await sleep(1100)
   return place
 }
