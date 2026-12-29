@@ -211,6 +211,7 @@ test('garage city match accepts Lisboa and rejects a same-name hit in another to
   }, 'Centre Porsche Genève and Porsche Classic Centre', 'Le Grand-Saconnex'), true)
   assert.equal(garageHitNearPoint({ lat: 48.8566, lon: 2.3522 }, { lat: 48.8534, lon: 2.3488 }), true)
   assert.equal(garageHitNearPoint({ lat: 48.8566, lon: 2.3522 }, { lat: 45.764, lon: 4.8357 }), false)
+  assert.equal(garageHitNearPoint({ lat: 51.81, lon: -0.70 }, { lat: 53.9544241, lon: -1.2365961 }), false)
 })
 
 test('garage picker does not pin Sydney South to Willoughby', () => {

@@ -70,8 +70,8 @@ async function geocodeSeed(seed, refresh) {
   }
 
   const town = await townFallback(seed, refresh)
-  if (business.ok && business.precision === 'confirmed' && town.ok && garageHitNearPoint(business, town)) {
-    return { geo: { ...business, cityMatch: true }, fallback: false, mismatch: false }
+  if (business.ok && business.businessMatch && town.ok && garageHitNearPoint(business, town)) {
+    return { geo: { ...business, precision: 'confirmed', cityMatch: true }, fallback: false, mismatch: false }
   }
   if (town.ok) {
     return { geo: { ...town, precision: 'city-only' }, fallback: true, mismatch: false }

@@ -328,8 +328,7 @@ function placeFromHits(hits, source, expected, query) {
   const businessMatch = Boolean(
     expected.businessName
     && garageHitMatchesBusiness(picked, expected.businessName, expected.city)
-    && !isTownCentroidHit(picked)
-    && cityMatch,
+    && !isTownCentroidHit(picked),
   )
   return {
     ok: true,
@@ -342,7 +341,7 @@ function placeFromHits(hits, source, expected, query) {
     countryCode: String(picked.address?.country_code || '').toLowerCase(),
     osmType: picked.osm_type || '',
     osmId: picked.osm_id ?? null,
-    precision: businessMatch ? 'confirmed' : 'city-only',
+    precision: businessMatch && cityMatch ? 'confirmed' : 'city-only',
     businessMatch: Boolean(businessMatch),
     cityMatch: Boolean(cityMatch),
   }

@@ -853,6 +853,7 @@ export const GARAGE_SEED = [
     name: 'RPM Technik',
     kind: 'specialist',
     city: 'Long Marston',
+    state: 'Hertfordshire',
     country: 'United Kingdom',
     countryCode: 'gb',
     countryNames: ['United Kingdom', 'UK'],
