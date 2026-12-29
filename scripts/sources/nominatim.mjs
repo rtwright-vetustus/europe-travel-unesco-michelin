@@ -182,10 +182,11 @@ export async function searchPlace({
       break
     } catch (error) {
       lastError = error
+      response = null
       await sleep(1500 * (attempt + 1))
     }
   }
-  if (!response) {
+  if (!response || !response.ok) {
     throw lastError || new Error('Nominatim search failed')
   }
   const hits = await response.json()
