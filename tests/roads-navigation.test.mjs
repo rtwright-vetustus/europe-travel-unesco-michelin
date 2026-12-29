@@ -437,8 +437,102 @@ test('saved trip Maps link uses the current mobile-safe URL when the road is not
 
 test('failed GPX download stays in the app and shows an error', async () => {
   const detail = await readFile(new URL('../src/panels/RoadDetail.tsx', import.meta.url), 'utf8')
-  assert.match(detail, /preventDefault/)
   assert.match(detail, /credentials: 'same-origin'/)
   assert.match(detail, /Could not download the GPX file/)
   assert.match(detail, /downloadError/)
+  assert.match(detail, /href=\{gpxHref\}/)
+  assert.doesNotMatch(detail, /preventDefault/)
+  assert.doesNotMatch(detail, /iframe/)
+})
+
+test('stored mapsUrlMobile with more vias than the mobile limit is rebuilt', async () => {
+  const fresh = buildNavigationAsset([snow], { type: 'FeatureCollection', features: [] })
+  const stale = {
+    ...fresh,
+    roads: [{
+      ...fresh.roads[0],
+      mapsUrlMobile: fresh.roads[0].mapsUrl,
+      mobileSafe: true,
+    }],
+  }
+  const handler = createRoadsHandler({
+    env: { PRIVATE_API_TOKEN: 'roads-token' },
+    store: createMemoryPrivateStore({
+      'roads/core.json': [snow],
+      'roads/lines.geojson': { type: 'FeatureCollection', features: [] },
+      'roads/navigation.json': stale,
+    }),
+    allowLocalDev: false,
+  })
+  const navRes = makeRes()
+  await handler(
+    makeReq({ url: '/api/roads/navigation', headers: { authorization: 'Bearer roads-token' } }),
+    navRes,
+  )
+  assert.equal(navRes.statusCode, 200)
+  assert.equal((navRes.json().roads[0].mapsUrlMobile.match(/%7C/g) || []).length, 2)
+})
+
+test('unmapped GPX matches a via only on one point, and mapped GPX must match the road line', async () => {
+  const splitSnow = {
+    ...snow,
+    via: [{ name: 'Decoy', lat: 57.1, lon: -3.2 }],
+  }
+  const splitAsset = buildNavigationAsset([splitSnow], { type: 'FeatureCollection', features: [] })
+  const splitStale = {
+    ...splitAsset,
+    roads: [{
+      ...splitAsset.roads[0],
+      gpx: '<?xml version="1.0"?><gpx><rte><rtept lat="57.1" lon="-9.9"></rtept><rtept lat="10.0" lon="-3.2"></rtept></rte></gpx>',
+    }],
+  }
+  const splitHandler = createRoadsHandler({
+    env: { PRIVATE_API_TOKEN: 'roads-token' },
+    store: createMemoryPrivateStore({
+      'roads/core.json': [splitSnow],
+      'roads/lines.geojson': { type: 'FeatureCollection', features: [] },
+      'roads/navigation.json': splitStale,
+    }),
+    allowLocalDev: false,
+  })
+  const splitGpx = makeRes()
+  await splitHandler(
+    makeReq({ url: '/api/roads/gpx?id=a93-a939-snow-roads', headers: { authorization: 'Bearer roads-token' } }),
+    splitGpx,
+  )
+  assert.equal(splitGpx.statusCode, 200)
+  assert.match(splitGpx.text(), /lat="57.1" lon="-3.2"/)
+  assert.doesNotMatch(splitGpx.text(), /lon="-9.9"/)
+
+  const sustenAsset = buildNavigationAsset([susten], {
+    type: 'FeatureCollection',
+    features: [{ properties: { id: 'susten-pass' }, geometry: sustenLine }],
+  })
+  const mappedStale = {
+    ...sustenAsset,
+    roads: [{
+      ...sustenAsset.roads[0],
+      gpx: '<?xml version="1.0"?><gpx><trk><trkseg><trkpt lat="1" lon="1"></trkpt></trkseg></trk></gpx>',
+    }],
+  }
+  const mappedHandler = createRoadsHandler({
+    env: { PRIVATE_API_TOKEN: 'roads-token' },
+    store: createMemoryPrivateStore({
+      'roads/core.json': [susten],
+      'roads/lines.geojson': {
+        type: 'FeatureCollection',
+        features: [{ properties: { id: 'susten-pass' }, geometry: sustenLine }],
+      },
+      'roads/navigation.json': mappedStale,
+    }),
+    allowLocalDev: false,
+  })
+  const mappedGpx = makeRes()
+  await mappedHandler(
+    makeReq({ url: '/api/roads/gpx?id=susten-pass', headers: { authorization: 'Bearer roads-token' } }),
+    mappedGpx,
+  )
+  assert.equal(mappedGpx.statusCode, 200)
+  assert.match(mappedGpx.text(), /<trkpt lat="46.7053798" lon="8.2286304">/)
+  assert.doesNotMatch(mappedGpx.text(), /lat="1" lon="1"/)
 })

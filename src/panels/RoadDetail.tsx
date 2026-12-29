@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { Icon } from '../Icon'
 import {
   formatOpinionScore,
@@ -43,19 +43,6 @@ function AdviceText({
   )
 }
 
-async function downloadRoadGpx(road: Road) {
-  const href = `/api/roads/gpx?id=${encodeURIComponent(road.id)}`
-  const response = await fetch(href, { credentials: 'same-origin' })
-  if (!response.ok) throw new Error('Could not download the GPX file.')
-  const iframe = document.createElement('iframe')
-  iframe.hidden = true
-  iframe.src = href
-  document.body.appendChild(iframe)
-  window.setTimeout(() => {
-    iframe.remove()
-  }, 60000)
-}
-
 export function RoadDetail({
   road,
   roads,
@@ -66,6 +53,27 @@ export function RoadDetail({
   onSelectRoad,
 }: Props) {
   const [downloadError, setDownloadError] = useState('')
+  const [gpxReady, setGpxReady] = useState(false)
+  const gpxHref = road ? `/api/roads/gpx?id=${encodeURIComponent(road.id)}` : ''
+  const gpxKind = navigation?.gpxKind ?? null
+
+  useEffect(() => {
+    setDownloadError('')
+    setGpxReady(false)
+    if (!road || navigationFailed || !gpxKind) return
+    const controller = new AbortController()
+    fetch(gpxHref, { credentials: 'same-origin', signal: controller.signal })
+      .then((response) => {
+        if (!response.ok) throw new Error('Could not download the GPX file.')
+        setGpxReady(true)
+      })
+      .catch((error: Error) => {
+        if (error.name === 'AbortError') return
+        setDownloadError('Could not download the GPX file.')
+      })
+    return () => controller.abort()
+  }, [road?.id, navigationFailed, gpxKind, gpxHref])
+
   if (!road) {
     return (
       <div className="detail-body">
@@ -80,7 +88,6 @@ export function RoadDetail({
   const mobileMapsUrl = navigation?.mapsUrlMobile || roadDirectionsUrl(road, { mobile: true })
   const showBothMaps = Boolean(navigation?.mobileSafe || (fullMapsUrl && mobileMapsUrl && fullMapsUrl !== mobileMapsUrl))
   const route = [road.startName, ...(road.viaNames ?? []), road.endName].filter(Boolean).join(' → ')
-  const gpxKind = navigation?.gpxKind ?? null
 
   return (
     <article className="detail-body">
@@ -143,21 +150,15 @@ export function RoadDetail({
         )}
         {navigationFailed ? (
           <p className="notice" role="status">Could not load navigation for this road.</p>
-        ) : gpxKind ? (
+        ) : gpxKind && gpxReady ? (
           <p>
-            <a
-              href={`/api/roads/gpx?id=${encodeURIComponent(road.id)}`}
-              download={`${road.id}.gpx`}
-              onClick={(event) => {
-                event.preventDefault()
-                setDownloadError('')
-                downloadRoadGpx(road).catch((error: Error) => setDownloadError(error.message))
-              }}
-            >
+            <a href={gpxHref} download={`${road.id}.gpx`}>
               {gpxKind === 'track' ? 'Download GPX track' : 'Download GPX route'}
             </a>
           </p>
-        ) : (
+        ) : gpxKind && !downloadError ? (
+          <p className="meta">Checking the GPX file…</p>
+        ) : gpxKind ? null : (
           <p className="meta">No GPX file is stored for this road.</p>
         )}
         {gpxKind === 'route' && !navigationFailed && (

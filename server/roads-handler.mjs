@@ -9,7 +9,14 @@ import {
 } from './boundary.mjs'
 import { createPrivateStoreFromEnv } from './private-storage.mjs'
 import { toAppNotes, toAppReport, toAppRoads } from '../scripts/roads-app-shape.mjs'
-import { buildNavigationAsset, mobileSafeVias, navigationForClient, roadWaypoints } from '../scripts/roads-navigation.mjs'
+import {
+  buildNavigationAsset,
+  buildRoadGpx,
+  MAPS_MOBILE_WAYPOINT_MAX,
+  mobileSafeVias,
+  navigationForClient,
+  roadWaypoints,
+} from '../scripts/roads-navigation.mjs'
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..')
 const EMPTY_COLLECTION = Object.freeze({ type: 'FeatureCollection', features: [] })
@@ -46,13 +53,36 @@ function mapsUrlHasVia(url, point) {
 
 function gpxHasPoint(gpx, point) {
   if (typeof gpx !== 'string' || !point) return false
-  return gpx.includes(`lat="${point.lat}"`) && gpx.includes(`lon="${point.lon}"`)
+  const lat = String(point.lat)
+  const lon = String(point.lon)
+  const tags = gpx.match(/<(?:trkpt|rtept|wpt)\b[^>]*>/g) || []
+  return tags.some((tag) => tag.includes(`lat="${lat}"`) && tag.includes(`lon="${lon}"`))
 }
 
-function storedNavigationIsStale(stored, rawRoads) {
+function mapsUrlWaypointCount(url) {
+  if (!url) return 0
+  try {
+    const waypoints = new URL(url).searchParams.get('waypoints') || ''
+    return waypoints ? waypoints.split('|').filter(Boolean).length : 0
+  } catch {
+    return 0
+  }
+}
+
+function lineGeometryById(lines) {
+  const geometryById = new Map()
+  for (const feature of lines?.features || []) {
+    const id = feature?.properties?.id
+    if (id) geometryById.set(String(id), feature.geometry)
+  }
+  return geometryById
+}
+
+function storedNavigationIsStale(stored, rawRoads, lines) {
   if (!stored || !Array.isArray(stored.roads)) return true
   if (!Array.isArray(rawRoads)) return false
   const byId = new Map(stored.roads.map((road) => [String(road?.id || ''), road]))
+  const geometryById = lineGeometryById(lines)
   for (const road of rawRoads) {
     const nav = byId.get(String(road?.id || ''))
     if (!nav) return true
@@ -60,7 +90,12 @@ function storedNavigationIsStale(stored, rawRoads) {
     const { via } = roadWaypoints(road)
     if (via.some((point) => !mapsUrlHasVia(nav.mapsUrl, point))) return true
     if (mobileSafeVias(via).some((point) => !mapsUrlHasVia(nav.mapsUrlMobile, point))) return true
+    if (mapsUrlWaypointCount(nav.mapsUrlMobile) > MAPS_MOBILE_WAYPOINT_MAX) return true
     if (!road?.mapped && via.some((point) => !gpxHasPoint(nav.gpx, point))) return true
+    if (road?.mapped) {
+      const expected = buildRoadGpx(road, geometryById.get(String(road?.id || '')))
+      if (!expected || nav.gpx !== expected.gpx) return true
+    }
   }
   return false
 }
@@ -72,7 +107,7 @@ function navigationAsset(sources) {
   if (
     sources.navigation &&
     Array.isArray(sources.navigation.roads) &&
-    !storedNavigationIsStale(sources.navigation, sources.rawRoads)
+    !storedNavigationIsStale(sources.navigation, sources.rawRoads, sources.lines)
   ) {
     return sources.navigation
   }
