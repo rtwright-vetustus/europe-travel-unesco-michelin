@@ -1,0 +1,2656 @@
+{
+  "schemaVersion": 1,
+  "generatedAt": "2026-12-28T18:15:11.328Z",
+  "source": "OpenStreetMap",
+  "attribution": "Local entrances, paths, parking, viewpoints, and landmarks © OpenStreetMap contributors (ODbL 1.0).",
+  "license": "ODbL 1.0",
+  "licenseUrl": "https://opendatacommons.org/licenses/odbl/1-0/",
+  "features": [
+    {
+      "id": "osm:node:1412993794",
+      "siteId": "83",
+      "kind": "entrance",
+      "name": "Grille de la Chapelle",
+      "coordinatePrecision": "confirmed",
+      "point": {
+        "lat": 48.80484,
+        "lon": 2.1225
+      },
+      "distanceKm": 0.22,
+      "isPrimaryEntrance": true,
+      "wheelchair": "yes",
+      "access": "secondary",
+      "fee": null,
+      "source": "OpenStreetMap",
+      "license": "ODbL 1.0",
+      "lastVerified": "2026-12-28",
+      "osmUrl": "https://www.openstreetmap.org/node/1412993794",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          2.1225,
+          48.80484
+        ]
+      }
+    },
+    {
+      "id": "osm:node:3168686256",
+      "siteId": "83",
+      "kind": "entrance",
+      "name": "Grille royale",
+      "coordinatePrecision": "confirmed",
+      "point": {
+        "lat": 48.80429,
+        "lon": 2.12228
+      },
+      "distanceKm": 0.22,
+      "isPrimaryEntrance": true,
+      "wheelchair": null,
+      "access": null,
+      "fee": null,
+      "source": "OpenStreetMap",
+      "license": "ODbL 1.0",
+      "lastVerified": "2026-12-28",
+      "osmUrl": "https://www.openstreetmap.org/node/3168686256",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          2.12228,
+          48.80429
+        ]
+      }
+    },
+    {
+      "id": "osm:node:256837638",
+      "siteId": "83",
+      "kind": "entrance",
+      "name": "Grille des Deuxièmes Cent marches",
+      "coordinatePrecision": "confirmed",
+      "point": {
+        "lat": 48.80184,
+        "lon": 2.11691
+      },
+      "distanceKm": 0.4,
+      "isPrimaryEntrance": true,
+      "wheelchair": null,
+      "access": "no",
+      "fee": null,
+      "source": "OpenStreetMap",
+      "license": "ODbL 1.0",
+      "lastVerified": "2026-12-28",
+      "osmUrl": "https://www.openstreetmap.org/node/256837638",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          2.11691,
+          48.80184
+        ]
+      }
+    },
+    {
+      "id": "osm:node:256837533",
+      "siteId": "83",
+      "kind": "entrance",
+      "name": "Grille des Premières Cent marches",
+      "coordinatePrecision": "confirmed",
+      "point": {
+        "lat": 48.80123,
+        "lon": 2.11913
+      },
+      "distanceKm": 0.42,
+      "isPrimaryEntrance": true,
+      "wheelchair": null,
+      "access": "no",
+      "fee": null,
+      "source": "OpenStreetMap",
+      "license": "ODbL 1.0",
+      "lastVerified": "2026-12-28",
+      "osmUrl": "https://www.openstreetmap.org/node/256837533",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          2.11913,
+          48.80123
+        ]
+      }
+    },
+    {
+      "id": "osm:node:125698772",
+      "siteId": "83",
+      "kind": "entrance",
+      "name": "Grille de Neptune",
+      "coordinatePrecision": "confirmed",
+      "point": {
+        "lat": 48.80879,
+        "lon": 2.12046
+      },
+      "distanceKm": 0.43,
+      "isPrimaryEntrance": true,
+      "wheelchair": null,
+      "access": null,
+      "fee": "Apr-Oct Sa-Su,PH 09:00-19:00; May-Jun Tu,PH 09:00-19:00; Apr Tu,Th-Fr,PH 09:00-19:00; May-Jun Tu-Fr,PH 09:00-19:00; Jul-Aug Tu-Fr,PH 09:00-19:00; Sep-Oct Tu,Th-Fr,PH 09:00-19:00 || no",
+      "source": "OpenStreetMap",
+      "license": "ODbL 1.0",
+      "lastVerified": "2026-12-28",
+      "osmUrl": "https://www.openstreetmap.org/node/125698772",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          2.12046,
+          48.80879
+        ]
+      }
+    },
+    {
+      "id": "osm:node:1460964642",
+      "siteId": "83",
+      "kind": "entrance",
+      "name": "Grille du Mail",
+      "coordinatePrecision": "confirmed",
+      "point": {
+        "lat": 48.80263,
+        "lon": 2.11423
+      },
+      "distanceKm": 0.46,
+      "isPrimaryEntrance": true,
+      "wheelchair": null,
+      "access": "no",
+      "fee": null,
+      "source": "OpenStreetMap",
+      "license": "ODbL 1.0",
+      "lastVerified": "2026-12-28",
+      "osmUrl": "https://www.openstreetmap.org/node/1460964642",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          2.11423,
+          48.80263
+        ]
+      }
+    },
+    {
+      "id": "osm:node:513065971",
+      "siteId": "83",
+      "kind": "parking",
+      "name": "Parking Cathédrale",
+      "coordinatePrecision": "confirmed",
+      "point": {
+        "lat": 48.79944,
+        "lon": 2.12503
+      },
+      "distanceKm": 0.74,
+      "isPrimaryEntrance": false,
+      "wheelchair": null,
+      "access": "yes",
+      "fee": "yes",
+      "source": "OpenStreetMap",
+      "license": "ODbL 1.0",
+      "lastVerified": "2026-12-28",
+      "osmUrl": "https://www.openstreetmap.org/node/513065971",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          2.12503,
+          48.79944
+        ]
+      }
+    },
+    {
+      "id": "osm:node:270242626",
+      "siteId": "83",
+      "kind": "parking",
+      "name": "Marché Notre-Dame",
+      "coordinatePrecision": "confirmed",
+      "point": {
+        "lat": 48.80658,
+        "lon": 2.13193
+      },
+      "distanceKm": 0.93,
+      "isPrimaryEntrance": false,
+      "wheelchair": "yes",
+      "access": "yes",
+      "fee": "yes",
+      "source": "OpenStreetMap",
+      "license": "ODbL 1.0",
+      "lastVerified": "2026-12-28",
+      "osmUrl": "https://www.openstreetmap.org/node/270242626",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          2.13193,
+          48.80658
+        ]
+      }
+    },
+    {
+      "id": "osm:node:700102346",
+      "siteId": "83",
+      "kind": "viewpoint",
+      "name": "Viewpoint",
+      "coordinatePrecision": "confirmed",
+      "point": {
+        "lat": 48.79487,
+        "lon": 2.10811
+      },
+      "distanceKm": 1.4,
+      "isPrimaryEntrance": false,
+      "wheelchair": null,
+      "access": null,
+      "fee": null,
+      "source": "OpenStreetMap",
+      "license": "ODbL 1.0",
+      "lastVerified": "2026-12-28",
+      "osmUrl": "https://www.openstreetmap.org/node/700102346",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          2.10811,
+          48.79487
+        ]
+      }
+    },
+    {
+      "id": "osm:node:4265122872",
+      "siteId": "83",
+      "kind": "attraction",
+      "name": "Palace of Versailles",
+      "coordinatePrecision": "confirmed",
+      "point": {
+        "lat": 48.80478,
+        "lon": 2.12042
+      },
+      "distanceKm": 0.08,
+      "isPrimaryEntrance": false,
+      "wheelchair": "limited",
+      "access": null,
+      "fee": "yes",
+      "source": "OpenStreetMap",
+      "license": "ODbL 1.0",
+      "lastVerified": "2026-12-28",
+      "osmUrl": "https://www.openstreetmap.org/node/4265122872",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          2.12042,
+          48.80478
+        ]
+      }
+    },
+    {
+      "id": "osm:node:4265122876",
+      "siteId": "83",
+      "kind": "attraction",
+      "name": "Queen's Grand Apartment",
+      "coordinatePrecision": "confirmed",
+      "point": {
+        "lat": 48.80433,
+        "lon": 2.12044
+      },
+      "distanceKm": 0.1,
+      "isPrimaryEntrance": false,
+      "wheelchair": null,
+      "access": null,
+      "fee": null,
+      "source": "OpenStreetMap",
+      "license": "ODbL 1.0",
+      "lastVerified": "2026-12-28",
+      "osmUrl": "https://www.openstreetmap.org/node/4265122876",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          2.12044,
+          48.80433
+        ]
+      }
+    },
+    {
+      "id": "osm:node:4265122877",
+      "siteId": "83",
+      "kind": "attraction",
+      "name": "King's Grand Apartment",
+      "coordinatePrecision": "confirmed",
+      "point": {
+        "lat": 48.8051,
+        "lon": 2.12091
+      },
+      "distanceKm": 0.11,
+      "isPrimaryEntrance": false,
+      "wheelchair": null,
+      "access": null,
+      "fee": null,
+      "source": "OpenStreetMap",
+      "license": "ODbL 1.0",
+      "lastVerified": "2026-12-28",
+      "osmUrl": "https://www.openstreetmap.org/node/4265122877",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          2.12091,
+          48.8051
+        ]
+      }
+    },
+    {
+      "id": "osm:node:1806106282",
+      "siteId": "83",
+      "kind": "attraction",
+      "name": "Museum of the History of France",
+      "coordinatePrecision": "confirmed",
+      "point": {
+        "lat": 48.8043,
+        "lon": 2.12085
+      },
+      "distanceKm": 0.13,
+      "isPrimaryEntrance": false,
+      "wheelchair": null,
+      "access": null,
+      "fee": "yes",
+      "source": "OpenStreetMap",
+      "license": "ODbL 1.0",
+      "lastVerified": "2026-12-28",
+      "osmUrl": "https://www.openstreetmap.org/node/1806106282",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          2.12085,
+          48.8043
+        ]
+      }
+    },
+    {
+      "id": "osm:node:4265122869",
+      "siteId": "83",
+      "kind": "attraction",
+      "name": "North Wing of the Palace of Versailles",
+      "coordinatePrecision": "confirmed",
+      "point": {
+        "lat": 48.80562,
+        "lon": 2.12211
+      },
+      "distanceKm": 0.21,
+      "isPrimaryEntrance": false,
+      "wheelchair": null,
+      "access": null,
+      "fee": null,
+      "source": "OpenStreetMap",
+      "license": "ODbL 1.0",
+      "lastVerified": "2026-12-28",
+      "osmUrl": "https://www.openstreetmap.org/node/4265122869",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          2.12211,
+          48.80562
+        ]
+      }
+    },
+    {
+      "id": "osm:node:4265122870",
+      "siteId": "83",
+      "kind": "attraction",
+      "name": "Aile du Midi",
+      "coordinatePrecision": "confirmed",
+      "point": {
+        "lat": 48.80331,
+        "lon": 2.12103
+      },
+      "distanceKm": 0.22,
+      "isPrimaryEntrance": false,
+      "wheelchair": null,
+      "access": null,
+      "fee": null,
+      "source": "OpenStreetMap",
+      "license": "ODbL 1.0",
+      "lastVerified": "2026-12-28",
+      "osmUrl": "https://www.openstreetmap.org/node/4265122870",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          2.12103,
+          48.80331
+        ]
+      }
+    },
+    {
+      "id": "osm:node:4265122884",
+      "siteId": "83",
+      "kind": "attraction",
+      "name": "Hall of Crusades",
+      "coordinatePrecision": "confirmed",
+      "point": {
+        "lat": 48.80553,
+        "lon": 2.12252
+      },
+      "distanceKm": 0.23,
+      "isPrimaryEntrance": false,
+      "wheelchair": null,
+      "access": null,
+      "fee": null,
+      "source": "OpenStreetMap",
+      "license": "ODbL 1.0",
+      "lastVerified": "2026-12-28",
+      "osmUrl": "https://www.openstreetmap.org/node/4265122884",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          2.12252,
+          48.80553
+        ]
+      }
+    },
+    {
+      "id": "osm:node:1482437177",
+      "siteId": "83",
+      "kind": "attraction",
+      "name": "Musée Lambinet",
+      "coordinatePrecision": "confirmed",
+      "point": {
+        "lat": 48.80878,
+        "lon": 2.1305
+      },
+      "distanceKm": 0.91,
+      "isPrimaryEntrance": false,
+      "wheelchair": "partial",
+      "access": null,
+      "fee": "full 4;discount 2.5;free 1st sunday of month",
+      "source": "OpenStreetMap",
+      "license": "ODbL 1.0",
+      "lastVerified": "2026-12-28",
+      "osmUrl": "https://www.openstreetmap.org/node/1482437177",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          2.1305,
+          48.80878
+        ]
+      }
+    },
+    {
+      "id": "osm:node:1489221903",
+      "siteId": "91",
+      "kind": "entrance",
+      "name": "Sperone Valadier",
+      "coordinatePrecision": "confirmed",
+      "point": {
+        "lat": 41.89056,
+        "lon": 12.49136
+      },
+      "distanceKm": 0.09,
+      "isPrimaryEntrance": true,
+      "wheelchair": null,
+      "access": "main",
+      "fee": null,
+      "source": "OpenStreetMap",
+      "license": "ODbL 1.0",
+      "lastVerified": "2026-12-28",
+      "osmUrl": "https://www.openstreetmap.org/node/1489221903",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          12.49136,
+          41.89056
+        ]
+      }
+    },
+    {
+      "id": "osm:node:343129442",
+      "siteId": "91",
+      "kind": "entrance",
+      "name": "Main entrance",
+      "coordinatePrecision": "confirmed",
+      "point": {
+        "lat": 41.8866,
+        "lon": 12.49273
+      },
+      "distanceKm": 0.4,
+      "isPrimaryEntrance": true,
+      "wheelchair": "no",
+      "access": "private",
+      "fee": null,
+      "source": "OpenStreetMap",
+      "license": "ODbL 1.0",
+      "lastVerified": "2026-12-28",
+      "osmUrl": "https://www.openstreetmap.org/node/343129442",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          12.49273,
+          41.8866
+        ]
+      }
+    },
+    {
+      "id": "osm:node:1447568821",
+      "siteId": "91",
+      "kind": "entrance",
+      "name": "Ingresso principale Foro Romano - Palatino: Via Sacra Arco di Tito",
+      "coordinatePrecision": "confirmed",
+      "point": {
+        "lat": 41.8926,
+        "lon": 12.48687
+      },
+      "distanceKm": 0.52,
+      "isPrimaryEntrance": true,
+      "wheelchair": null,
+      "access": "customers",
+      "fee": null,
+      "source": "OpenStreetMap",
+      "license": "ODbL 1.0",
+      "lastVerified": "2026-12-28",
+      "osmUrl": "https://www.openstreetmap.org/node/1447568821",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          12.48687,
+          41.8926
+        ]
+      }
+    },
+    {
+      "id": "osm:node:1530298834",
+      "siteId": "91",
+      "kind": "entrance",
+      "name": "Confartigianato",
+      "coordinatePrecision": "confirmed",
+      "point": {
+        "lat": 41.88861,
+        "lon": 12.49891
+      },
+      "distanceKm": 0.58,
+      "isPrimaryEntrance": false,
+      "wheelchair": null,
+      "access": "yes",
+      "fee": null,
+      "source": "OpenStreetMap",
+      "license": "ODbL 1.0",
+      "lastVerified": "2026-12-28",
+      "osmUrl": "https://www.openstreetmap.org/node/1530298834",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          12.49891,
+          41.88861
+        ]
+      }
+    },
+    {
+      "id": "osm:node:1530298836",
+      "siteId": "91",
+      "kind": "entrance",
+      "name": "Convitto Pio IX",
+      "coordinatePrecision": "confirmed",
+      "point": {
+        "lat": 41.88857,
+        "lon": 12.49947
+      },
+      "distanceKm": 0.62,
+      "isPrimaryEntrance": false,
+      "wheelchair": null,
+      "access": "yes",
+      "fee": null,
+      "source": "OpenStreetMap",
+      "license": "ODbL 1.0",
+      "lastVerified": "2026-12-28",
+      "osmUrl": "https://www.openstreetmap.org/node/1530298836",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          12.49947,
+          41.88857
+        ]
+      }
+    },
+    {
+      "id": "osm:node:1166425489",
+      "siteId": "91",
+      "kind": "entrance",
+      "name": "Istituto Nazionale di Archeologia e Storia dell'Arte",
+      "coordinatePrecision": "confirmed",
+      "point": {
+        "lat": 41.89573,
+        "lon": 12.48136
+      },
+      "distanceKm": 1.09,
+      "isPrimaryEntrance": false,
+      "wheelchair": null,
+      "access": "yes",
+      "fee": null,
+      "source": "OpenStreetMap",
+      "license": "ODbL 1.0",
+      "lastVerified": "2026-12-28",
+      "osmUrl": "https://www.openstreetmap.org/node/1166425489",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          12.48136,
+          41.89573
+        ]
+      }
+    },
+    {
+      "id": "osm:node:385767729",
+      "siteId": "91",
+      "kind": "viewpoint",
+      "name": "Viewpoint",
+      "coordinatePrecision": "confirmed",
+      "point": {
+        "lat": 41.89344,
+        "lon": 12.48586
+      },
+      "distanceKm": 0.64,
+      "isPrimaryEntrance": false,
+      "wheelchair": "yes",
+      "access": null,
+      "fee": null,
+      "source": "OpenStreetMap",
+      "license": "ODbL 1.0",
+      "lastVerified": "2026-12-28",
+      "osmUrl": "https://www.openstreetmap.org/node/385767729",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          12.48586,
+          41.89344
+        ]
+      }
+    },
+    {
+      "id": "osm:node:364860899",
+      "siteId": "91",
+      "kind": "viewpoint",
+      "name": "Forum Romanum view",
+      "coordinatePrecision": "confirmed",
+      "point": {
+        "lat": 41.89246,
+        "lon": 12.48364
+      },
+      "distanceKm": 0.76,
+      "isPrimaryEntrance": false,
+      "wheelchair": "yes",
+      "access": null,
+      "fee": null,
+      "source": "OpenStreetMap",
+      "license": "ODbL 1.0",
+      "lastVerified": "2026-12-28",
+      "osmUrl": "https://www.openstreetmap.org/node/364860899",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          12.48364,
+          41.89246
+        ]
+      }
+    },
+    {
+      "id": "osm:node:393180368",
+      "siteId": "91",
+      "kind": "viewpoint",
+      "name": "Belvedere Romolo E Remo",
+      "coordinatePrecision": "confirmed",
+      "point": {
+        "lat": 41.8857,
+        "lon": 12.48496
+      },
+      "distanceKm": 0.79,
+      "isPrimaryEntrance": false,
+      "wheelchair": "yes",
+      "access": null,
+      "fee": null,
+      "source": "OpenStreetMap",
+      "license": "ODbL 1.0",
+      "lastVerified": "2026-12-28",
+      "osmUrl": "https://www.openstreetmap.org/node/393180368",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          12.48496,
+          41.8857
+        ]
+      }
+    },
+    {
+      "id": "osm:node:653947448",
+      "siteId": "91",
+      "kind": "viewpoint",
+      "name": "Giardino degli Aranci",
+      "coordinatePrecision": "confirmed",
+      "point": {
+        "lat": 41.88543,
+        "lon": 12.47991
+      },
+      "distanceKm": 1.16,
+      "isPrimaryEntrance": false,
+      "wheelchair": "no",
+      "access": null,
+      "fee": null,
+      "source": "OpenStreetMap",
+      "license": "ODbL 1.0",
+      "lastVerified": "2026-12-28",
+      "osmUrl": "https://www.openstreetmap.org/node/653947448",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          12.47991,
+          41.88543
+        ]
+      }
+    },
+    {
+      "id": "osm:node:1510795500",
+      "siteId": "91",
+      "kind": "attraction",
+      "name": "Criptoportico Neroniano",
+      "coordinatePrecision": "confirmed",
+      "point": {
+        "lat": 41.89002,
+        "lon": 12.48717
+      },
+      "distanceKm": 0.43,
+      "isPrimaryEntrance": false,
+      "wheelchair": null,
+      "access": null,
+      "fee": null,
+      "source": "OpenStreetMap",
+      "license": "ODbL 1.0",
+      "lastVerified": "2026-12-28",
+      "osmUrl": "https://www.openstreetmap.org/node/1510795500",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          12.48717,
+          41.89002
+        ]
+      }
+    },
+    {
+      "id": "osm:node:365475871",
+      "siteId": "91",
+      "kind": "attraction",
+      "name": "Palatine Hill",
+      "coordinatePrecision": "confirmed",
+      "point": {
+        "lat": 41.88931,
+        "lon": 12.48711
+      },
+      "distanceKm": 0.44,
+      "isPrimaryEntrance": false,
+      "wheelchair": "yes",
+      "access": null,
+      "fee": null,
+      "source": "OpenStreetMap",
+      "license": "ODbL 1.0",
+      "lastVerified": "2026-12-28",
+      "osmUrl": "https://www.openstreetmap.org/node/365475871",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          12.48711,
+          41.88931
+        ]
+      }
+    },
+    {
+      "id": "osm:node:1447566610",
+      "siteId": "91",
+      "kind": "attraction",
+      "name": "Tempio di Augusto",
+      "coordinatePrecision": "confirmed",
+      "point": {
+        "lat": 41.8914,
+        "lon": 12.48529
+      },
+      "distanceKm": 0.6,
+      "isPrimaryEntrance": false,
+      "wheelchair": null,
+      "access": null,
+      "fee": null,
+      "source": "OpenStreetMap",
+      "license": "ODbL 1.0",
+      "lastVerified": "2026-12-28",
+      "osmUrl": "https://www.openstreetmap.org/node/1447566610",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          12.48529,
+          41.8914
+        ]
+      }
+    },
+    {
+      "id": "osm:node:1447566609",
+      "siteId": "91",
+      "kind": "attraction",
+      "name": "Tabularium",
+      "coordinatePrecision": "confirmed",
+      "point": {
+        "lat": 41.89286,
+        "lon": 12.48385
+      },
+      "distanceKm": 0.76,
+      "isPrimaryEntrance": false,
+      "wheelchair": null,
+      "access": null,
+      "fee": null,
+      "source": "OpenStreetMap",
+      "license": "ODbL 1.0",
+      "lastVerified": "2026-12-28",
+      "osmUrl": "https://www.openstreetmap.org/node/1447566609",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          12.48385,
+          41.89286
+        ]
+      }
+    },
+    {
+      "id": "osm:node:1448531164",
+      "siteId": "91",
+      "kind": "attraction",
+      "name": "Portico degli Dei Consenti",
+      "coordinatePrecision": "confirmed",
+      "point": {
+        "lat": 41.89254,
+        "lon": 12.48373
+      },
+      "distanceKm": 0.76,
+      "isPrimaryEntrance": false,
+      "wheelchair": null,
+      "access": null,
+      "fee": null,
+      "source": "OpenStreetMap",
+      "license": "ODbL 1.0",
+      "lastVerified": "2026-12-28",
+      "osmUrl": "https://www.openstreetmap.org/node/1448531164",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          12.48373,
+          41.89254
+        ]
+      }
+    },
+    {
+      "id": "osm:node:260770350",
+      "siteId": "91",
+      "kind": "attraction",
+      "name": "Obelisco Matteiano",
+      "coordinatePrecision": "confirmed",
+      "point": {
+        "lat": 41.88339,
+        "lon": 12.49534
+      },
+      "distanceKm": 0.8,
+      "isPrimaryEntrance": false,
+      "wheelchair": null,
+      "access": null,
+      "fee": null,
+      "source": "OpenStreetMap",
+      "license": "ODbL 1.0",
+      "lastVerified": "2026-12-28",
+      "osmUrl": "https://www.openstreetmap.org/node/260770350",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          12.49534,
+          41.88339
+        ]
+      }
+    },
+    {
+      "id": "osm:node:1387899682",
+      "siteId": "91",
+      "kind": "attraction",
+      "name": "Sacrario delle Bandiere delle Forze Armate",
+      "coordinatePrecision": "confirmed",
+      "point": {
+        "lat": 41.89492,
+        "lon": 12.48359
+      },
+      "distanceKm": 0.89,
+      "isPrimaryEntrance": false,
+      "wheelchair": "yes",
+      "access": null,
+      "fee": "no",
+      "source": "OpenStreetMap",
+      "license": "ODbL 1.0",
+      "lastVerified": "2026-12-28",
+      "osmUrl": "https://www.openstreetmap.org/node/1387899682",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          12.48359,
+          41.89492
+        ]
+      }
+    },
+    {
+      "id": "osm:node:410779713",
+      "siteId": "91",
+      "kind": "attraction",
+      "name": "Porta Metronia",
+      "coordinatePrecision": "confirmed",
+      "point": {
+        "lat": 41.88232,
+        "lon": 12.49864
+      },
+      "distanceKm": 1.02,
+      "isPrimaryEntrance": false,
+      "wheelchair": null,
+      "access": "yes",
+      "fee": null,
+      "source": "OpenStreetMap",
+      "license": "ODbL 1.0",
+      "lastVerified": "2026-12-28",
+      "osmUrl": "https://www.openstreetmap.org/node/410779713",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          12.49864,
+          41.88232
+        ]
+      }
+    },
+    {
+      "id": "osm:node:306470922",
+      "siteId": "616",
+      "kind": "entrance",
+      "name": "E9",
+      "coordinatePrecision": "confirmed",
+      "point": {
+        "lat": 50.08243,
+        "lon": 14.42563
+      },
+      "distanceKm": 0.92,
+      "isPrimaryEntrance": true,
+      "wheelchair": null,
+      "access": "main",
+      "fee": null,
+      "source": "OpenStreetMap",
+      "license": "ODbL 1.0",
+      "lastVerified": "2026-12-28",
+      "osmUrl": "https://www.openstreetmap.org/node/306470922",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          14.42563,
+          50.08243
+        ]
+      }
+    },
+    {
+      "id": "osm:node:246576928",
+      "siteId": "616",
+      "kind": "entrance",
+      "name": "E11",
+      "coordinatePrecision": "confirmed",
+      "point": {
+        "lat": 50.08187,
+        "lon": 14.42575
+      },
+      "distanceKm": 0.98,
+      "isPrimaryEntrance": true,
+      "wheelchair": "no",
+      "access": "main",
+      "fee": null,
+      "source": "OpenStreetMap",
+      "license": "ODbL 1.0",
+      "lastVerified": "2026-12-28",
+      "osmUrl": "https://www.openstreetmap.org/node/246576928",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          14.42575,
+          50.08187
+        ]
+      }
+    },
+    {
+      "id": "osm:node:306370742",
+      "siteId": "616",
+      "kind": "entrance",
+      "name": "Main entrance",
+      "coordinatePrecision": "confirmed",
+      "point": {
+        "lat": 50.08078,
+        "lon": 14.42411
+      },
+      "distanceKm": 1.05,
+      "isPrimaryEntrance": true,
+      "wheelchair": null,
+      "access": "main",
+      "fee": null,
+      "source": "OpenStreetMap",
+      "license": "ODbL 1.0",
+      "lastVerified": "2026-12-28",
+      "osmUrl": "https://www.openstreetmap.org/node/306370742",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          14.42411,
+          50.08078
+        ]
+      }
+    },
+    {
+      "id": "osm:node:482486757",
+      "siteId": "616",
+      "kind": "entrance",
+      "name": "Pavel A. Kopecký",
+      "coordinatePrecision": "confirmed",
+      "point": {
+        "lat": 50.08232,
+        "lon": 14.42989
+      },
+      "distanceKm": 1.11,
+      "isPrimaryEntrance": true,
+      "wheelchair": null,
+      "access": "main",
+      "fee": null,
+      "source": "OpenStreetMap",
+      "license": "ODbL 1.0",
+      "lastVerified": "2026-12-28",
+      "osmUrl": "https://www.openstreetmap.org/node/482486757",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          14.42989,
+          50.08232
+        ]
+      }
+    },
+    {
+      "id": "osm:node:296651277",
+      "siteId": "616",
+      "kind": "entrance",
+      "name": "Information and Reservation Centre",
+      "coordinatePrecision": "confirmed",
+      "point": {
+        "lat": 50.0895,
+        "lon": 14.41819
+      },
+      "distanceKm": 0.09,
+      "isPrimaryEntrance": false,
+      "wheelchair": null,
+      "access": null,
+      "fee": null,
+      "source": "OpenStreetMap",
+      "license": "ODbL 1.0",
+      "lastVerified": "2026-12-28",
+      "osmUrl": "https://www.openstreetmap.org/node/296651277",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          14.41819,
+          50.0895
+        ]
+      }
+    },
+    {
+      "id": "osm:node:1977821267",
+      "siteId": "616",
+      "kind": "entrance",
+      "name": "Tourist information",
+      "coordinatePrecision": "confirmed",
+      "point": {
+        "lat": 50.088,
+        "lon": 14.42064
+      },
+      "distanceKm": 0.21,
+      "isPrimaryEntrance": false,
+      "wheelchair": null,
+      "access": null,
+      "fee": null,
+      "source": "OpenStreetMap",
+      "license": "ODbL 1.0",
+      "lastVerified": "2026-12-28",
+      "osmUrl": "https://www.openstreetmap.org/node/1977821267",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          14.42064,
+          50.088
+        ]
+      }
+    },
+    {
+      "id": "osm:node:3231265851",
+      "siteId": "616",
+      "kind": "parking",
+      "name": "Mr. Parkit Panská",
+      "coordinatePrecision": "confirmed",
+      "point": {
+        "lat": 50.08497,
+        "lon": 14.4263
+      },
+      "distanceKm": 0.72,
+      "isPrimaryEntrance": false,
+      "wheelchair": null,
+      "access": "permit",
+      "fee": "yes",
+      "source": "OpenStreetMap",
+      "license": "ODbL 1.0",
+      "lastVerified": "2026-12-28",
+      "osmUrl": "https://www.openstreetmap.org/node/3231265851",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          14.4263,
+          50.08497
+        ]
+      }
+    },
+    {
+      "id": "osm:node:1201707826",
+      "siteId": "616",
+      "kind": "viewpoint",
+      "name": "Charles Bridge and Castle Viewpoint",
+      "coordinatePrecision": "confirmed",
+      "point": {
+        "lat": 50.08534,
+        "lon": 14.41287
+      },
+      "distanceKm": 0.68,
+      "isPrimaryEntrance": false,
+      "wheelchair": null,
+      "access": null,
+      "fee": null,
+      "source": "OpenStreetMap",
+      "license": "ODbL 1.0",
+      "lastVerified": "2026-12-28",
+      "osmUrl": "https://www.openstreetmap.org/node/1201707826",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          14.41287,
+          50.08534
+        ]
+      }
+    },
+    {
+      "id": "osm:node:295168422",
+      "siteId": "616",
+      "kind": "viewpoint",
+      "name": "Viewpoint",
+      "coordinatePrecision": "confirmed",
+      "point": {
+        "lat": 50.09165,
+        "lon": 14.40571
+      },
+      "distanceKm": 1,
+      "isPrimaryEntrance": false,
+      "wheelchair": "no",
+      "access": null,
+      "fee": null,
+      "source": "OpenStreetMap",
+      "license": "ODbL 1.0",
+      "lastVerified": "2026-12-28",
+      "osmUrl": "https://www.openstreetmap.org/node/295168422",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          14.40571,
+          50.09165
+        ]
+      }
+    },
+    {
+      "id": "osm:node:1269502274",
+      "siteId": "616",
+      "kind": "attraction",
+      "name": "Jewish Museum",
+      "coordinatePrecision": "confirmed",
+      "point": {
+        "lat": 50.09029,
+        "lon": 14.4211
+      },
+      "distanceKm": 0.13,
+      "isPrimaryEntrance": false,
+      "wheelchair": "limited",
+      "access": null,
+      "fee": null,
+      "source": "OpenStreetMap",
+      "license": "ODbL 1.0",
+      "lastVerified": "2026-12-28",
+      "osmUrl": "https://www.openstreetmap.org/node/1269502274",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          14.4211,
+          50.09029
+        ]
+      }
+    },
+    {
+      "id": "osm:node:3278080261",
+      "siteId": "616",
+      "kind": "attraction",
+      "name": "Jaroslav Ježek Memorial",
+      "coordinatePrecision": "confirmed",
+      "point": {
+        "lat": 50.08818,
+        "lon": 14.4173
+      },
+      "distanceKm": 0.23,
+      "isPrimaryEntrance": false,
+      "wheelchair": "limited",
+      "access": null,
+      "fee": "yes",
+      "source": "OpenStreetMap",
+      "license": "ODbL 1.0",
+      "lastVerified": "2026-12-28",
+      "osmUrl": "https://www.openstreetmap.org/node/3278080261",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          14.4173,
+          50.08818
+        ]
+      }
+    },
+    {
+      "id": "osm:node:2032716125",
+      "siteId": "616",
+      "kind": "attraction",
+      "name": "Museum of Alchemy",
+      "coordinatePrecision": "confirmed",
+      "point": {
+        "lat": 50.09076,
+        "lon": 14.42256
+      },
+      "distanceKm": 0.25,
+      "isPrimaryEntrance": false,
+      "wheelchair": null,
+      "access": null,
+      "fee": null,
+      "source": "OpenStreetMap",
+      "license": "ODbL 1.0",
+      "lastVerified": "2026-12-28",
+      "osmUrl": "https://www.openstreetmap.org/node/2032716125",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          14.42256,
+          50.09076
+        ]
+      }
+    },
+    {
+      "id": "osm:node:3292370900",
+      "siteId": "616",
+      "kind": "attraction",
+      "name": "National Gallery in Prague - Kinský Palace",
+      "coordinatePrecision": "confirmed",
+      "point": {
+        "lat": 50.08796,
+        "lon": 14.42171
+      },
+      "distanceKm": 0.25,
+      "isPrimaryEntrance": false,
+      "wheelchair": null,
+      "access": null,
+      "fee": "yes",
+      "source": "OpenStreetMap",
+      "license": "ODbL 1.0",
+      "lastVerified": "2026-12-28",
+      "osmUrl": "https://www.openstreetmap.org/node/3292370900",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          14.42171,
+          50.08796
+        ]
+      }
+    },
+    {
+      "id": "osm:node:1302407411",
+      "siteId": "616",
+      "kind": "attraction",
+      "name": "Galerie Rudolfinum",
+      "coordinatePrecision": "confirmed",
+      "point": {
+        "lat": 50.09016,
+        "lon": 14.41528
+      },
+      "distanceKm": 0.3,
+      "isPrimaryEntrance": false,
+      "wheelchair": null,
+      "access": null,
+      "fee": "no",
+      "source": "OpenStreetMap",
+      "license": "ODbL 1.0",
+      "lastVerified": "2026-12-28",
+      "osmUrl": "https://www.openstreetmap.org/node/1302407411",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          14.41528,
+          50.09016
+        ]
+      }
+    },
+    {
+      "id": "osm:node:1977821280",
+      "siteId": "616",
+      "kind": "attraction",
+      "name": "Madame Tussauds",
+      "coordinatePrecision": "confirmed",
+      "point": {
+        "lat": 50.08715,
+        "lon": 14.42269
+      },
+      "distanceKm": 0.37,
+      "isPrimaryEntrance": false,
+      "wheelchair": null,
+      "access": null,
+      "fee": "yes",
+      "source": "OpenStreetMap",
+      "license": "ODbL 1.0",
+      "lastVerified": "2026-12-28",
+      "osmUrl": "https://www.openstreetmap.org/node/1977821280",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          14.42269,
+          50.08715
+        ]
+      }
+    },
+    {
+      "id": "osm:node:1302140338",
+      "siteId": "616",
+      "kind": "attraction",
+      "name": "Galerie Zlatá lilie",
+      "coordinatePrecision": "confirmed",
+      "point": {
+        "lat": 50.0863,
+        "lon": 14.41953
+      },
+      "distanceKm": 0.38,
+      "isPrimaryEntrance": false,
+      "wheelchair": null,
+      "access": null,
+      "fee": null,
+      "source": "OpenStreetMap",
+      "license": "ODbL 1.0",
+      "lastVerified": "2026-12-28",
+      "osmUrl": "https://www.openstreetmap.org/node/1302140338",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          14.41953,
+          50.0863
+        ]
+      }
+    },
+    {
+      "id": "osm:node:2517682988",
+      "siteId": "616",
+      "kind": "attraction",
+      "name": "Sex Machines Museum",
+      "coordinatePrecision": "confirmed",
+      "point": {
+        "lat": 50.08626,
+        "lon": 14.42082
+      },
+      "distanceKm": 0.4,
+      "isPrimaryEntrance": false,
+      "wheelchair": null,
+      "access": null,
+      "fee": "yes",
+      "source": "OpenStreetMap",
+      "license": "ODbL 1.0",
+      "lastVerified": "2026-12-28",
+      "osmUrl": "https://www.openstreetmap.org/node/2517682988",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          14.42082,
+          50.08626
+        ]
+      }
+    },
+    {
+      "id": "osm:node:5118227769",
+      "siteId": "1237",
+      "kind": "viewpoint",
+      "name": "Viewpoint",
+      "coordinatePrecision": "confirmed",
+      "point": {
+        "lat": 46.44499,
+        "lon": 11.86069
+      },
+      "distanceKm": 1.52,
+      "isPrimaryEntrance": false,
+      "wheelchair": null,
+      "access": null,
+      "fee": null,
+      "source": "OpenStreetMap",
+      "license": "ODbL 1.0",
+      "lastVerified": "2026-12-28",
+      "osmUrl": "https://www.openstreetmap.org/node/5118227769",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          11.86069,
+          46.44499
+        ]
+      }
+    },
+    {
+      "id": "osm:node:5602488231",
+      "siteId": "1237",
+      "kind": "attraction",
+      "name": "Museo Marmolada Grande Guerra",
+      "coordinatePrecision": "confirmed",
+      "point": {
+        "lat": 46.43766,
+        "lon": 11.87937
+      },
+      "distanceKm": 1.88,
+      "isPrimaryEntrance": false,
+      "wheelchair": null,
+      "access": null,
+      "fee": "no",
+      "source": "OpenStreetMap",
+      "license": "ODbL 1.0",
+      "lastVerified": "2026-12-28",
+      "osmUrl": "https://www.openstreetmap.org/node/5602488231",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          11.87937,
+          46.43766
+        ]
+      }
+    },
+    {
+      "id": "osm:node:2268404582",
+      "siteId": "404",
+      "kind": "entrance",
+      "name": "Main entrance",
+      "coordinatePrecision": "confirmed",
+      "point": {
+        "lat": 37.97317,
+        "lon": 23.71628
+      },
+      "distanceKm": 0.9,
+      "isPrimaryEntrance": true,
+      "wheelchair": null,
+      "access": "main",
+      "fee": null,
+      "source": "OpenStreetMap",
+      "license": "ODbL 1.0",
+      "lastVerified": "2026-12-28",
+      "osmUrl": "https://www.openstreetmap.org/node/2268404582",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          23.71628,
+          37.97317
+        ]
+      }
+    },
+    {
+      "id": "osm:node:3785029193",
+      "siteId": "404",
+      "kind": "entrance",
+      "name": "Slope of the Acropolis and Acropolis Entrance",
+      "coordinatePrecision": "confirmed",
+      "point": {
+        "lat": 37.96967,
+        "lon": 23.72897
+      },
+      "distanceKm": 0.28,
+      "isPrimaryEntrance": false,
+      "wheelchair": null,
+      "access": "yes",
+      "fee": null,
+      "source": "OpenStreetMap",
+      "license": "ODbL 1.0",
+      "lastVerified": "2026-12-28",
+      "osmUrl": "https://www.openstreetmap.org/node/3785029193",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          23.72897,
+          37.96967
+        ]
+      }
+    },
+    {
+      "id": "osm:node:2980880823",
+      "siteId": "404",
+      "kind": "entrance",
+      "name": "ChrisTonia",
+      "coordinatePrecision": "confirmed",
+      "point": {
+        "lat": 37.97388,
+        "lon": 23.7297
+      },
+      "distanceKm": 0.46,
+      "isPrimaryEntrance": false,
+      "wheelchair": "no",
+      "access": "yes",
+      "fee": null,
+      "source": "OpenStreetMap",
+      "license": "ODbL 1.0",
+      "lastVerified": "2026-12-28",
+      "osmUrl": "https://www.openstreetmap.org/node/2980880823",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          23.7297,
+          37.97388
+        ]
+      }
+    },
+    {
+      "id": "osm:node:2284727704",
+      "siteId": "404",
+      "kind": "entrance",
+      "name": "Entrance",
+      "coordinatePrecision": "confirmed",
+      "point": {
+        "lat": 37.97704,
+        "lon": 23.71976
+      },
+      "distanceKm": 0.89,
+      "isPrimaryEntrance": false,
+      "wheelchair": null,
+      "access": "yes",
+      "fee": null,
+      "source": "OpenStreetMap",
+      "license": "ODbL 1.0",
+      "lastVerified": "2026-12-28",
+      "osmUrl": "https://www.openstreetmap.org/node/2284727704",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          23.71976,
+          37.97704
+        ]
+      }
+    },
+    {
+      "id": "osm:node:2436926748",
+      "siteId": "404",
+      "kind": "parking",
+      "name": "Υπόγειο πάρκινγκ σταθμού Συγγρού-Φιξ",
+      "coordinatePrecision": "confirmed",
+      "point": {
+        "lat": 37.96393,
+        "lon": 23.72646
+      },
+      "distanceKm": 0.77,
+      "isPrimaryEntrance": false,
+      "wheelchair": "yes",
+      "access": "yes",
+      "fee": "yes",
+      "source": "OpenStreetMap",
+      "license": "ODbL 1.0",
+      "lastVerified": "2026-12-28",
+      "osmUrl": "https://www.openstreetmap.org/node/2436926748",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          23.72646,
+          37.96393
+        ]
+      }
+    },
+    {
+      "id": "osm:node:5842263890",
+      "siteId": "404",
+      "kind": "parking",
+      "name": "PARKING LAND",
+      "coordinatePrecision": "confirmed",
+      "point": {
+        "lat": 37.96672,
+        "lon": 23.73409
+      },
+      "distanceKm": 0.83,
+      "isPrimaryEntrance": false,
+      "wheelchair": null,
+      "access": null,
+      "fee": null,
+      "source": "OpenStreetMap",
+      "license": "ODbL 1.0",
+      "lastVerified": "2026-12-28",
+      "osmUrl": "https://www.openstreetmap.org/node/5842263890",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          23.73409,
+          37.96672
+        ]
+      }
+    },
+    {
+      "id": "osm:node:9882733254",
+      "siteId": "404",
+      "kind": "viewpoint",
+      "name": "City View",
+      "coordinatePrecision": "confirmed",
+      "point": {
+        "lat": 37.9724,
+        "lon": 23.72314
+      },
+      "distanceKm": 0.32,
+      "isPrimaryEntrance": false,
+      "wheelchair": "no",
+      "access": null,
+      "fee": null,
+      "source": "OpenStreetMap",
+      "license": "ODbL 1.0",
+      "lastVerified": "2026-12-28",
+      "osmUrl": "https://www.openstreetmap.org/node/9882733254",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          23.72314,
+          37.9724
+        ]
+      }
+    },
+    {
+      "id": "osm:node:9062001207",
+      "siteId": "404",
+      "kind": "viewpoint",
+      "name": "Shaded view of a Roman agora",
+      "coordinatePrecision": "confirmed",
+      "point": {
+        "lat": 37.97393,
+        "lon": 23.72703
+      },
+      "distanceKm": 0.35,
+      "isPrimaryEntrance": false,
+      "wheelchair": "yes",
+      "access": null,
+      "fee": null,
+      "source": "OpenStreetMap",
+      "license": "ODbL 1.0",
+      "lastVerified": "2026-12-28",
+      "osmUrl": "https://www.openstreetmap.org/node/9062001207",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          23.72703,
+          37.97393
+        ]
+      }
+    },
+    {
+      "id": "osm:node:1635941903",
+      "siteId": "404",
+      "kind": "viewpoint",
+      "name": "Panoramic View of Acropolis",
+      "coordinatePrecision": "confirmed",
+      "point": {
+        "lat": 37.97235,
+        "lon": 23.72257
+      },
+      "distanceKm": 0.36,
+      "isPrimaryEntrance": false,
+      "wheelchair": null,
+      "access": null,
+      "fee": null,
+      "source": "OpenStreetMap",
+      "license": "ODbL 1.0",
+      "lastVerified": "2026-12-28",
+      "osmUrl": "https://www.openstreetmap.org/node/1635941903",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          23.72257,
+          37.97235
+        ]
+      }
+    },
+    {
+      "id": "osm:node:778563496",
+      "siteId": "404",
+      "kind": "viewpoint",
+      "name": "Viewpoint",
+      "coordinatePrecision": "confirmed",
+      "point": {
+        "lat": 37.96756,
+        "lon": 23.72206
+      },
+      "distanceKm": 0.52,
+      "isPrimaryEntrance": false,
+      "wheelchair": null,
+      "access": null,
+      "fee": null,
+      "source": "OpenStreetMap",
+      "license": "ODbL 1.0",
+      "lastVerified": "2026-12-28",
+      "osmUrl": "https://www.openstreetmap.org/node/778563496",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          23.72206,
+          37.96756
+        ]
+      }
+    },
+    {
+      "id": "osm:node:1600503933",
+      "siteId": "404",
+      "kind": "viewpoint",
+      "name": "Arch of Hadrian",
+      "coordinatePrecision": "confirmed",
+      "point": {
+        "lat": 37.97016,
+        "lon": 23.73215
+      },
+      "distanceKm": 0.53,
+      "isPrimaryEntrance": false,
+      "wheelchair": "limited",
+      "access": null,
+      "fee": null,
+      "source": "OpenStreetMap",
+      "license": "ODbL 1.0",
+      "lastVerified": "2026-12-28",
+      "osmUrl": "https://www.openstreetmap.org/node/1600503933",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          23.73215,
+          37.97016
+        ]
+      }
+    },
+    {
+      "id": "osm:node:5561562524",
+      "siteId": "404",
+      "kind": "attraction",
+      "name": "Archaic Fountain",
+      "coordinatePrecision": "confirmed",
+      "point": {
+        "lat": 37.97102,
+        "lon": 23.72606
+      },
+      "distanceKm": 0.02,
+      "isPrimaryEntrance": false,
+      "wheelchair": null,
+      "access": null,
+      "fee": null,
+      "source": "OpenStreetMap",
+      "license": "ODbL 1.0",
+      "lastVerified": "2026-12-28",
+      "osmUrl": "https://www.openstreetmap.org/node/5561562524",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          23.72606,
+          37.97102
+        ]
+      }
+    },
+    {
+      "id": "osm:node:5561562525",
+      "siteId": "404",
+      "kind": "attraction",
+      "name": "Byzantine Cistern",
+      "coordinatePrecision": "confirmed",
+      "point": {
+        "lat": 37.97077,
+        "lon": 23.72604
+      },
+      "distanceKm": 0.02,
+      "isPrimaryEntrance": false,
+      "wheelchair": null,
+      "access": null,
+      "fee": null,
+      "source": "OpenStreetMap",
+      "license": "ODbL 1.0",
+      "lastVerified": "2026-12-28",
+      "osmUrl": "https://www.openstreetmap.org/node/5561562525",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          23.72604,
+          37.97077
+        ]
+      }
+    },
+    {
+      "id": "osm:node:5561584222",
+      "siteId": "404",
+      "kind": "attraction",
+      "name": "Propylon",
+      "coordinatePrecision": "confirmed",
+      "point": {
+        "lat": 37.97075,
+        "lon": 23.7264
+      },
+      "distanceKm": 0.02,
+      "isPrimaryEntrance": false,
+      "wheelchair": null,
+      "access": null,
+      "fee": null,
+      "source": "OpenStreetMap",
+      "license": "ODbL 1.0",
+      "lastVerified": "2026-12-28",
+      "osmUrl": "https://www.openstreetmap.org/node/5561584222",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          23.7264,
+          37.97075
+        ]
+      }
+    },
+    {
+      "id": "osm:node:5561604821",
+      "siteId": "404",
+      "kind": "attraction",
+      "name": "temple of Themis",
+      "coordinatePrecision": "confirmed",
+      "point": {
+        "lat": 37.97097,
+        "lon": 23.72605
+      },
+      "distanceKm": 0.02,
+      "isPrimaryEntrance": false,
+      "wheelchair": null,
+      "access": null,
+      "fee": null,
+      "source": "OpenStreetMap",
+      "license": "ODbL 1.0",
+      "lastVerified": "2026-12-28",
+      "osmUrl": "https://www.openstreetmap.org/node/5561604821",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          23.72605,
+          37.97097
+        ]
+      }
+    },
+    {
+      "id": "osm:node:5561599321",
+      "siteId": "404",
+      "kind": "attraction",
+      "name": "Bronze Foundries",
+      "coordinatePrecision": "confirmed",
+      "point": {
+        "lat": 37.97091,
+        "lon": 23.72565
+      },
+      "distanceKm": 0.05,
+      "isPrimaryEntrance": false,
+      "wheelchair": null,
+      "access": null,
+      "fee": null,
+      "source": "OpenStreetMap",
+      "license": "ODbL 1.0",
+      "lastVerified": "2026-12-28",
+      "osmUrl": "https://www.openstreetmap.org/node/5561599321",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          23.72565,
+          37.97091
+        ]
+      }
+    },
+    {
+      "id": "osm:node:5561338922",
+      "siteId": "404",
+      "kind": "attraction",
+      "name": "Choregic Monument of Nikias",
+      "coordinatePrecision": "confirmed",
+      "point": {
+        "lat": 37.97024,
+        "lon": 23.72696
+      },
+      "distanceKm": 0.1,
+      "isPrimaryEntrance": false,
+      "wheelchair": null,
+      "access": null,
+      "fee": null,
+      "source": "OpenStreetMap",
+      "license": "ODbL 1.0",
+      "lastVerified": "2026-12-28",
+      "osmUrl": "https://www.openstreetmap.org/node/5561338922",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          23.72696,
+          37.97024
+        ]
+      }
+    },
+    {
+      "id": "osm:node:1584057565",
+      "siteId": "404",
+      "kind": "attraction",
+      "name": "Athena Promachos statue place",
+      "coordinatePrecision": "confirmed",
+      "point": {
+        "lat": 37.97182,
+        "lon": 23.72567
+      },
+      "distanceKm": 0.11,
+      "isPrimaryEntrance": false,
+      "wheelchair": null,
+      "access": null,
+      "fee": null,
+      "source": "OpenStreetMap",
+      "license": "ODbL 1.0",
+      "lastVerified": "2026-12-28",
+      "osmUrl": "https://www.openstreetmap.org/node/1584057565",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          23.72567,
+          37.97182
+        ]
+      }
+    },
+    {
+      "id": "osm:node:5034411110",
+      "siteId": "404",
+      "kind": "attraction",
+      "name": "Choregic Monument of Thrasyllos",
+      "coordinatePrecision": "confirmed",
+      "point": {
+        "lat": 37.97112,
+        "lon": 23.72763
+      },
+      "distanceKm": 0.13,
+      "isPrimaryEntrance": false,
+      "wheelchair": null,
+      "access": "no",
+      "fee": null,
+      "source": "OpenStreetMap",
+      "license": "ODbL 1.0",
+      "lastVerified": "2026-12-28",
+      "osmUrl": "https://www.openstreetmap.org/node/5034411110",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          23.72763,
+          37.97112
+        ]
+      }
+    },
+    {
+      "id": "osm:node:293175881",
+      "siteId": "786",
+      "kind": "entrance",
+      "name": "Main Entrance",
+      "coordinatePrecision": "confirmed",
+      "point": {
+        "lat": 48.18661,
+        "lon": 16.3132
+      },
+      "distanceKm": 0.01,
+      "isPrimaryEntrance": true,
+      "wheelchair": null,
+      "access": null,
+      "fee": null,
+      "source": "OpenStreetMap",
+      "license": "ODbL 1.0",
+      "lastVerified": "2026-12-28",
+      "osmUrl": "https://www.openstreetmap.org/node/293175881",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          16.3132,
+          48.18661
+        ]
+      }
+    },
+    {
+      "id": "osm:node:3447435736",
+      "siteId": "786",
+      "kind": "entrance",
+      "name": "Palace Entrance",
+      "coordinatePrecision": "confirmed",
+      "point": {
+        "lat": 48.18503,
+        "lon": 16.3133
+      },
+      "distanceKm": 0.18,
+      "isPrimaryEntrance": true,
+      "wheelchair": null,
+      "access": "main",
+      "fee": null,
+      "source": "OpenStreetMap",
+      "license": "ODbL 1.0",
+      "lastVerified": "2026-12-28",
+      "osmUrl": "https://www.openstreetmap.org/node/3447435736",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          16.3133,
+          48.18503
+        ]
+      }
+    },
+    {
+      "id": "osm:node:293075977",
+      "siteId": "786",
+      "kind": "entrance",
+      "name": "Hietzinger Eingang",
+      "coordinatePrecision": "confirmed",
+      "point": {
+        "lat": 48.18344,
+        "lon": 16.3021
+      },
+      "distanceKm": 0.91,
+      "isPrimaryEntrance": true,
+      "wheelchair": null,
+      "access": "main",
+      "fee": null,
+      "source": "OpenStreetMap",
+      "license": "ODbL 1.0",
+      "lastVerified": "2026-12-28",
+      "osmUrl": "https://www.openstreetmap.org/node/293075977",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          16.3021,
+          48.18344
+        ]
+      }
+    },
+    {
+      "id": "osm:node:3447435742",
+      "siteId": "786",
+      "kind": "entrance",
+      "name": "Visitor information",
+      "coordinatePrecision": "confirmed",
+      "point": {
+        "lat": 48.18647,
+        "lon": 16.31359
+      },
+      "distanceKm": 0.03,
+      "isPrimaryEntrance": false,
+      "wheelchair": null,
+      "access": null,
+      "fee": null,
+      "source": "OpenStreetMap",
+      "license": "ODbL 1.0",
+      "lastVerified": "2026-12-28",
+      "osmUrl": "https://www.openstreetmap.org/node/3447435742",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          16.31359,
+          48.18647
+        ]
+      }
+    },
+    {
+      "id": "osm:node:3447435751",
+      "siteId": "786",
+      "kind": "entrance",
+      "name": "Schloß Schönbrunn",
+      "coordinatePrecision": "confirmed",
+      "point": {
+        "lat": 48.18614,
+        "lon": 16.31832
+      },
+      "distanceKm": 0.37,
+      "isPrimaryEntrance": false,
+      "wheelchair": "yes",
+      "access": "yes",
+      "fee": null,
+      "source": "OpenStreetMap",
+      "license": "ODbL 1.0",
+      "lastVerified": "2026-12-28",
+      "osmUrl": "https://www.openstreetmap.org/node/3447435751",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          16.31832,
+          48.18614
+        ]
+      }
+    },
+    {
+      "id": "osm:node:3447435753",
+      "siteId": "786",
+      "kind": "entrance",
+      "name": "Grünbergstraße",
+      "coordinatePrecision": "confirmed",
+      "point": {
+        "lat": 48.1858,
+        "lon": 16.31985
+      },
+      "distanceKm": 0.49,
+      "isPrimaryEntrance": false,
+      "wheelchair": "no",
+      "access": "yes",
+      "fee": null,
+      "source": "OpenStreetMap",
+      "license": "ODbL 1.0",
+      "lastVerified": "2026-12-28",
+      "osmUrl": "https://www.openstreetmap.org/node/3447435753",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          16.31985,
+          48.1858
+        ]
+      }
+    },
+    {
+      "id": "osm:node:2458558764",
+      "siteId": "786",
+      "kind": "parking",
+      "name": "Parkgarage Hietzing",
+      "coordinatePrecision": "confirmed",
+      "point": {
+        "lat": 48.18684,
+        "lon": 16.30242
+      },
+      "distanceKm": 0.81,
+      "isPrimaryEntrance": false,
+      "wheelchair": null,
+      "access": "customers",
+      "fee": "yes",
+      "source": "OpenStreetMap",
+      "license": "ODbL 1.0",
+      "lastVerified": "2026-12-28",
+      "osmUrl": "https://www.openstreetmap.org/node/2458558764",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          16.30242,
+          48.18684
+        ]
+      }
+    },
+    {
+      "id": "osm:node:1868804023",
+      "siteId": "786",
+      "kind": "parking",
+      "name": "Schwendermarkt-Garage",
+      "coordinatePrecision": "confirmed",
+      "point": {
+        "lat": 48.1897,
+        "lon": 16.32433
+      },
+      "distanceKm": 0.88,
+      "isPrimaryEntrance": false,
+      "wheelchair": null,
+      "access": "customers",
+      "fee": "yes",
+      "source": "OpenStreetMap",
+      "license": "ODbL 1.0",
+      "lastVerified": "2026-12-28",
+      "osmUrl": "https://www.openstreetmap.org/node/1868804023",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          16.32433,
+          48.1897
+        ]
+      }
+    },
+    {
+      "id": "osm:node:442324194",
+      "siteId": "786",
+      "kind": "parking",
+      "name": "Garage Reichsapfelhof",
+      "coordinatePrecision": "confirmed",
+      "point": {
+        "lat": 48.18722,
+        "lon": 16.32527
+      },
+      "distanceKm": 0.89,
+      "isPrimaryEntrance": false,
+      "wheelchair": null,
+      "access": "customers",
+      "fee": null,
+      "source": "OpenStreetMap",
+      "license": "ODbL 1.0",
+      "lastVerified": "2026-12-28",
+      "osmUrl": "https://www.openstreetmap.org/node/442324194",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          16.32527,
+          48.18722
+        ]
+      }
+    },
+    {
+      "id": "osm:node:618290338",
+      "siteId": "786",
+      "kind": "parking",
+      "name": "U4 Parkshop",
+      "coordinatePrecision": "confirmed",
+      "point": {
+        "lat": 48.1833,
+        "lon": 16.32758
+      },
+      "distanceKm": 1.12,
+      "isPrimaryEntrance": false,
+      "wheelchair": null,
+      "access": "yes",
+      "fee": "yes",
+      "source": "OpenStreetMap",
+      "license": "ODbL 1.0",
+      "lastVerified": "2026-12-28",
+      "osmUrl": "https://www.openstreetmap.org/node/618290338",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          16.32758,
+          48.1833
+        ]
+      }
+    },
+    {
+      "id": "osm:node:2617530054",
+      "siteId": "786",
+      "kind": "viewpoint",
+      "name": "Viewpoint",
+      "coordinatePrecision": "confirmed",
+      "point": {
+        "lat": 48.18075,
+        "lon": 16.30461
+      },
+      "distanceKm": 0.92,
+      "isPrimaryEntrance": false,
+      "wheelchair": null,
+      "access": null,
+      "fee": null,
+      "source": "OpenStreetMap",
+      "license": "ODbL 1.0",
+      "lastVerified": "2026-12-28",
+      "osmUrl": "https://www.openstreetmap.org/node/2617530054",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          16.30461,
+          48.18075
+        ]
+      }
+    },
+    {
+      "id": "osm:node:3447435748",
+      "siteId": "786",
+      "kind": "attraction",
+      "name": "Children's Museum",
+      "coordinatePrecision": "confirmed",
+      "point": {
+        "lat": 48.18535,
+        "lon": 16.31156
+      },
+      "distanceKm": 0.2,
+      "isPrimaryEntrance": false,
+      "wheelchair": "yes",
+      "access": null,
+      "fee": "yes",
+      "source": "OpenStreetMap",
+      "license": "ODbL 1.0",
+      "lastVerified": "2026-12-28",
+      "osmUrl": "https://www.openstreetmap.org/node/3447435748",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          16.31156,
+          48.18535
+        ]
+      }
+    },
+    {
+      "id": "osm:node:3451130698",
+      "siteId": "786",
+      "kind": "attraction",
+      "name": "Spiegelkabinett",
+      "coordinatePrecision": "confirmed",
+      "point": {
+        "lat": 48.18276,
+        "lon": 16.31
+      },
+      "distanceKm": 0.5,
+      "isPrimaryEntrance": false,
+      "wheelchair": "yes",
+      "access": null,
+      "fee": "yes",
+      "source": "OpenStreetMap",
+      "license": "ODbL 1.0",
+      "lastVerified": "2026-12-28",
+      "osmUrl": "https://www.openstreetmap.org/node/3451130698",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          16.31,
+          48.18276
+        ]
+      }
+    },
+    {
+      "id": "osm:node:2337070756",
+      "siteId": "786",
+      "kind": "attraction",
+      "name": "Ziegelmuseum",
+      "coordinatePrecision": "confirmed",
+      "point": {
+        "lat": 48.18974,
+        "lon": 16.30515
+      },
+      "distanceKm": 0.7,
+      "isPrimaryEntrance": false,
+      "wheelchair": "yes",
+      "access": null,
+      "fee": "no",
+      "source": "OpenStreetMap",
+      "license": "ODbL 1.0",
+      "lastVerified": "2026-12-28",
+      "osmUrl": "https://www.openstreetmap.org/node/2337070756",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          16.30515,
+          48.18974
+        ]
+      }
+    },
+    {
+      "id": "osm:node:2468457762",
+      "siteId": "786",
+      "kind": "attraction",
+      "name": "Equatorial Sundial",
+      "coordinatePrecision": "confirmed",
+      "point": {
+        "lat": 48.18536,
+        "lon": 16.30353
+      },
+      "distanceKm": 0.74,
+      "isPrimaryEntrance": false,
+      "wheelchair": "yes",
+      "access": null,
+      "fee": null,
+      "source": "OpenStreetMap",
+      "license": "ODbL 1.0",
+      "lastVerified": "2026-12-28",
+      "osmUrl": "https://www.openstreetmap.org/node/2468457762",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          16.30353,
+          48.18536
+        ]
+      }
+    },
+    {
+      "id": "osm:node:293176816",
+      "siteId": "786",
+      "kind": "attraction",
+      "name": "Obelisk",
+      "coordinatePrecision": "confirmed",
+      "point": {
+        "lat": 48.17999,
+        "lon": 16.31608
+      },
+      "distanceKm": 0.77,
+      "isPrimaryEntrance": false,
+      "wheelchair": "no",
+      "access": null,
+      "fee": null,
+      "source": "OpenStreetMap",
+      "license": "ODbL 1.0",
+      "lastVerified": "2026-12-28",
+      "osmUrl": "https://www.openstreetmap.org/node/293176816",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          16.31608,
+          48.17999
+        ]
+      }
+    },
+    {
+      "id": "osm:node:4435793286",
+      "siteId": "98",
+      "kind": "entrance",
+      "name": "Entrance 2",
+      "coordinatePrecision": "confirmed",
+      "point": {
+        "lat": 44.88222,
+        "lon": 15.61828
+      },
+      "distanceKm": 0.58,
+      "isPrimaryEntrance": true,
+      "wheelchair": null,
+      "access": "main",
+      "fee": null,
+      "source": "OpenStreetMap",
+      "license": "ODbL 1.0",
+      "lastVerified": "2026-12-28",
+      "osmUrl": "https://www.openstreetmap.org/node/4435793286",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          15.61828,
+          44.88222
+        ]
+      }
+    },
+    {
+      "id": "osm:node:2165669148",
+      "siteId": "98",
+      "kind": "entrance",
+      "name": "Main entrance",
+      "coordinatePrecision": "confirmed",
+      "point": {
+        "lat": 44.87222,
+        "lon": 15.62821
+      },
+      "distanceKm": 1.25,
+      "isPrimaryEntrance": true,
+      "wheelchair": null,
+      "access": "main",
+      "fee": null,
+      "source": "OpenStreetMap",
+      "license": "ODbL 1.0",
+      "lastVerified": "2026-12-28",
+      "osmUrl": "https://www.openstreetmap.org/node/2165669148",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          15.62821,
+          44.87222
+        ]
+      }
+    },
+    {
+      "id": "osm:node:5052654955",
+      "siteId": "98",
+      "kind": "entrance",
+      "name": "Visitor information",
+      "coordinatePrecision": "confirmed",
+      "point": {
+        "lat": 44.88224,
+        "lon": 15.61824
+      },
+      "distanceKm": 0.58,
+      "isPrimaryEntrance": false,
+      "wheelchair": null,
+      "access": null,
+      "fee": null,
+      "source": "OpenStreetMap",
+      "license": "ODbL 1.0",
+      "lastVerified": "2026-12-28",
+      "osmUrl": "https://www.openstreetmap.org/node/5052654955",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          15.61824,
+          44.88224
+        ]
+      }
+    },
+    {
+      "id": "osm:node:1391115143",
+      "siteId": "98",
+      "kind": "entrance",
+      "name": "P3 park entrance",
+      "coordinatePrecision": "confirmed",
+      "point": {
+        "lat": 44.89564,
+        "lon": 15.6083
+      },
+      "distanceKm": 2.04,
+      "isPrimaryEntrance": false,
+      "wheelchair": null,
+      "access": null,
+      "fee": null,
+      "source": "OpenStreetMap",
+      "license": "ODbL 1.0",
+      "lastVerified": "2026-12-28",
+      "osmUrl": "https://www.openstreetmap.org/node/1391115143",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          15.6083,
+          44.89564
+        ]
+      }
+    },
+    {
+      "id": "osm:node:6680382915",
+      "siteId": "98",
+      "kind": "entrance",
+      "name": "Entrance",
+      "coordinatePrecision": "confirmed",
+      "point": {
+        "lat": 44.89693,
+        "lon": 15.61214
+      },
+      "distanceKm": 2.14,
+      "isPrimaryEntrance": false,
+      "wheelchair": null,
+      "access": "yes",
+      "fee": null,
+      "source": "OpenStreetMap",
+      "license": "ODbL 1.0",
+      "lastVerified": "2026-12-28",
+      "osmUrl": "https://www.openstreetmap.org/node/6680382915",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          15.61214,
+          44.89693
+        ]
+      }
+    },
+    {
+      "id": "osm:node:277820206",
+      "siteId": "98",
+      "kind": "viewpoint",
+      "name": "Viewpoint",
+      "coordinatePrecision": "confirmed",
+      "point": {
+        "lat": 44.8782,
+        "lon": 15.6086
+      },
+      "distanceKm": 0.46,
+      "isPrimaryEntrance": false,
+      "wheelchair": null,
+      "access": null,
+      "fee": null,
+      "source": "OpenStreetMap",
+      "license": "ODbL 1.0",
+      "lastVerified": "2026-12-28",
+      "osmUrl": "https://www.openstreetmap.org/node/277820206",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          15.6086,
+          44.8782
+        ]
+      }
+    },
+    {
+      "id": "osm:node:4294617491",
+      "siteId": "98",
+      "kind": "viewpoint",
+      "name": "Belvedere",
+      "coordinatePrecision": "confirmed",
+      "point": {
+        "lat": 44.87458,
+        "lon": 15.60503
+      },
+      "distanceKm": 0.82,
+      "isPrimaryEntrance": false,
+      "wheelchair": null,
+      "access": null,
+      "fee": null,
+      "source": "OpenStreetMap",
+      "license": "ODbL 1.0",
+      "lastVerified": "2026-12-28",
+      "osmUrl": "https://www.openstreetmap.org/node/4294617491",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          15.60503,
+          44.87458
+        ]
+      }
+    },
+    {
+      "id": "osm:node:2533265826",
+      "siteId": "98",
+      "kind": "viewpoint",
+      "name": "Tomićevo pogledalo",
+      "coordinatePrecision": "confirmed",
+      "point": {
+        "lat": 44.87372,
+        "lon": 15.59676
+      },
+      "distanceKm": 1.46,
+      "isPrimaryEntrance": false,
+      "wheelchair": null,
+      "access": null,
+      "fee": null,
+      "source": "OpenStreetMap",
+      "license": "ODbL 1.0",
+      "lastVerified": "2026-12-28",
+      "osmUrl": "https://www.openstreetmap.org/node/2533265826",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          15.59676,
+          44.87372
+        ]
+      }
+    },
+    {
+      "id": "osm:node:11845255395",
+      "siteId": "98",
+      "kind": "attraction",
+      "name": "Nacionalni park Plitvička jezera",
+      "coordinatePrecision": "confirmed",
+      "point": {
+        "lat": 44.88348,
+        "lon": 15.61376
+      },
+      "distanceKm": 0.64,
+      "isPrimaryEntrance": false,
+      "wheelchair": "yes",
+      "access": null,
+      "fee": null,
+      "source": "OpenStreetMap",
+      "license": "ODbL 1.0",
+      "lastVerified": "2026-12-28",
+      "osmUrl": "https://www.openstreetmap.org/node/11845255395",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          15.61376,
+          44.88348
+        ]
+      }
+    }
+  ]
+}

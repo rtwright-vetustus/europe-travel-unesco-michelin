@@ -1,6 +1,11 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Icon } from './Icon'
 import { parksInArea, sitesInArea, type Area } from './data/area'
+import {
+  createBoundaryProvider,
+  loadVerifiedBoundaries,
+  type VerifiedBoundaryRecord,
+} from './data/boundaries'
 import { AreaPlanner } from './panels/AreaPlanner'
 import {
   activeDataset,
@@ -18,8 +23,12 @@ import {
 } from './data/filters'
 import { citationFromReport, loadParkTrails, loadParks, type FeatureCollection, type Park, type ParksReport } from './data/loadParks'
 import { loadSites } from './data/loadSites'
+import { loadLocalFeatures, type LocalFeature } from './data/localFeatures'
 import type { Filters, Site } from './data/types'
 import { HeritageMap } from './map/HeritageMap'
+import { MapStyleControls } from './map/MapStyleControls'
+import { DEFAULT_BASE_STYLE, type BaseStyleId } from './map/styles'
+import { detect3DCapability, resolveEffective3DState } from './map/terrain3d'
 import { Insights } from './panels/Insights'
 import { ParkDetail } from './panels/ParkDetail'
 import { ParkList } from './panels/ParkList'
@@ -52,6 +61,24 @@ export default function App() {
   const [parksReport, setParksReport] = useState<ParksReport | null>(null)
   const [parksMissing, setParksMissing] = useState(false)
   const [parksRestricted, setParksRestricted] = useState(false)
+  const [parksSourceMode, setParksSourceMode] = useState<'protected-planet' | 'osm-open' | 'none'>('none')
+  const [boundaryRecords, setBoundaryRecords] = useState<VerifiedBoundaryRecord[]>([])
+  const [localFeatures, setLocalFeatures] = useState<LocalFeature[]>([])
+  const [baseStyle, setBaseStyle] = useState<BaseStyleId>(DEFAULT_BASE_STYLE)
+  const [showLocalFeatures, setShowLocalFeatures] = useState(true)
+  const [terrain3d, setTerrain3d] = useState(false)
+  const [buildings3d, setBuildings3d] = useState(false)
+  const [runtime3DFallback, setRuntime3DFallback] = useState<string | null>(null)
+  const capability3D = useMemo(() => detect3DCapability(), [])
+  const effective3D = useMemo(
+    () =>
+      resolveEffective3DState(
+        { terrain: terrain3d, buildings: buildings3d },
+        capability3D,
+        Boolean(runtime3DFallback),
+      ),
+    [terrain3d, buildings3d, capability3D, runtime3DFallback],
+  )
   const [error, setError] = useState('')
   const [parkError, setParkError] = useState('')
   const [loading, setLoading] = useState(true)
@@ -102,9 +129,21 @@ export default function App() {
         setParksReport(data.report)
         setParksMissing(data.missing)
         setParksRestricted(Boolean(data.restricted))
+        setParksSourceMode(data.source ?? 'none')
       })
       .catch((err: Error) => setParkError(err.message))
       .finally(() => setParksLoading(false))
+  }, [])
+
+  useEffect(() => {
+    const controller = new AbortController()
+    loadVerifiedBoundaries(controller.signal)
+      .then((dataset) => setBoundaryRecords(dataset.records))
+      .catch(() => {})
+    loadLocalFeatures(controller.signal)
+      .then((dataset) => setLocalFeatures(dataset.features))
+      .catch(() => {})
+    return () => controller.abort()
   }, [])
 
   useEffect(() => {
@@ -212,12 +251,18 @@ export default function App() {
 
   const { cultural, natural, mixed, danger, unmapped, locations: locationTotal } = summary
   const citation = citationFromReport(parksReport)
+  const verifiedBoundaryProvider = useMemo(
+    () => createBoundaryProvider(boundaryRecords),
+    [boundaryRecords],
+  )
   const parkGeometrySource = selectedPark
-    ? selectedPark.boundaryAvailable
-      ? 'Protected Planet'
-      : parkOutlines.features.some((feature) => String(feature.properties?.id) === selectedPark.id)
-        ? 'OpenStreetMap'
-        : selectedPark.geometrySource
+    ? selectedPark.osmId || selectedPark.id.startsWith('osm-')
+      ? 'OpenStreetMap (public ODbL 1.0)'
+      : selectedPark.boundaryAvailable
+        ? 'Protected Planet'
+        : parkOutlines.features.some((feature) => String(feature.properties?.id) === selectedPark.id)
+          ? 'OpenStreetMap'
+          : selectedPark.geometrySource
     : ''
 
   const isSites = dataset === 'sites'
@@ -342,6 +387,7 @@ export default function App() {
         <aside id="site-list" aria-label={planning ? 'Area guide' : 'Explore places'} ref={index} tabIndex={-1}
           className={planning ? 'panel planner' : 'panel'} hidden={!showList}>
           {planning ? <AreaPlanner active={showList} area={area} sites={sites} matches={matches} parks={nearbyParks}
+            localFeatures={localFeatures}
             siteStatus={loading ? 'Loading sites…' : error}
             parkStatus={parksLoading ? 'Loading parks…' : parkError || (parksMissing ? (parksRestricted ? 'European national parks require private access.' : 'European park records are unavailable.') : '')}
             onArea={chooseArea} onPick={() => {
@@ -392,6 +438,8 @@ export default function App() {
                 site={selected}
                 view={filters.view}
                 matchingLocations={selectedInView?.components.length}
+                boundaryRecords={boundaryRecords}
+                localFeatures={localFeatures}
                 onClose={closeDetail}
               />
             ) : (
@@ -426,30 +474,54 @@ export default function App() {
             isMobile={mobile}
             mapShellRef={mapWrapRef}
             onExpandedChange={setMapExpanded}
+            baseStyle={baseStyle}
+            verifiedGeometries={verifiedBoundaryProvider}
+            localFeatures={localFeatures}
+            showLocalFeatures={showLocalFeatures}
+            effective3D={effective3D}
+            on3DRuntimeFallback={(reason) => {
+              setRuntime3DFallback(reason)
+              setTerrain3d(false)
+              setBuildings3d(false)
+            }}
           />
-          {!picking && <details className="layers" onBlur={(event) => {
-            if (!event.currentTarget.contains(event.relatedTarget)) event.currentTarget.open = false
-          }} onKeyDown={(event) => {
-            if (event.key === 'Escape') {
-              event.currentTarget.open = false
-              event.currentTarget.querySelector('summary')?.focus()
-            }
-          }}>
-            <summary aria-label="Map layers"><Icon name="layers" /><span>Map layers</span><Icon name="down" size={16} /></summary>
-            <div className="layer-options" role="group" aria-label="Map layers">
-              <button aria-pressed={filters.whLayer} onClick={() => update({ whLayer: !filters.whLayer })}>
-                <Icon name="heritage" />World Heritage
-              </button>
-              {(area || filters.view !== 'north-america') && (
-                <button aria-pressed={filters.parkLayer} onClick={() => update({ parkLayer: !filters.parkLayer })}>
-                  <Icon name="park" />National parks
-                </button>
-              )}
-              {(area || filters.view !== 'north-america') && (parksMissing || parkError) && (
-                <p className="meta">Park data unavailable</p>
-              )}
-            </div>
-          </details>}
+          {!picking && (
+            <MapStyleControls
+              baseStyle={baseStyle}
+              onBaseStyle={setBaseStyle}
+              whLayer={filters.whLayer}
+              onToggleWhLayer={() => update({ whLayer: !filters.whLayer })}
+              showParkToggle={Boolean(area || filters.view !== 'north-america')}
+              parkLayer={filters.parkLayer}
+              onToggleParkLayer={() => update({ parkLayer: !filters.parkLayer })}
+              parksUnavailable={Boolean(parksMissing || parkError)}
+              parksSourceLabel={
+                parksSourceMode === 'osm-open'
+                  ? 'Public OSM parks (ODbL 1.0)'
+                  : parksSourceMode === 'protected-planet'
+                    ? 'Private Protected Planet parks'
+                    : undefined
+              }
+              showLocalFeatures={showLocalFeatures}
+              onToggleLocalFeatures={() => setShowLocalFeatures((value) => !value)}
+              terrain3d={terrain3d}
+              buildings3d={buildings3d}
+              onToggleTerrain3d={() => {
+                setRuntime3DFallback(null)
+                setTerrain3d((value) => !value)
+              }}
+              onToggleBuildings3d={() => {
+                setRuntime3DFallback(null)
+                setBuildings3d((value) => !value)
+              }}
+              capability3D={capability3D}
+              effective3D={
+                runtime3DFallback
+                  ? { ...effective3D, reason: runtime3DFallback }
+                  : effective3D
+              }
+            />
+          )}
           {!planning && <button className="area-launch" ref={launch} onClick={startPlanner}>
             <Icon name="area" size={19} />Explore area
           </button>}
@@ -508,7 +580,8 @@ export default function App() {
         Nearby restaurants and hotels from the MICHELIN Guide, for personal use.
         </p>
         {citation && <p>{citation}</p>}
-        <p>Map data © <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a>, © OpenMapTiles, OpenFreeMap.</p>
+        <p>Map data © <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a> (ODbL 1.0), © OpenMapTiles, OpenFreeMap.</p>
+        <p>Satellite basemap: <a href="https://s2maps.eu">Sentinel-2 cloudless</a> by <a href="https://eox.at">EOX IT Services GmbH</a> (Contains modified Copernicus Sentinel data 2016 &amp; 2017, CC BY 4.0). Elevation &amp; terrain relief: <a href="https://mapterhorn.com/attribution">© Mapterhorn</a>.</p>
       </dialog>
     </div>
   )

@@ -26,6 +26,10 @@ export const PUBLIC_DATA_ALLOWED_FILES = Object.freeze([
   'sites.geojson',
   'components.geojson',
   'ingest-report.json',
+  'heritage-boundaries.json',
+  'open-national-parks.json',
+  'open-national-parks.geojson',
+  'local-features.json',
 ])
 
 const RESTRICTED_PUBLIC_PATTERNS = [
