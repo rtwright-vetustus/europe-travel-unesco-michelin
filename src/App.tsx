@@ -1054,6 +1054,7 @@ export default function App() {
           ) : planning ? <AreaPlanner active={showList} area={area} sites={sites} matches={matches} parks={nearbyParks}
             archaeology={nearbyArchaeology}
             roads={nearbyRoads}
+            tripRoads={roads}
             navigation={roadNavigation}
             mobile={mobile}
             localFeatures={localFeatures}

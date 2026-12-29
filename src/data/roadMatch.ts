@@ -88,6 +88,27 @@ export function roadTripMapsUrl(
   return served || roadDirectionsUrl(road, { mobile })
 }
 
+export function roadTripHref(
+  stop: { key: string; kind: string; url: string },
+  {
+    roads = [],
+    navigation = [],
+    mobile = false,
+  }: {
+    roads?: readonly Pick<Road, 'id' | 'start' | 'end' | 'via' | 'startName' | 'endName' | 'country'>[]
+    navigation?: readonly { id: string; mapsUrl?: string | null; mapsUrlMobile?: string | null }[]
+    mobile?: boolean
+  } = {},
+): string {
+  if (stop.kind !== 'Road') return stop.url
+  const id = stop.key.startsWith('road:') ? stop.key.slice(5) : ''
+  const road = roads.find((item) => item.id === id)
+  const served = navigation.find((item) => item.id === id) ?? null
+  if (road) return roadTripMapsUrl(road, { mobile, navigation: served }) || stop.url
+  if (mobile && served?.mapsUrlMobile) return served.mapsUrlMobile
+  return stop.url
+}
+
 export function sortRoadsByRank(roads: readonly Road[]): Road[] {
   return [...roads].sort((a, b) => a.rank - b.rank || a.name.localeCompare(b.name))
 }

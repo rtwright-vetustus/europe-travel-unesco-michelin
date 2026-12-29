@@ -21,7 +21,7 @@ import {
 } from '../data/localFeatures'
 import type { Site } from '../data/types'
 import type { Park } from '../data/loadParks'
-import { roadTripMapsUrl } from '../data/roadMatch'
+import { roadTripHref, roadTripMapsUrl } from '../data/roadMatch'
 import type { Road, RoadNavigation } from '../data/roadTypes'
 import {
   addStopToTrip,
@@ -48,6 +48,7 @@ type Props = {
   parks: (Park & { distance: number })[]
   archaeology: (ArchaeologySite & { distance: number })[]
   roads: (Road & { distance: number })[]
+  tripRoads?: readonly Road[]
   navigation?: readonly RoadNavigation[]
   mobile?: boolean
   localFeatures?: readonly LocalFeature[]
@@ -191,9 +192,7 @@ function TripList({
   const [copy, setCopy] = useState('')
   const hrefFor = (stop: Stop) => {
     if (stop.kind !== 'Road') return tripMapHref(stop)
-    const id = stop.key.startsWith('road:') ? stop.key.slice(5) : ''
-    const road = roads.find((item) => item.id === id)
-    return road ? roadTripStop(road, { mobile, navigation }).url || tripMapHref(stop) : tripMapHref(stop)
+    return roadTripHref(stop, { roads, navigation, mobile }) || tripMapHref(stop)
   }
   const text = trip.stops.map((stop, i) => `${i + 1}. ${stop.name}${stop.city ? `, ${stop.city}` : ''}\n${hrefFor(stop)}`).join('\n\n')
   async function copyPlan() {
@@ -270,7 +269,6 @@ function roadTripStop(
 }
 
 function tripMapHref(stop: Stop): string {
-  if (stop.kind === 'Road' && stop.url) return stop.url
   return mapLink(stop)
 }
 
@@ -800,7 +798,7 @@ export function AreaPlanner(props: Props) {
       </button>
       <button aria-label="Close area guide" onClick={props.onClose}><Icon name="close" /></button>
     </div>
-    {saved && <TripList key={stops.map((s) => s.key).join('|')} trip={trip} roads={props.roads} navigation={props.navigation} mobile={props.mobile} />}
+    {saved && <TripList key={stops.map((s) => s.key).join('|')} trip={trip} roads={props.tripRoads ?? props.roads} navigation={props.navigation} mobile={props.mobile} />}
     <div hidden={saved}>
       {props.area
         ? <Overview {...props} area={props.area} key={`${props.area.lat},${props.area.lon}`} trip={trip} />

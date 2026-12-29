@@ -1,3 +1,4 @@
+import { useState } from 'react'
 import { Icon } from '../Icon'
 import {
   formatOpinionScore,
@@ -42,6 +43,19 @@ function AdviceText({
   )
 }
 
+async function downloadRoadGpx(road: Road) {
+  const href = `/api/roads/gpx?id=${encodeURIComponent(road.id)}`
+  const response = await fetch(href, { credentials: 'same-origin' })
+  if (!response.ok) throw new Error('Could not download the GPX file.')
+  const iframe = document.createElement('iframe')
+  iframe.hidden = true
+  iframe.src = href
+  document.body.appendChild(iframe)
+  window.setTimeout(() => {
+    iframe.remove()
+  }, 60000)
+}
+
 export function RoadDetail({
   road,
   roads,
@@ -51,6 +65,7 @@ export function RoadDetail({
   onClose,
   onSelectRoad,
 }: Props) {
+  const [downloadError, setDownloadError] = useState('')
   if (!road) {
     return (
       <div className="detail-body">
@@ -130,7 +145,15 @@ export function RoadDetail({
           <p className="notice" role="status">Could not load navigation for this road.</p>
         ) : gpxKind ? (
           <p>
-            <a href={`/api/roads/gpx?id=${encodeURIComponent(road.id)}`} download={`${road.id}.gpx`}>
+            <a
+              href={`/api/roads/gpx?id=${encodeURIComponent(road.id)}`}
+              download={`${road.id}.gpx`}
+              onClick={(event) => {
+                event.preventDefault()
+                setDownloadError('')
+                downloadRoadGpx(road).catch((error: Error) => setDownloadError(error.message))
+              }}
+            >
               {gpxKind === 'track' ? 'Download GPX track' : 'Download GPX route'}
             </a>
           </p>
@@ -140,6 +163,7 @@ export function RoadDetail({
         {gpxKind === 'route' && !navigationFailed && (
           <p className="meta">This GPX is a sparse route of the named points, not the road line.</p>
         )}
+        {downloadError && <p className="notice" role="status">{downloadError}</p>}
       </section>
 
       <section>

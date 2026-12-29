@@ -9,7 +9,7 @@ import {
   mapsDirectionsUrl,
   mobileSafeVias,
 } from '../scripts/roads-navigation.mjs'
-import { roadDirectionsUrl, roadTripMapsUrl } from '../src/data/roadMatch.ts'
+import { roadDirectionsUrl, roadTripHref, roadTripMapsUrl } from '../src/data/roadMatch.ts'
 
 function makeReq({ method = 'GET', url = '/', headers = {} } = {}) {
   return { method, url, headers, socket: { remoteAddress: '203.0.113.10' } }
@@ -307,4 +307,138 @@ test('planner trip Maps URL uses the mobile-safe link on a mobile viewport', () 
   assert.notEqual(desktop, mobile)
   const sellaMobile = roadTripMapsUrl(sella, { mobile: true })
   assert.equal((sellaMobile?.match(/%7C/g) || []).length, 2)
+})
+
+test('stored mapsUrlMobile that omitted vias is rebuilt even when mapsUrl still has them', async () => {
+  const fresh = buildNavigationAsset([snow], { type: 'FeatureCollection', features: [] })
+  const stale = {
+    ...fresh,
+    roads: [{
+      ...fresh.roads[0],
+      mapsUrlMobile: 'https://www.google.com/maps/dir/?api=1&origin=56.5927172%2C-3.3389425&destination=57.3295089%2C-3.6104018&travelmode=driving&dir_action=navigate',
+    }],
+  }
+  const store = createMemoryPrivateStore({
+    'roads/core.json': [snow],
+    'roads/lines.geojson': { type: 'FeatureCollection', features: [] },
+    'roads/navigation.json': stale,
+  })
+  const handler = createRoadsHandler({
+    env: { PRIVATE_API_TOKEN: 'roads-token' },
+    store,
+    allowLocalDev: false,
+  })
+  const navRes = makeRes()
+  await handler(
+    makeReq({ url: '/api/roads/navigation', headers: { authorization: 'Bearer roads-token' } }),
+    navRes,
+  )
+  assert.equal(navRes.statusCode, 200)
+  assert.equal((navRes.json().roads[0].mapsUrl.match(/%7C/g) || []).length, 4)
+  assert.equal((navRes.json().roads[0].mapsUrlMobile.match(/%7C/g) || []).length, 2)
+})
+
+test('stored navigation is rebuilt when a core road or GPX is missing, or GPX only has a coordinate substring', async () => {
+  const snowAsset = buildNavigationAsset([snow], { type: 'FeatureCollection', features: [] })
+  const missingRoadStore = createMemoryPrivateStore({
+    'roads/core.json': [snow, susten],
+    'roads/lines.geojson': { type: 'FeatureCollection', features: [] },
+    'roads/navigation.json': snowAsset,
+  })
+  const missingRoadHandler = createRoadsHandler({
+    env: { PRIVATE_API_TOKEN: 'roads-token' },
+    store: missingRoadStore,
+    allowLocalDev: false,
+  })
+  const missingRoadNav = makeRes()
+  await missingRoadHandler(
+    makeReq({ url: '/api/roads/navigation', headers: { authorization: 'Bearer roads-token' } }),
+    missingRoadNav,
+  )
+  assert.equal(missingRoadNav.json().roads.length, 2)
+  const missingRoadGpx = makeRes()
+  await missingRoadHandler(
+    makeReq({ url: '/api/roads/gpx?id=susten-pass', headers: { authorization: 'Bearer roads-token' } }),
+    missingRoadGpx,
+  )
+  assert.equal(missingRoadGpx.statusCode, 200)
+
+  const missingGpx = {
+    ...snowAsset,
+    roads: [{ ...snowAsset.roads[0], gpx: null, gpxKind: null }],
+  }
+  const missingGpxHandler = createRoadsHandler({
+    env: { PRIVATE_API_TOKEN: 'roads-token' },
+    store: createMemoryPrivateStore({
+      'roads/core.json': [snow],
+      'roads/lines.geojson': { type: 'FeatureCollection', features: [] },
+      'roads/navigation.json': missingGpx,
+    }),
+    allowLocalDev: false,
+  })
+  const missingGpxRes = makeRes()
+  await missingGpxHandler(
+    makeReq({ url: '/api/roads/gpx?id=a93-a939-snow-roads', headers: { authorization: 'Bearer roads-token' } }),
+    missingGpxRes,
+  )
+  assert.equal(missingGpxRes.statusCode, 200)
+  assert.match(missingGpxRes.text(), /lat="56.8128883"/)
+
+  const substringSnow = {
+    ...snow,
+    via: [{ name: 'Decoy', lat: 57.1, lon: -3.2 }],
+  }
+  const substringAsset = buildNavigationAsset([substringSnow], { type: 'FeatureCollection', features: [] })
+  const substringStale = {
+    ...substringAsset,
+    roads: [{
+      ...substringAsset.roads[0],
+      gpx: '<?xml version="1.0"?><gpx><rte><rtept lat="157.1" lon="-3.25"><name>Decoy</name></rtept></rte></gpx>',
+    }],
+  }
+  const substringHandler = createRoadsHandler({
+    env: { PRIVATE_API_TOKEN: 'roads-token' },
+    store: createMemoryPrivateStore({
+      'roads/core.json': [substringSnow],
+      'roads/lines.geojson': { type: 'FeatureCollection', features: [] },
+      'roads/navigation.json': substringStale,
+    }),
+    allowLocalDev: false,
+  })
+  const substringGpx = makeRes()
+  await substringHandler(
+    makeReq({ url: '/api/roads/gpx?id=a93-a939-snow-roads', headers: { authorization: 'Bearer roads-token' } }),
+    substringGpx,
+  )
+  assert.equal(substringGpx.statusCode, 200)
+  assert.match(substringGpx.text(), /lat="57.1"/)
+  assert.doesNotMatch(substringGpx.text(), /lat="157.1"/)
+})
+
+test('saved trip Maps link uses the current mobile-safe URL when the road is not nearby', () => {
+  const saved = {
+    key: 'road:sella-ronda',
+    kind: 'Road',
+    url: roadDirectionsUrl(sella),
+  }
+  const href = roadTripHref(saved, {
+    roads: [sella],
+    navigation: [{
+      id: 'sella-ronda',
+      mapsUrl: roadDirectionsUrl(sella),
+      mapsUrlMobile: roadDirectionsUrl(sella, { mobile: true }),
+    }],
+    mobile: true,
+  })
+  assert.equal((saved.url.match(/%7C/g) || []).length, 4)
+  assert.equal((href.match(/%7C/g) || []).length, 2)
+  assert.notEqual(href, saved.url)
+})
+
+test('failed GPX download stays in the app and shows an error', async () => {
+  const detail = await readFile(new URL('../src/panels/RoadDetail.tsx', import.meta.url), 'utf8')
+  assert.match(detail, /preventDefault/)
+  assert.match(detail, /credentials: 'same-origin'/)
+  assert.match(detail, /Could not download the GPX file/)
+  assert.match(detail, /downloadError/)
 })
