@@ -1,0 +1,860 @@
+{
+  "retrievedAt": "2026-12-29T10:44:02.754Z",
+  "options": {
+    "refresh": false,
+    "skipOsm": false,
+    "skipPleiades": false,
+    "enrichUnesco": true,
+    "countries": null,
+    "osmCountries": [
+      "gb",
+      "ie",
+      "ch"
+    ]
+  },
+  "totals": {
+    "sites": 5214,
+    "wikidataSites": 5051,
+    "osmFillSites": 163,
+    "osmAreaMatches": 597,
+    "pleiadesJoins": 1599,
+    "unescoOverlaps": 238,
+    "coordMismatches": 13,
+    "unescoEnriched": 663,
+    "unescoWithPleiades": 67,
+    "unescoWithArchaeologyClass": 66
+  },
+  "byTier": {
+    "1": 453,
+    "2": 2456,
+    "3": 839,
+    "4": 1147,
+    "5": 319
+  },
+  "byEra": {
+    "prehistoric": 246,
+    "greek": 409,
+    "roman": 500,
+    "other": 4080
+  },
+  "byCountry": {
+    "Albania": {
+      "iso2": "al",
+      "total": 12,
+      "wikidata": 12,
+      "osm": 0,
+      "unesco": 0,
+      "pleiades": 2
+    },
+    "Austria": {
+      "iso2": "at",
+      "total": 10,
+      "wikidata": 10,
+      "osm": 0,
+      "unesco": 1,
+      "pleiades": 7
+    },
+    "Belgium": {
+      "iso2": "be",
+      "total": 7,
+      "wikidata": 7,
+      "osm": 0,
+      "unesco": 0,
+      "pleiades": 0
+    },
+    "Bosnia and Herzegovina": {
+      "iso2": "ba",
+      "total": 11,
+      "wikidata": 11,
+      "osm": 0,
+      "unesco": 0,
+      "pleiades": 0
+    },
+    "Bulgaria": {
+      "iso2": "bg",
+      "total": 39,
+      "wikidata": 39,
+      "osm": 0,
+      "unesco": 0,
+      "pleiades": 19
+    },
+    "Canada": {
+      "iso2": "ca",
+      "total": 80,
+      "wikidata": 80,
+      "osm": 0,
+      "unesco": 5,
+      "pleiades": 0
+    },
+    "Croatia": {
+      "iso2": "hr",
+      "total": 14,
+      "wikidata": 14,
+      "osm": 0,
+      "unesco": 0,
+      "pleiades": 7
+    },
+    "Cyprus": {
+      "iso2": "cy",
+      "total": 14,
+      "wikidata": 14,
+      "osm": 0,
+      "unesco": 1,
+      "pleiades": 9
+    },
+    "Czechia": {
+      "iso2": "cz",
+      "total": 4,
+      "wikidata": 4,
+      "osm": 0,
+      "unesco": 0,
+      "pleiades": 0
+    },
+    "Denmark": {
+      "iso2": "dk",
+      "total": 11,
+      "wikidata": 11,
+      "osm": 0,
+      "unesco": 0,
+      "pleiades": 1
+    },
+    "Estonia": {
+      "iso2": "ee",
+      "total": 1,
+      "wikidata": 1,
+      "osm": 0,
+      "unesco": 0,
+      "pleiades": 0
+    },
+    "Finland": {
+      "iso2": "fi",
+      "total": 10,
+      "wikidata": 10,
+      "osm": 0,
+      "unesco": 1,
+      "pleiades": 0
+    },
+    "France": {
+      "iso2": "fr",
+      "total": 148,
+      "wikidata": 148,
+      "osm": 0,
+      "unesco": 6,
+      "pleiades": 57
+    },
+    "Georgia": {
+      "iso2": "ge",
+      "total": 3,
+      "wikidata": 3,
+      "osm": 0,
+      "unesco": 0,
+      "pleiades": 2
+    },
+    "Germany": {
+      "iso2": "de",
+      "total": 201,
+      "wikidata": 201,
+      "osm": 0,
+      "unesco": 14,
+      "pleiades": 26
+    },
+    "Greece": {
+      "iso2": "gr",
+      "total": 386,
+      "wikidata": 386,
+      "osm": 0,
+      "unesco": 35,
+      "pleiades": 290
+    },
+    "Hungary": {
+      "iso2": "hu",
+      "total": 6,
+      "wikidata": 6,
+      "osm": 0,
+      "unesco": 1,
+      "pleiades": 4
+    },
+    "Iceland": {
+      "iso2": "is",
+      "total": 2,
+      "wikidata": 2,
+      "osm": 0,
+      "unesco": 0,
+      "pleiades": 0
+    },
+    "Ireland": {
+      "iso2": "ie",
+      "total": 278,
+      "wikidata": 124,
+      "osm": 154,
+      "unesco": 5,
+      "pleiades": 22
+    },
+    "Italy": {
+      "iso2": "it",
+      "total": 589,
+      "wikidata": 589,
+      "osm": 0,
+      "unesco": 20,
+      "pleiades": 430
+    },
+    "Kosovo": {
+      "iso2": "xk",
+      "total": 38,
+      "wikidata": 38,
+      "osm": 0,
+      "unesco": 1,
+      "pleiades": 3
+    },
+    "Latvia": {
+      "iso2": "lv",
+      "total": 1,
+      "wikidata": 1,
+      "osm": 0,
+      "unesco": 0,
+      "pleiades": 0
+    },
+    "Lithuania": {
+      "iso2": "lt",
+      "total": 1,
+      "wikidata": 1,
+      "osm": 0,
+      "unesco": 0,
+      "pleiades": 0
+    },
+    "Luxembourg": {
+      "iso2": "lu",
+      "total": 2,
+      "wikidata": 2,
+      "osm": 0,
+      "unesco": 0,
+      "pleiades": 1
+    },
+    "Malta": {
+      "iso2": "mt",
+      "total": 31,
+      "wikidata": 31,
+      "osm": 0,
+      "unesco": 9,
+      "pleiades": 11
+    },
+    "Mexico": {
+      "iso2": "mx",
+      "total": 14,
+      "wikidata": 14,
+      "osm": 0,
+      "unesco": 1,
+      "pleiades": 0
+    },
+    "Moldova": {
+      "iso2": "md",
+      "total": 2,
+      "wikidata": 2,
+      "osm": 0,
+      "unesco": 0,
+      "pleiades": 0
+    },
+    "Montenegro": {
+      "iso2": "me",
+      "total": 2,
+      "wikidata": 2,
+      "osm": 0,
+      "unesco": 0,
+      "pleiades": 1
+    },
+    "Netherlands": {
+      "iso2": "nl",
+      "total": 8,
+      "wikidata": 8,
+      "osm": 0,
+      "unesco": 3,
+      "pleiades": 3
+    },
+    "North Macedonia": {
+      "iso2": "mk",
+      "total": 32,
+      "wikidata": 32,
+      "osm": 0,
+      "unesco": 1,
+      "pleiades": 8
+    },
+    "Norway": {
+      "iso2": "no",
+      "total": 7,
+      "wikidata": 7,
+      "osm": 0,
+      "unesco": 0,
+      "pleiades": 0
+    },
+    "Poland": {
+      "iso2": "pl",
+      "total": 5,
+      "wikidata": 5,
+      "osm": 0,
+      "unesco": 0,
+      "pleiades": 0
+    },
+    "Portugal": {
+      "iso2": "pt",
+      "total": 49,
+      "wikidata": 49,
+      "osm": 0,
+      "unesco": 2,
+      "pleiades": 11
+    },
+    "Romania": {
+      "iso2": "ro",
+      "total": 26,
+      "wikidata": 26,
+      "osm": 0,
+      "unesco": 4,
+      "pleiades": 10
+    },
+    "Russia": {
+      "iso2": "ru",
+      "total": 58,
+      "wikidata": 58,
+      "osm": 0,
+      "unesco": 0,
+      "pleiades": 10
+    },
+    "Serbia": {
+      "iso2": "rs",
+      "total": 28,
+      "wikidata": 28,
+      "osm": 0,
+      "unesco": 4,
+      "pleiades": 7
+    },
+    "Slovakia": {
+      "iso2": "sk",
+      "total": 4,
+      "wikidata": 4,
+      "osm": 0,
+      "unesco": 0,
+      "pleiades": 0
+    },
+    "Slovenia": {
+      "iso2": "si",
+      "total": 14,
+      "wikidata": 14,
+      "osm": 0,
+      "unesco": 0,
+      "pleiades": 2
+    },
+    "Spain": {
+      "iso2": "es",
+      "total": 174,
+      "wikidata": 174,
+      "osm": 0,
+      "unesco": 31,
+      "pleiades": 67
+    },
+    "Sweden": {
+      "iso2": "se",
+      "total": 24,
+      "wikidata": 24,
+      "osm": 0,
+      "unesco": 4,
+      "pleiades": 2
+    },
+    "Switzerland": {
+      "iso2": "ch",
+      "total": 151,
+      "wikidata": 142,
+      "osm": 9,
+      "unesco": 20,
+      "pleiades": 11
+    },
+    "Türkiye": {
+      "iso2": "tr",
+      "total": 553,
+      "wikidata": 553,
+      "osm": 0,
+      "unesco": 23,
+      "pleiades": 387
+    },
+    "Ukraine": {
+      "iso2": "ua",
+      "total": 17,
+      "wikidata": 17,
+      "osm": 0,
+      "unesco": 1,
+      "pleiades": 11
+    },
+    "United Kingdom": {
+      "iso2": "gb",
+      "total": 813,
+      "wikidata": 813,
+      "osm": 0,
+      "unesco": 37,
+      "pleiades": 177
+    },
+    "United States": {
+      "iso2": "us",
+      "total": 1331,
+      "wikidata": 1331,
+      "osm": 0,
+      "unesco": 8,
+      "pleiades": 0
+    },
+    "Vatican City": {
+      "iso2": "va",
+      "total": 3,
+      "wikidata": 3,
+      "osm": 0,
+      "unesco": 0,
+      "pleiades": 1
+    }
+  },
+  "unescoMatchesByRule": {
+    "whsId": 116,
+    "wikidataId": 43,
+    "unesco-hasPart": 18,
+    "arch-partOf": 58,
+    "arch-hasPart": 2,
+    "unesco-partOf": 1
+  },
+  "coordMismatches": [
+    {
+      "id": "Q775861",
+      "name": "Moridunum",
+      "pleiadesId": "89092",
+      "wikidataCoord": [
+        -2.99833,
+        50.7719
+      ],
+      "pleiadesReprPoint": [
+        -3.0496915524410486,
+        54.922232025662275
+      ],
+      "distanceKm": 461.51,
+      "scope": "archaeology"
+    },
+    {
+      "id": "Q2167586",
+      "name": "Corycus",
+      "pleiadesId": "638939",
+      "wikidataCoord": [
+        34.148625,
+        36.467249
+      ],
+      "pleiadesReprPoint": [
+        30.465671,
+        36.435722
+      ],
+      "distanceKm": 329.4,
+      "scope": "archaeology"
+    },
+    {
+      "id": "Q189417",
+      "name": "Via Appia. Regina Viarum",
+      "pleiadesId": "356966898",
+      "wikidataCoord": [
+        14.7746194445,
+        41.1312388889
+      ],
+      "pleiadesReprPoint": [
+        13.05226389870163,
+        41.642002454091845
+      ],
+      "distanceKm": 154.5,
+      "scope": "unesco",
+      "unescoId": "1708"
+    },
+    {
+      "id": "Q14752597",
+      "name": "Frontiers of the Roman Empire – Dacia",
+      "pleiadesId": "207241",
+      "wikidataCoord": [
+        23.7666666667,
+        46.5666666667
+      ],
+      "pleiadesReprPoint": [
+        23.283616535935817,
+        47.29516556283219
+      ],
+      "distanceKm": 88.92,
+      "scope": "unesco",
+      "unescoId": "1718"
+    },
+    {
+      "id": "Q1899754",
+      "name": "Pompeiopolis",
+      "pleiadesId": "845041",
+      "wikidataCoord": [
+        33.76138889,
+        41.97805556
+      ],
+      "pleiadesReprPoint": [
+        34.214072541419895,
+        41.518419111073996
+      ],
+      "distanceKm": 63.42,
+      "scope": "archaeology"
+    },
+    {
+      "id": "Q64161892",
+      "name": "Chrysaoris",
+      "pleiadesId": "599573",
+      "wikidataCoord": [
+        28.09667,
+        37.342419
+      ],
+      "pleiadesReprPoint": [
+        28.25,
+        37.75
+      ],
+      "distanceKm": 47.29,
+      "scope": "archaeology"
+    },
+    {
+      "id": "Q329967",
+      "name": "Cilento and Vallo di Diano National Park with the Archeological Sites of Paestum and Velia, and the Certosa di Padula",
+      "pleiadesId": "442733",
+      "wikidataCoord": [
+        15.4833333333,
+        40.2833333333
+      ],
+      "pleiadesReprPoint": [
+        15.005078600555327,
+        40.420848339395185
+      ],
+      "distanceKm": 43.32,
+      "scope": "unesco",
+      "unescoId": "842"
+    },
+    {
+      "id": "Q720583",
+      "name": "Tigranocerta",
+      "pleiadesId": "874774",
+      "wikidataCoord": [
+        41.00138889,
+        38.14222222
+      ],
+      "pleiadesReprPoint": [
+        41.38204995464358,
+        37.977039393010486
+      ],
+      "distanceKm": 38.05,
+      "scope": "archaeology"
+    },
+    {
+      "id": "Q16659185",
+      "name": "Europos",
+      "pleiadesId": "491594",
+      "wikidataCoord": [
+        22.55437,
+        40.88602
+      ],
+      "pleiadesReprPoint": [
+        22.111673,
+        40.946148
+      ],
+      "distanceKm": 37.79,
+      "scope": "archaeology"
+    },
+    {
+      "id": "Q3814961",
+      "name": "Pintia",
+      "pleiadesId": "236601",
+      "wikidataCoord": [
+        -4.17,
+        41.617777777
+      ],
+      "pleiadesReprPoint": [
+        -4.499698,
+        41.777536
+      ],
+      "distanceKm": 32.63,
+      "scope": "archaeology"
+    },
+    {
+      "id": "Q690575",
+      "name": "Knidos",
+      "pleiadesId": "599576",
+      "wikidataCoord": [
+        27.375,
+        36.685833
+      ],
+      "pleiadesReprPoint": [
+        27.6993785,
+        36.7355973
+      ],
+      "distanceKm": 29.44,
+      "scope": "archaeology"
+    },
+    {
+      "id": "Q1513790",
+      "name": "Germa",
+      "pleiadesId": "609351",
+      "wikidataCoord": [
+        31.8333,
+        39.3333
+      ],
+      "pleiadesReprPoint": [
+        31.6285363,
+        39.5329225
+      ],
+      "distanceKm": 28.32,
+      "scope": "archaeology"
+    },
+    {
+      "id": "Q536769",
+      "name": "Aqua Alsietina",
+      "pleiadesId": "423558",
+      "wikidataCoord": [
+        12.469321,
+        41.88656
+      ],
+      "pleiadesReprPoint": [
+        12.315044177926096,
+        42.11288682902371
+      ],
+      "distanceKm": 28.21,
+      "scope": "archaeology"
+    }
+  ],
+  "warnings": [
+    {
+      "stage": "osm-skipped",
+      "skippedCount": 50,
+      "skippedIso2": [
+        "al",
+        "ad",
+        "am",
+        "at",
+        "az",
+        "by",
+        "be",
+        "ba",
+        "bg",
+        "hr",
+        "cy",
+        "cz",
+        "dk",
+        "ee",
+        "fi",
+        "fr",
+        "ge",
+        "de",
+        "gr",
+        "hu",
+        "is",
+        "it",
+        "xk",
+        "lv",
+        "li",
+        "lt",
+        "lu",
+        "mt",
+        "md",
+        "mc",
+        "me",
+        "nl",
+        "mk",
+        "no",
+        "pl",
+        "pt",
+        "ro",
+        "ru",
+        "sm",
+        "rs",
+        "sk",
+        "si",
+        "es",
+        "se",
+        "tr",
+        "ua",
+        "va",
+        "us",
+        "ca",
+        "mx"
+      ],
+      "reason": "OSM Overpass restricted via --osm-countries=gb,ie,ch"
+    },
+    {
+      "stage": "osm-fill",
+      "country": "United Kingdom",
+      "iso2": "gb",
+      "error": "Overpass runtime error from https://overpass.atownsend.org.uk/api/interpreter: runtime error: Query timed out in \"query\" at line 4 after 91 seconds."
+    }
+  ],
+  "timingsMs": {
+    "pleiades": 198,
+    "unescoEnrichment": 38,
+    "wikidataArchaeology": 69,
+    "osm": 91827,
+    "assemble": 62,
+    "total": 92199,
+    "unescoReEnrich": 74420
+  },
+  "benchmarks": {
+    "stonehenge": {
+      "id": "Q39671",
+      "presentInArchaeology": true,
+      "presentInUnesco": false,
+      "name": "Stonehenge",
+      "source": "wikidata",
+      "unescoId": "373",
+      "tier": 4,
+      "sizeScore": 3,
+      "materialityScore": 5,
+      "tierReasons": [
+        "OSM way area 1.25 ha (size 3)",
+        "UNESCO World Heritage property or component (materiality 5)"
+      ],
+      "areaHa": null,
+      "osmAreaHa": 1.2523,
+      "pleiadesId": "509089189",
+      "eras": [
+        "prehistoric"
+      ],
+      "sitelinks": 137
+    },
+    "pompeii": {
+      "id": "Q43332",
+      "presentInArchaeology": true,
+      "presentInUnesco": false,
+      "name": "Pompeii",
+      "source": "wikidata",
+      "unescoId": "829",
+      "tier": 5,
+      "sizeScore": 5,
+      "materialityScore": 5,
+      "tierReasons": [
+        "Wikidata area 98.05 ha (size 4)",
+        "class ancient city (Q15661340) raises size to 5",
+        "UNESCO World Heritage property or component (materiality 5)"
+      ],
+      "areaHa": 98.05,
+      "osmAreaHa": null,
+      "pleiadesId": "433032",
+      "eras": [
+        "roman"
+      ],
+      "sitelinks": 122
+    },
+    "epidaurus": {
+      "sanctuary": {
+        "id": "Q7698713",
+        "presentInArchaeology": true,
+        "presentInUnesco": true,
+        "name": "Sanctuary of Asclepius, Epidaurus",
+        "source": "wikidata",
+        "unescoId": "491",
+        "tier": 5,
+        "sizeScore": 5,
+        "materialityScore": 5,
+        "tierReasons": [
+          "class proxy hieron (Q1617500) (size 4)",
+          "Pleiades type settlement (+1 boost to size 5)",
+          "UNESCO World Heritage property or component (materiality 5)"
+        ],
+        "areaHa": null,
+        "osmAreaHa": null,
+        "pleiadesId": "570127",
+        "eras": [
+          "greek"
+        ],
+        "sitelinks": 14
+      },
+      "polis": {
+        "id": "Q233576",
+        "presentInArchaeology": true,
+        "presentInUnesco": false,
+        "name": "Epidaurus",
+        "source": "wikidata",
+        "unescoId": "491",
+        "tier": 5,
+        "sizeScore": 5,
+        "materialityScore": 5,
+        "tierReasons": [
+          "class proxy ancient city (Q15661340) (size 5)",
+          "UNESCO World Heritage property or component (materiality 5)"
+        ],
+        "areaHa": null,
+        "osmAreaHa": null,
+        "pleiadesId": "570228",
+        "eras": [
+          "greek"
+        ],
+        "sitelinks": 60
+      }
+    },
+    "mesaVerde": {
+      "id": "Q237128",
+      "presentInArchaeology": true,
+      "presentInUnesco": true,
+      "name": "Mesa Verde National Park",
+      "source": "wikidata",
+      "unescoId": "27",
+      "tier": 5,
+      "sizeScore": 5,
+      "materialityScore": 5,
+      "tierReasons": [
+        "Wikidata area 21043 ha (size 5)",
+        "UNESCO World Heritage property or component (materiality 5)"
+      ],
+      "areaHa": 21043,
+      "osmAreaHa": null,
+      "pleiadesId": null,
+      "eras": [
+        "other"
+      ],
+      "sitelinks": 61
+    },
+    "zennorQuoit": {
+      "id": "Q189652",
+      "presentInArchaeology": true,
+      "presentInUnesco": false,
+      "name": "Zennor Quoit",
+      "source": "wikidata",
+      "unescoId": null,
+      "tier": 2,
+      "sizeScore": 2,
+      "materialityScore": 2,
+      "tierReasons": [
+        "class proxy dolmen (Q101659) (size 2)",
+        "3 Wikipedia sitelinks (3–7, materiality 2)"
+      ],
+      "areaHa": null,
+      "osmAreaHa": null,
+      "pleiadesId": null,
+      "eras": [
+        "prehistoric"
+      ],
+      "sitelinks": 3
+    },
+    "chunQuoit": {
+      "id": "Q1091060",
+      "presentInArchaeology": true,
+      "presentInUnesco": false,
+      "name": "Chûn Quoit",
+      "source": "wikidata",
+      "unescoId": null,
+      "tier": 2,
+      "sizeScore": 2,
+      "materialityScore": 2,
+      "tierReasons": [
+        "class proxy dolmen (Q101659) (size 2)",
+        "6 Wikipedia sitelinks (3–7, materiality 2)"
+      ],
+      "areaHa": null,
+      "osmAreaHa": null,
+      "pleiadesId": "847951890",
+      "eras": [
+        "prehistoric"
+      ],
+      "sitelinks": 6
+    },
+    "checks": {
+      "stonehengeLinksUnesco373AndTier4Or5": true,
+      "pompeiiLinksUnesco829AndTier5": true,
+      "epidaurusLinksUnesco491": true,
+      "mesaVerdeTier5": true,
+      "quoitsAtLeastTwoTiersBelowStonehenge": true,
+      "allPassed": true
+    }
+  }
+}
