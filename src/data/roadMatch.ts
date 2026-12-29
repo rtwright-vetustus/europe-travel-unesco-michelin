@@ -74,6 +74,20 @@ export function roadDirectionsUrl(
   return url.length <= 2048 ? url : null
 }
 
+export function roadTripMapsUrl(
+  road: Pick<Road, 'start' | 'end' | 'via' | 'startName' | 'endName' | 'country'>,
+  {
+    mobile = false,
+    navigation = null,
+  }: {
+    mobile?: boolean
+    navigation?: { mapsUrl?: string | null; mapsUrlMobile?: string | null } | null
+  } = {},
+): string | null {
+  const served = mobile ? navigation?.mapsUrlMobile : navigation?.mapsUrl
+  return served || roadDirectionsUrl(road, { mobile })
+}
+
 export function sortRoadsByRank(roads: readonly Road[]): Road[] {
   return [...roads].sort((a, b) => a.rank - b.rank || a.name.localeCompare(b.name))
 }

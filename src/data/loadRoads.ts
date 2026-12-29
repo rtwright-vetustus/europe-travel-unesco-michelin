@@ -21,20 +21,22 @@ function emptyRoads(missing: boolean, restricted = false): RoadsData {
     report: null,
     notes: null,
     navigation: [],
+    navigationFailed: false,
     missing,
     restricted,
   }
 }
 
-async function loadRoadNavigation(signal?: AbortSignal): Promise<RoadNavigation[]> {
+async function loadRoadNavigation(signal?: AbortSignal): Promise<{ roads: RoadNavigation[]; failed: boolean }> {
   try {
     const response = await fetch('/api/roads/navigation', { credentials: 'same-origin', signal })
-    if (!response.ok) return []
+    if (!response.ok) return { roads: [], failed: true }
     const body = await response.json() as { roads?: RoadNavigation[]; missing?: boolean }
-    return Array.isArray(body.roads) ? body.roads : []
+    if (body.missing) return { roads: [], failed: true }
+    return { roads: Array.isArray(body.roads) ? body.roads : [], failed: false }
   } catch (error) {
     if (error instanceof Error && error.name === 'AbortError') throw error
-    return []
+    return { roads: [], failed: true }
   }
 }
 
@@ -54,13 +56,15 @@ function isCollection(value: unknown): value is RoadFeatureCollection {
 export async function loadRoads(signal?: AbortSignal): Promise<RoadsData> {
   let response: Response
   let navigation: RoadNavigation[] = []
+  let navigationFailed = false
   try {
-    const [datasetResponse, navigationRecords] = await Promise.all([
+    const [datasetResponse, navigationResult] = await Promise.all([
       fetch('/api/roads/dataset', { credentials: 'same-origin', signal }),
       loadRoadNavigation(signal),
     ])
     response = datasetResponse
-    navigation = navigationRecords
+    navigation = navigationResult.roads
+    navigationFailed = navigationResult.failed
   } catch (error) {
     if (error instanceof Error && error.name === 'AbortError') throw error
     return emptyRoads(true, false)
@@ -94,6 +98,7 @@ export async function loadRoads(signal?: AbortSignal): Promise<RoadsData> {
     report: (body.report as RoadsReport | null) ?? null,
     notes: (body.notes as RoadsNotes | null) ?? null,
     navigation,
+    navigationFailed,
     missing: false,
     restricted: false,
   }

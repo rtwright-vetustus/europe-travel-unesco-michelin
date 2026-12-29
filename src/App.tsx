@@ -162,6 +162,7 @@ export default function App() {
   const [roadPoints, setRoadPoints] = useState<RoadFeatureCollection>(EMPTY_ROAD_COLLECTION)
   const [roadsNotes, setRoadsNotes] = useState<RoadsNotes | null>(null)
   const [roadNavigation, setRoadNavigation] = useState<RoadNavigation[]>([])
+  const [roadNavigationFailed, setRoadNavigationFailed] = useState(false)
   const [roadsMissing, setRoadsMissing] = useState(false)
   const [roadsRestricted, setRoadsRestricted] = useState(false)
   const [roadsLoading, setRoadsLoading] = useState(true)
@@ -375,6 +376,7 @@ export default function App() {
         setRoadPoints(data.points)
         setRoadsNotes(data.notes)
         setRoadNavigation(data.navigation)
+        setRoadNavigationFailed(Boolean(data.navigationFailed))
         setRoadsMissing(data.missing)
         setRoadsRestricted(Boolean(data.restricted))
         setRoadError('')
@@ -386,6 +388,7 @@ export default function App() {
         setRoadPoints(EMPTY_ROAD_COLLECTION)
         setRoadsNotes(null)
         setRoadNavigation([])
+        setRoadNavigationFailed(false)
         setRoadsMissing(true)
         setRoadError(err.message)
       })
@@ -1051,6 +1054,8 @@ export default function App() {
           ) : planning ? <AreaPlanner active={showList} area={area} sites={sites} matches={matches} parks={nearbyParks}
             archaeology={nearbyArchaeology}
             roads={nearbyRoads}
+            navigation={roadNavigation}
+            mobile={mobile}
             localFeatures={localFeatures}
             siteStatus={loading ? 'Loading sites…' : error}
             parkStatus={parksLoading ? 'Loading parks…' : parkError || (parksMissing ? (parksRestricted ? 'European national parks require private access.' : 'European park records are unavailable.') : '')}
@@ -1311,6 +1316,7 @@ export default function App() {
                 road={selectedRoad}
                 roads={roads}
                 navigation={roadNavigation.find((item) => item.id === selectedRoad?.id) ?? null}
+                navigationFailed={roadNavigationFailed}
                 mobile={mobile}
                 onClose={closeDetail}
                 onSelectRoad={selectRoad}

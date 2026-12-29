@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict'
+import { readFile } from 'node:fs/promises'
 import test from 'node:test'
 import { createRoadsHandler } from '../server/roads-handler.mjs'
 import { createMemoryPrivateStore } from '../server/private-storage.mjs'
@@ -8,7 +9,7 @@ import {
   mapsDirectionsUrl,
   mobileSafeVias,
 } from '../scripts/roads-navigation.mjs'
-import { roadDirectionsUrl } from '../src/data/roadMatch.ts'
+import { roadDirectionsUrl, roadTripMapsUrl } from '../src/data/roadMatch.ts'
 
 function makeReq({ method = 'GET', url = '/', headers = {} } = {}) {
   return { method, url, headers, socket: { remoteAddress: '203.0.113.10' } }
@@ -230,4 +231,80 @@ test('navigation rebuild from legacy vias records keeps passes when navigation.j
   )
   assert.equal(gpxRes.statusCode, 200)
   assert.match(gpxRes.text(), /<name>Glenshee<\/name>/)
+})
+
+test('stored navigation.json that omitted vias is rebuilt from core', async () => {
+  const stale = {
+    retrievedAt: '2026-01-01T00:00:00.000Z',
+    roadCount: 1,
+    mapsCount: 1,
+    trackCount: 0,
+    routeCount: 1,
+    mobileLimitedCount: 0,
+    roads: [{
+      id: 'a93-a939-snow-roads',
+      name: 'A93/A939 Snow Roads',
+      mapped: false,
+      loop: false,
+      mapsUrl: 'https://www.google.com/maps/dir/?api=1&origin=56.5927172%2C-3.3389425&destination=57.3295089%2C-3.6104018&travelmode=driving&dir_action=navigate',
+      mapsUrlMobile: 'https://www.google.com/maps/dir/?api=1&origin=56.5927172%2C-3.3389425&destination=57.3295089%2C-3.6104018&travelmode=driving&dir_action=navigate',
+      mobileSafe: false,
+      gpxKind: 'route',
+      gpx: '<?xml version="1.0"?><gpx><rte><name>A93/A939 Snow Roads</name></rte></gpx>',
+    }],
+  }
+  const store = createMemoryPrivateStore({
+    'roads/core.json': [{
+      ...snow,
+      via: undefined,
+      vias: snow.via,
+    }],
+    'roads/lines.geojson': { type: 'FeatureCollection', features: [] },
+    'roads/navigation.json': stale,
+  })
+  const handler = createRoadsHandler({
+    env: { PRIVATE_API_TOKEN: 'roads-token' },
+    store,
+    allowLocalDev: false,
+  })
+
+  const navRes = makeRes()
+  await handler(
+    makeReq({ url: '/api/roads/navigation', headers: { authorization: 'Bearer roads-token' } }),
+    navRes,
+  )
+  assert.equal(navRes.statusCode, 200)
+  assert.match(navRes.json().roads[0].mapsUrl, /waypoints=56.8128883%2C-3.4606752/)
+  assert.equal((navRes.json().roads[0].mapsUrl.match(/%7C/g) || []).length, 4)
+
+  const gpxRes = makeRes()
+  await handler(
+    makeReq({ url: '/api/roads/gpx?id=a93-a939-snow-roads', headers: { authorization: 'Bearer roads-token' } }),
+    gpxRes,
+  )
+  assert.equal(gpxRes.statusCode, 200)
+  assert.match(gpxRes.text(), /<name>Glenshee<\/name>/)
+  assert.match(gpxRes.text(), /lat="56.8128883"/)
+})
+
+test('road detail reports a navigation load failure instead of a missing GPX file', async () => {
+  const detail = await readFile(new URL('../src/panels/RoadDetail.tsx', import.meta.url), 'utf8')
+  assert.match(detail, /Could not load navigation for this road/)
+  assert.match(detail, /navigationFailed/)
+  assert.match(detail, /\/api\/roads\/gpx\?id=/)
+  assert.doesNotMatch(detail, /createObjectURL/)
+})
+
+test('planner trip Maps URL uses the mobile-safe link on a mobile viewport', () => {
+  const snowNav = {
+    mapsUrl: roadDirectionsUrl(snow),
+    mapsUrlMobile: roadDirectionsUrl(snow, { mobile: true }),
+  }
+  const desktop = roadTripMapsUrl(snow, { mobile: false, navigation: snowNav })
+  const mobile = roadTripMapsUrl(snow, { mobile: true, navigation: snowNav })
+  assert.equal((desktop?.match(/%7C/g) || []).length, 4)
+  assert.equal((mobile?.match(/%7C/g) || []).length, 2)
+  assert.notEqual(desktop, mobile)
+  const sellaMobile = roadTripMapsUrl(sella, { mobile: true })
+  assert.equal((sellaMobile?.match(/%7C/g) || []).length, 2)
 })

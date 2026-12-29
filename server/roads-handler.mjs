@@ -9,7 +9,7 @@ import {
 } from './boundary.mjs'
 import { createPrivateStoreFromEnv } from './private-storage.mjs'
 import { toAppNotes, toAppReport, toAppRoads } from '../scripts/roads-app-shape.mjs'
-import { buildNavigationAsset, navigationForClient } from '../scripts/roads-navigation.mjs'
+import { buildNavigationAsset, navigationForClient, roadWaypoints } from '../scripts/roads-navigation.mjs'
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..')
 const EMPTY_COLLECTION = Object.freeze({ type: 'FeatureCollection', features: [] })
@@ -34,10 +34,43 @@ async function loadRoadSources(store) {
   return { rawRoads, lines, points, report, notes, navigation }
 }
 
+function mapsUrlHasVia(url, point) {
+  if (!url || !point) return false
+  const pair = `${point.lat},${point.lon}`
+  return url.includes(pair) || url.includes(encodeURIComponent(pair))
+}
+
+function storedNavigationOmitsCoreVias(stored, rawRoads) {
+  if (!stored || !Array.isArray(stored.roads)) return true
+  if (!Array.isArray(rawRoads)) return false
+  const byId = new Map(stored.roads.map((road) => [String(road?.id || ''), road]))
+  for (const road of rawRoads) {
+    const { via } = roadWaypoints(road)
+    if (!via.length) continue
+    const nav = byId.get(String(road?.id || ''))
+    if (!nav) return true
+    if (via.some((point) => !mapsUrlHasVia(nav.mapsUrl, point))) return true
+    if (!road?.mapped && typeof nav.gpx === 'string') {
+      if (via.some((point) => !nav.gpx.includes(String(point.lat)) || !nav.gpx.includes(String(point.lon)))) {
+        return true
+      }
+    }
+  }
+  return false
+}
+
 function navigationAsset(sources) {
-  if (sources.navigation && Array.isArray(sources.navigation.roads)) return sources.navigation
-  if (!Array.isArray(sources.rawRoads)) return null
-  return buildNavigationAsset(sources.rawRoads, sources.lines || EMPTY_COLLECTION)
+  const rebuilt = Array.isArray(sources.rawRoads)
+    ? buildNavigationAsset(sources.rawRoads, sources.lines || EMPTY_COLLECTION)
+    : null
+  if (
+    sources.navigation &&
+    Array.isArray(sources.navigation.roads) &&
+    !storedNavigationOmitsCoreVias(sources.navigation, sources.rawRoads)
+  ) {
+    return sources.navigation
+  }
+  return rebuilt
 }
 
 function sendGpx(res, filename, gpx) {

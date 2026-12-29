@@ -1,4 +1,3 @@
-import { useState } from 'react'
 import { Icon } from '../Icon'
 import {
   formatOpinionScore,
@@ -12,6 +11,7 @@ type Props = {
   road: Road | null
   roads: readonly Road[]
   navigation?: RoadNavigation | null
+  navigationFailed?: boolean
   mobile?: boolean
   onClose: () => void
   onSelectRoad: (id: string) => void
@@ -42,28 +42,15 @@ function AdviceText({
   )
 }
 
-async function downloadRoadGpx(road: Road) {
-  const response = await fetch(`/api/roads/gpx?id=${encodeURIComponent(road.id)}`, {
-    credentials: 'same-origin',
-  })
-  if (!response.ok) throw new Error('Could not download the GPX file.')
-  const blob = await response.blob()
-  const href = URL.createObjectURL(blob)
-  const link = document.createElement('a')
-  link.href = href
-  link.download = `${road.id}.gpx`
-  document.body.appendChild(link)
-  link.click()
-  link.remove()
-  window.setTimeout(() => {
-    URL.revokeObjectURL(href)
-  }, 2000)
-}
-
-export function RoadDetail({ road, roads, navigation = null, mobile = false, onClose, onSelectRoad }: Props) {
-  const [downloadError, setDownloadError] = useState('')
-  const [downloading, setDownloading] = useState(false)
-
+export function RoadDetail({
+  road,
+  roads,
+  navigation = null,
+  navigationFailed = false,
+  mobile = false,
+  onClose,
+  onSelectRoad,
+}: Props) {
   if (!road) {
     return (
       <div className="detail-body">
@@ -139,28 +126,20 @@ export function RoadDetail({ road, roads, navigation = null, mobile = false, onC
             <p className="meta">A mobile browser keeps at most 3 vias. The fuller link keeps every via.</p>
           </>
         )}
-        {gpxKind ? (
+        {navigationFailed ? (
+          <p className="notice" role="status">Could not load navigation for this road.</p>
+        ) : gpxKind ? (
           <p>
-            <button
-              type="button"
-              onClick={() => {
-                setDownloadError('')
-                setDownloading(true)
-                downloadRoadGpx(road)
-                  .catch((error: Error) => setDownloadError(error.message))
-                  .finally(() => setDownloading(false))
-              }}
-            >
-              {downloading ? 'Downloading GPX…' : gpxKind === 'track' ? 'Download GPX track' : 'Download GPX route'}
-            </button>
+            <a href={`/api/roads/gpx?id=${encodeURIComponent(road.id)}`} download={`${road.id}.gpx`}>
+              {gpxKind === 'track' ? 'Download GPX track' : 'Download GPX route'}
+            </a>
           </p>
         ) : (
           <p className="meta">No GPX file is stored for this road.</p>
         )}
-        {gpxKind === 'route' && (
+        {gpxKind === 'route' && !navigationFailed && (
           <p className="meta">This GPX is a sparse route of the named points, not the road line.</p>
         )}
-        {downloadError && <p className="notice" role="status">{downloadError}</p>}
       </section>
 
       <section>

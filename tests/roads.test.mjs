@@ -267,6 +267,26 @@ test('loadRoads treats missing, unauthorized, and invalid private files as an em
     assert.equal(ok.roads.length, 1)
     assert.equal(ok.roads[0].id, 'susten-pass')
     assert.equal(ok.navigation[0].gpxKind, 'track')
+    assert.equal(ok.navigationFailed, false)
+
+    globalThis.fetch = async (_url) => {
+      if (String(_url) === '/api/roads/navigation') {
+        return new Response(JSON.stringify({ error: 'unavailable' }), { status: 502 })
+      }
+      return new Response(JSON.stringify({
+        roads: [sampleRoad],
+        lines: { type: 'FeatureCollection', features: [] },
+        points: { type: 'FeatureCollection', features: [] },
+        report: { roadCount: 1 },
+        notes: null,
+        missing: false,
+      }), { status: 200 })
+    }
+    const navigationFail = await loadRoads()
+    assert.equal(navigationFail.missing, false)
+    assert.equal(navigationFail.roads.length, 1)
+    assert.deepEqual(navigationFail.navigation, [])
+    assert.equal(navigationFail.navigationFailed, true)
   } finally {
     globalThis.fetch = originalFetch
   }

@@ -92,6 +92,7 @@ export type RoadsData = {
   report: RoadsReport | null
   notes: RoadsNotes | null
   navigation: RoadNavigation[]
+  navigationFailed?: boolean
   missing: boolean
   restricted?: boolean
 }
