@@ -22,7 +22,7 @@ function slugify(value) {
 function asArray(value) {
   if (Array.isArray(value)) return value
   if (!value || typeof value !== 'object') return []
-  for (const key of ['restaurants', 'hotels', 'hits', 'results', 'items', 'listings']) {
+  for (const key of ['restaurants', 'hotels', 'articles', 'hits', 'results', 'items', 'listings', 'cities']) {
     if (Array.isArray(value[key])) return value[key]
   }
   if (value.data) return asArray(value.data)
@@ -116,6 +116,106 @@ function normalizeHotel(raw) {
   return item.name ? item : null
 }
 
+function normalizeTourism(raw, city, country) {
+  const item = {
+    id: firstString(raw.id, raw.objectID, raw.slug, raw.url, raw.title, raw.name),
+    name: firstString(raw.title, raw.name),
+    category: firstString(raw.category, raw.object_type, raw.type, 'Travel'),
+    excerpt: firstString(raw.excerpt, raw.description, raw.summary),
+    city: firstString(raw.city, raw.city_name, city),
+    country: firstString(raw.country, raw.country_name, country),
+    url: listingUrl(raw.url || raw.link || raw.path),
+  }
+  return item.name ? item : null
+}
+
+function travelGuideItem(city, country) {
+  const slug = slugify(city)
+  if (!slug) return null
+  return {
+    id: `travel-guide:${slug}`,
+    name: `${city} by the MICHELIN Guide`,
+    category: 'Travel guide',
+    excerpt: `MICHELIN Guide notes for restaurants, accommodations, and things to do in ${city}.`,
+    city,
+    country,
+    url: `https://guide.michelin.com/en/travel-guide/${slug}`,
+  }
+}
+
+function destinationItems(destinationData, city, country) {
+  const needle = slugify(city)
+  if (!needle || !destinationData || typeof destinationData !== 'object') return []
+  const groups = ['cities', 'regions', 'countries']
+  const matches = []
+  for (const group of groups) {
+    for (const raw of Array.isArray(destinationData[group]) ? destinationData[group] : []) {
+      const name = firstString(raw.name, raw.title)
+      const slug = slugify(raw.slug || name)
+      if (!name || (slug !== needle && !slug.startsWith(`${needle}-`) && !needle.startsWith(slug))) continue
+      matches.push({
+        id: `destination:${firstString(raw.slug, slug)}`,
+        name,
+        category: firstString(raw.type, group.slice(0, -1), 'Destination'),
+        excerpt: raw.restaurant_count != null
+          ? `${raw.restaurant_count} MICHELIN Guide restaurants in this destination.`
+          : `MICHELIN Guide destination for ${name}.`,
+        city: city || name,
+        country,
+        url: `https://guide.michelin.com/en/travel-guide/${slugify(city || name)}`,
+      })
+    }
+  }
+  return matches
+}
+
+async function loadTourism({ city, country, apiKey }) {
+  const items = []
+  const guide = travelGuideItem(city, country)
+  if (guide) items.push(guide)
+
+  try {
+    const destinationData = await runWireAction({
+      actionId: 'act_guide_michelin_com_destinations',
+      apiKey,
+      params: {
+        query: city || '',
+        max_values: 12,
+      },
+    })
+    items.push(...destinationItems(destinationData, city, country))
+  } catch {
+    // Tourism still works from the travel-guide link and articles.
+  }
+
+  try {
+    const articleData = await runWireAction({
+      actionId: 'act_guide_michelin_com_article_list',
+      apiKey,
+      params: {
+        query: city || '',
+        hits_per_page: 8,
+        page: 0,
+      },
+    })
+    const featured = articleData && typeof articleData === 'object' ? articleData.featured : null
+    const articles = [...(featured ? [featured] : []), ...asArray(articleData)]
+    for (const raw of articles) {
+      const item = normalizeTourism(raw, city, country)
+      if (item) items.push(item)
+    }
+  } catch {
+    // Keep the travel-guide entry even if article lookup fails.
+  }
+
+  const unique = new Map()
+  for (const item of items) {
+    const key = item.url || item.id || item.name
+    if (!unique.has(key)) unique.set(key, item)
+  }
+  return [...unique.values()].slice(0, 8)
+}
+
 function hotelCity(city) {
   const slug = slugify(city)
   if (slug === 'new-york' || slug === 'new-york-city') return 'nyc'
@@ -133,6 +233,7 @@ export async function loadNearbyMichelin({ site, apiKey, cacheDir, store = null,
       place: null,
       restaurants: [],
       hotels: [],
+      tourism: [],
       retrievedAt: new Date().toISOString(),
       source: 'anakin-michelin',
       note: 'This site has no map location, so nearby Guide listings cannot be looked up.',
@@ -148,7 +249,13 @@ export async function loadNearbyMichelin({ site, apiKey, cacheDir, store = null,
         ? await readJson(cachePath)
         : null
     : null
-  if (cached && Date.now() - Date.parse(cached.retrievedAt) < CACHE_MS) return cached
+  if (
+    cached &&
+    Date.now() - Date.parse(cached.retrievedAt) < CACHE_MS &&
+    Array.isArray(cached.tourism)
+  ) {
+    return cached
+  }
 
   if (!apiKey) {
     if (cached) return cached
@@ -212,6 +319,11 @@ export async function loadNearbyMichelin({ site, apiKey, cacheDir, store = null,
   }
 
   const hotels = asArray(hotelData).map(normalizeHotel).filter(Boolean)
+  const tourism = await loadTourism({
+    city: hotelPlace.city || city,
+    country: hotelPlace.country || place.country,
+    apiKey,
+  })
   const result = {
     siteId: site.id,
     place: {
@@ -221,6 +333,7 @@ export async function loadNearbyMichelin({ site, apiKey, cacheDir, store = null,
     },
     restaurants: restaurants.slice(0, 8),
     hotels: hotels.slice(0, 5),
+    tourism,
     retrievedAt: new Date().toISOString(),
     source: 'anakin-michelin',
     license: 'MICHELIN Guide material is for personal, non-commercial use. Link to the official Guide page.',

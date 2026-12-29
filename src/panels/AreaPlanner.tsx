@@ -13,7 +13,7 @@ import {
   type Stop,
 } from '../data/area'
 import { ARCHAEOLOGY_ERA_LABELS, type ArchaeologySite } from '../data/archaeologyTypes'
-import { cachedGuides, findLocal, findLocalFeatures } from '../data/areaGuide'
+import { findLocal, findLocalFeatures, liveGuides } from '../data/areaGuide'
 import {
   getPreferredRoutingPoint,
   localFeaturesNearPoint,
@@ -107,7 +107,7 @@ function ChooseArea({ sites, onArea, onPick, siteStatus, active: visible }: Prop
 
   return <div className="planner-body">
     <h2>Where are you headed?</h2>
-    <p className="meta">Choose a base to find UNESCO sites, archaeological sites, parks, restaurants and hotels nearby.</p>
+    <p className="meta">Choose a base to find UNESCO sites, archaeological sites, parks, restaurants, accommodations, and tourism nearby.</p>
     <div className="base-actions">
       <button className="primary" onClick={() => { setLocation(''); onPick() }}><Icon name="pin" size={17} />Pick on map</button>
       <button onClick={locate} disabled={location === 'Finding your location…'}><Icon name="target" size={17} />Near me</button>
@@ -192,8 +192,9 @@ const sections = [
   ['Archaeology', 'archaeology'],
   ['Parks', 'park'],
   ['Access', 'pin'],
-  ['Food', 'food'],
-  ['Hotels', 'bed'],
+  ['Restaurants', 'food'],
+  ['Accommodations', 'bed'],
+  ['Tourism', 'tourism'],
 ] as const
 
 function localFeatureCategoryLabel(kind: LocalFeature['kind']): string {
@@ -252,7 +253,7 @@ function Overview({
     if (!active || !online) return
     const controller = new AbortController()
     const ids = guideSites(sites, area).map((s) => s.id)
-    cachedGuides(ids, controller.signal).then((guides) => {
+    liveGuides(ids, controller.signal).then((guides) => {
       if (controller.signal.aborted) return
       setResult({ area, listings: guideListings(guides, area), error: '' })
     }).catch(() => {
@@ -304,8 +305,10 @@ function Overview({
     )
   }, [area, localFeatures, liveAccess])
 
-  const dining = tab === 'Food'
-  const kind = dining ? 'Restaurant' : 'Hotel'
+  const dining = tab === 'Restaurants'
+  const staying = tab === 'Accommodations'
+  const touring = tab === 'Tourism'
+  const kind = dining ? 'Restaurant' : staying ? 'Hotel' : 'Tourism'
   const splitGuide = splitListingsByPrecision(guide.filter((item) => item.kind === kind))
   const nearbyOsm = local?.filter((item) => item.kind === kind).slice(0, 12) ?? []
   const confirmedVenues = splitListingsByPrecision([...nearbyOsm, ...splitGuide.confirmed]).confirmed
@@ -315,7 +318,7 @@ function Overview({
     archaeologyStatus ? '—' : archaeology.length,
     parkStatus ? '—' : parks.length,
     nearbyAccess.length || (liveAccess ? 0 : '—'),
-    ...['Restaurant', 'Hotel'].map((type) => {
+    ...['Restaurant', 'Hotel', 'Tourism'].map((type) => {
       const total = guide.filter((item) => item.kind === type).length + Math.min(12, local?.filter((item) => item.kind === type).length ?? 0)
       return total || (status || !local ? '—' : 0)
     }),
@@ -451,7 +454,7 @@ function Overview({
         ? `${matches.length} ${matches.length === 1 ? 'site' : 'sites'} (${countLocations(matches)} ${countLocations(matches) === 1 ? 'location' : 'locations'}) within ${area.km} km. Straight-line distances to the nearest listed location.`
         : 'No UNESCO locations in this area. Try a larger radius or a different base.')}</p>
       {!guide.length && !local && !status && localSearch}
-      {local && <p className="meta" role="status">{local.length ? 'Local results are in Food and Hotels.' : 'No places returned within 2 km.'}</p>}
+      {local && <p className="meta" role="status">{local.length ? 'Local results are in Restaurants and Accommodations.' : 'No places returned within 2 km.'}</p>}
       {matches.map((site) => {
         const routingTarget = getPreferredRoutingPoint(site, localFeatures)
         return (
@@ -579,9 +582,9 @@ function Overview({
         </div>
       })}
     </>}
-    {(dining || tab === 'Hotels') && <>
+    {(dining || staying) && <>
       <h3>
-        Confirmed {dining ? 'restaurants' : 'hotels'} near your base
+        Confirmed {dining ? 'restaurants' : 'accommodations'} near your base
       </h3>
       <p className="meta">
         <span className="precision-badge is-confirmed">Confirmed coordinates</span>{' '}
@@ -590,7 +593,7 @@ function Overview({
       {confirmedVenues.length ? (
         confirmedVenues.map(listing)
       ) : local ? (
-        <p className="meta">No confirmed {dining ? 'restaurants' : 'hotels'} returned within 2 km.</p>
+        <p className="meta">No confirmed {dining ? 'restaurants' : 'accommodations'} returned within 2 km.</p>
       ) : null}
       {!local && localSearch}
       <h3>City-level suggestions (confirmation required)</h3>
@@ -601,7 +604,17 @@ function Overview({
           : 'No city-only MICHELIN Guide suggestions here. Open a site to check its Guide coverage.')}
       </p>
       {cityOnlySuggestions.map(listing)}
-      <p className="meta">MICHELIN Guide via Anakin · Personal use only. © <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a>.</p>
+      <p className="meta">MICHELIN Guide via Anakin. © <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a>.</p>
+    </>}
+    {touring && <>
+      <h3>MICHELIN Guide tourism</h3>
+      <p className="meta" role="status">
+        {status || (cityOnlySuggestions.length
+          ? 'Travel guides and destination notes for cities in this area.'
+          : 'No MICHELIN Guide tourism notes here yet. Open a site to load its city coverage.')}
+      </p>
+      {cityOnlySuggestions.map(listing)}
+      <p className="meta">MICHELIN Guide via Anakin. Open a name to read the official page.</p>
     </>}
   </div>
 }
