@@ -5,10 +5,12 @@ import { join } from 'node:path'
 import test from 'node:test'
 import {
   deduplicateWikidataSites,
+  enrichUnescoRows,
   parseCliArgs,
   runArchaeologyIngest,
   selectCountries,
 } from '../scripts/ingest-archaeology.mjs'
+import { fetchOsmAreasForCountry } from '../scripts/sources/osm-archaeology.mjs'
 
 async function createTempWorkspace() {
   const dir = await mkdtemp(join(tmpdir(), 'arch-ingest-test-'))
@@ -543,5 +545,253 @@ test('runArchaeologyIngest runs full mocked assembly pipeline, enriches UNESCO, 
     assert.equal(reportWritten.benchmarks.checks.allPassed, true)
   } finally {
     await rm(dir, { recursive: true, force: true })
+  }
+})
+
+test('runArchaeologyIngest with --refresh clears stale OSM area cache once and accumulates subsequent batches', async () => {
+  const dir = await createTempWorkspace()
+  try {
+    const osmCacheDir = join(dir, 'data', 'raw', 'osm', 'archaeology')
+    await mkdir(osmCacheDir, { recursive: true })
+    const cachePath = join(osmCacheDir, 'GB-areas.json')
+
+    // Pre-populate stale cache that should be cleared on refresh
+    await writeFile(
+      cachePath,
+      JSON.stringify({
+        iso2: 'GB',
+        queriedQids: ['Q9999999'],
+        areas: { Q9999999: { osmAreaHa: 99, osmType: 'way', osmId: 1 } },
+      }),
+      'utf8',
+    )
+
+    const wdSites = [
+      { id: 'Q1001', name: 'Site One', lat: 51.1, lon: -1.8 },
+      { id: 'Q1002', name: 'Site Two', lat: 51.2, lon: -1.8 },
+      { id: 'Q1003', name: 'Site Three', lat: 51.3, lon: -1.8 },
+      { id: 'Q1004', name: 'Site Four', lat: 51.4, lon: -1.8 },
+      { id: 'Q1005', name: 'Site Five', lat: 51.5, lon: -1.8 },
+    ].map((s) => ({
+      ...s,
+      country: 'United Kingdom',
+      iso2: 'gb',
+      wikipediaUrl: `https://en.wikipedia.org/wiki/${s.id}`,
+      pleiadesId: null,
+      periodQids: [],
+      periods: [],
+      cultureQids: [],
+      cultures: [],
+      classQids: ['Q839954'],
+      classes: ['archaeological site'],
+      whsIds: [],
+      areaHa: null,
+      designationQids: [],
+      designations: [],
+      sitelinks: 5,
+      parentQids: [],
+      partQids: [],
+    }))
+
+    function squareWay(id, qid, baseLat, baseLon, delta = 0.001) {
+      return {
+        type: 'way',
+        id,
+        tags: { wikidata: qid },
+        geometry: [
+          { lat: baseLat, lon: baseLon },
+          { lat: baseLat, lon: baseLon + delta },
+          { lat: baseLat + delta, lon: baseLon + delta },
+          { lat: baseLat + delta, lon: baseLon },
+          { lat: baseLat, lon: baseLon },
+        ],
+      }
+    }
+
+    const wayByQid = {
+      Q1001: squareWay(101, 'Q1001', 51.1, -1.8),
+      Q1002: squareWay(102, 'Q1002', 51.2, -1.8),
+      Q1003: squareWay(103, 'Q1003', 51.3, -1.8),
+      Q1004: squareWay(104, 'Q1004', 51.4, -1.8),
+      Q1005: squareWay(105, 'Q1005', 51.5, -1.8),
+    }
+
+    const seenRefreshFlags = []
+    await runArchaeologyIngest(
+      { countries: ['gb'], refresh: true, skipPleiades: true, enrichUnesco: false, areaBatchSize: 2 },
+      {
+        rootDir: dir,
+        logger: { log() {}, warn() {} },
+        deps: {
+          fetchWikidataArchaeologyByCountry: async ({ country }) => ({ country, sites: wdSites }),
+          fetchOsmArchaeologyForCountry: async () => [],
+          fetchOsmAreasForCountry: async (args) => {
+            seenRefreshFlags.push(args.refresh)
+            return fetchOsmAreasForCountry({
+              ...args,
+              overpassOptions: {
+                endpoints: ['https://overpass.test/api'],
+                maxAttempts: 1,
+                minIntervalMs: 0,
+                sleepImpl: async () => {},
+                fetchImpl: async (_url, init) => {
+                  const bodyText = decodeURIComponent(String(init?.body ?? ''))
+                  const elements = Object.entries(wayByQid)
+                    .filter(([qid]) => bodyText.includes(qid))
+                    .map(([, el]) => el)
+                  return {
+                    ok: true,
+                    status: 200,
+                    json: async () => ({ elements }),
+                  }
+                },
+              },
+            })
+          },
+        },
+      },
+    )
+
+    // Refresh should only be true on the first batch, then false so later batches accumulate
+    assert.deepEqual(seenRefreshFlags, [true, false, false])
+
+    const persisted = JSON.parse(await readFile(cachePath, 'utf8'))
+    assert.equal(persisted.areas.Q9999999, undefined, 'Stale pre-refresh cache entry should be cleared')
+    assert.deepEqual(persisted.queriedQids, ['Q1001', 'Q1002', 'Q1003', 'Q1004', 'Q1005'])
+    assert.deepEqual(Object.keys(persisted.areas).sort(), ['Q1001', 'Q1002', 'Q1003', 'Q1004', 'Q1005'])
+    for (const qid of ['Q1001', 'Q1002', 'Q1003', 'Q1004', 'Q1005']) {
+      assert.ok(persisted.areas[qid].osmAreaHa > 0, `Expected accumulated OSM area for ${qid}`)
+    }
+  } finally {
+    await rm(dir, { recursive: true, force: true })
+  }
+})
+
+test('enrichUnescoRows and runArchaeologyIngest preserve existing UNESCO pleiades metadata and size boost when Pleiades is skipped or fails', async () => {
+  const existingPleiades = {
+    id: '570127',
+    title: 'Asklepieion (Epidaurus)',
+    names: ['Epidauros'],
+    placeTypes: ['settlement'],
+    reprPoint: [23.0744, 37.5986],
+    connectsWith: ['Epidauros'],
+  }
+
+  const coreRows = [
+    {
+      id: '491',
+      name: 'Sanctuary of Asklepios at Epidaurus',
+      representative: { lat: 37.6, lon: 23.0805 },
+      components: [{ lat: 37.6, lon: 23.0805 }],
+    },
+  ]
+
+  const enrichmentRows = [
+    {
+      id: '491',
+      wikidataId: 'Q7698713',
+      pleiadesId: '570127',
+      pleiades: existingPleiades,
+      periods: ['Classical Greece'],
+      periodQids: ['Q843745'],
+      cultures: ['Ancient Greece'],
+      cultureQids: ['Q11772'],
+      classes: ['archaeological site'],
+      classQids: ['Q839954'],
+      areaHa: null,
+      designations: ['World Heritage Site'],
+      designationQids: ['Q9259'],
+      sitelinks: 14,
+      image: null,
+      extract: null,
+    },
+  ]
+
+  // Compare scoring with a live Pleiades index vs null pleiadesIndex
+  const liveIndex = new Map([['570127', existingPleiades]])
+  const withIndex = enrichUnescoRows({
+    enrichmentRows,
+    coreRows,
+    wikidataByQid: {},
+    componentLinksByUnescoId: {},
+    pleiadesIndex: liveIndex,
+  })
+  const withoutIndex = enrichUnescoRows({
+    enrichmentRows,
+    coreRows,
+    wikidataByQid: {},
+    componentLinksByUnescoId: {},
+    pleiadesIndex: null,
+  })
+
+  assert.equal(withoutIndex.stats.withPleiades, 1)
+  assert.deepEqual(withoutIndex.enriched[0].pleiades, existingPleiades)
+  assert.equal(withoutIndex.enriched[0].pleiadesId, '570127')
+  assert.equal(withoutIndex.enriched[0].sizeScore, withIndex.enriched[0].sizeScore)
+  assert.equal(withoutIndex.enriched[0].tier, withIndex.enriched[0].tier)
+  assert.ok(
+    withoutIndex.enriched[0].tierReasons.some((reason) => reason.includes('Pleiades')),
+    'Expected preserved Pleiades +1 size boost reason',
+  )
+
+  // Verify end-to-end with both --skip-pleiades and loadPleiadesIndex error fallback
+  for (const mode of ['skip', 'error']) {
+    const dir = await createTempWorkspace()
+    try {
+      const enrichPath = join(dir, 'public', 'data', 'sites.enrichment.json')
+      const rows = JSON.parse(await readFile(enrichPath, 'utf8'))
+      const epidaurus = rows.find((r) => r.id === '491')
+      epidaurus.pleiadesId = '570127'
+      epidaurus.pleiades = existingPleiades
+      epidaurus.classQids = ['Q839954']
+      epidaurus.classes = ['archaeological site']
+      await writeFile(enrichPath, JSON.stringify(rows), 'utf8')
+
+      await runArchaeologyIngest(
+        {
+          countries: ['gr'],
+          skipOsm: true,
+          skipPleiades: mode === 'skip',
+          enrichUnesco: true,
+        },
+        {
+          rootDir: dir,
+          logger: { log() {}, warn() {} },
+          deps: {
+            loadWikidataEnrichment: async () => ({
+              Q7698713: {
+                pleiadesId: '570127',
+                periods: ['Classical Greece'],
+                periodQids: ['Q843745'],
+                cultures: ['Ancient Greece'],
+                cultureQids: ['Q11772'],
+                classes: ['archaeological site'],
+                classQids: ['Q839954'],
+                areaHa: null,
+                designations: ['World Heritage Site'],
+                designationQids: ['Q9259'],
+                sitelinks: 14,
+                partOfQids: [],
+                hasPartQids: [],
+              },
+            }),
+            fetchUnescoComponentArchLinks: async () => ({}),
+            loadPleiadesIndex: async () => {
+              throw new Error('Simulated Pleiades download failure')
+            },
+            fetchWikidataArchaeologyByCountry: async ({ country }) => ({ country, sites: [] }),
+          },
+        },
+      )
+
+      const written = JSON.parse(await readFile(enrichPath, 'utf8'))
+      const updated = written.find((r) => r.id === '491')
+      assert.deepEqual(updated.pleiades, existingPleiades, `Mode ${mode}: should preserve row.pleiades`)
+      assert.equal(updated.pleiadesId, '570127')
+      assert.equal(updated.sizeScore, withIndex.enriched[0].sizeScore, `Mode ${mode}: should preserve Pleiades size boost`)
+      assert.equal(updated.tier, withIndex.enriched[0].tier)
+    } finally {
+      await rm(dir, { recursive: true, force: true })
+    }
   }
 })

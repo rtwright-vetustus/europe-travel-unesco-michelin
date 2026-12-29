@@ -367,22 +367,30 @@ export function enrichUnescoRows({
     const eras = mapArchaeologyEras({ periodQids, cultureQids, classQids })
 
     let pleiades = null
-    if (pleiadesIndex && pleiadesId) {
-      const joined = joinPleiadesRow(
-        {
-          id: qid ?? id,
-          name: core?.name ?? '',
-          lat: core?.representative?.lat,
-          lon: core?.representative?.lon,
-          pleiadesId,
-        },
-        pleiadesIndex,
-      )
-      pleiades = formatPleiadesForOutput(joined.pleiades)
-      if (pleiades) withPleiades += 1
-      if (joined.mismatch) {
-        mismatches.push({ ...joined.mismatch, scope: 'unesco', unescoId: id })
+    if (pleiadesIndex) {
+      if (pleiadesId) {
+        const joined = joinPleiadesRow(
+          {
+            id: qid ?? id,
+            name: core?.name ?? '',
+            lat: core?.representative?.lat,
+            lon: core?.representative?.lon,
+            pleiadesId,
+          },
+          pleiadesIndex,
+        )
+        pleiades = formatPleiadesForOutput(joined.pleiades)
+        if (pleiades) withPleiades += 1
+        if (joined.mismatch) {
+          mismatches.push({ ...joined.mismatch, scope: 'unesco', unescoId: id })
+        }
       }
+    } else if (
+      row.pleiades &&
+      (!pleiadesId || String(row.pleiades.id) === String(pleiadesId))
+    ) {
+      pleiades = formatPleiadesForOutput(row.pleiades)
+      if (pleiades) withPleiades += 1
     }
 
     const isSerialWhs = (core?.components?.length ?? 0) > 1
@@ -1024,8 +1032,13 @@ export async function runArchaeologyIngest(
       }
 
       if (missingAreaQids.length > 0) {
-        const batches = chunk(missingAreaQids, DEFAULT_AREA_BATCH_SIZE)
+        const areaBatchSize =
+          Number.isInteger(options.areaBatchSize) && options.areaBatchSize > 0
+            ? options.areaBatchSize
+            : DEFAULT_AREA_BATCH_SIZE
+        const batches = chunk(missingAreaQids, areaBatchSize)
         let countryAreasFound = 0
+        let resetAreaCache = refresh
         for (let b = 0; b < batches.length; b += 1) {
           try {
             const areaMap = await fetchOsmAreasForCountryImpl({
@@ -1033,10 +1046,11 @@ export async function runArchaeologyIngest(
               country: country.name,
               qids: batches[b],
               cacheDir: osmCacheDir,
-              refresh,
-              batchSize: DEFAULT_AREA_BATCH_SIZE,
+              refresh: resetAreaCache,
+              batchSize: areaBatchSize,
               overpassOptions,
             })
+            resetAreaCache = false
             for (const [qid, geom] of Object.entries(areaMap ?? {})) {
               if (isBetterOsmGeometry(osmGeometryByQid[qid], geom)) {
                 osmGeometryByQid[qid] = geom
