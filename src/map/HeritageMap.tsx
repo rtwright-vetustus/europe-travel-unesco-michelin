@@ -1216,21 +1216,27 @@ export function HeritageMap({
       })
 
       const selectedGarage = garagesRef.current.find((garage) => garage.id === selectedGarageId)
-      if (selectedGarage?.mapped) {
-        const target = computeGarageFraming(selectedGarage)
-        if (target) {
-          fittedViewRef.current = view
-          fittedSelectionRef.current = `garage:${selectedGarage.id}`
-          cameraHoldRef.current = false
-          map.fitBounds(
-            [
-              [target.bounds.west, target.bounds.south],
-              [target.bounds.east, target.bounds.north],
-            ],
-            { padding, maxZoom: target.maxZoom, duration },
-          )
-          return
+      if (selectedGarage) {
+        if (selectedGarage.mapped) {
+          const target = computeGarageFraming(selectedGarage)
+          if (target) {
+            fittedViewRef.current = view
+            fittedSelectionRef.current = `garage:${selectedGarage.id}`
+            cameraHoldRef.current = false
+            map.fitBounds(
+              [
+                [target.bounds.west, target.bounds.south],
+                [target.bounds.east, target.bounds.north],
+              ],
+              { padding, maxZoom: target.maxZoom, duration },
+            )
+            return
+          }
         }
+        fittedViewRef.current = view
+        fittedSelectionRef.current = `garage:${selectedGarage.id}`
+        cameraHoldRef.current = true
+        return
       }
 
       const selectedRoad = roadsRef.current.find((road) => road.id === selectedRoadId)
@@ -1358,7 +1364,7 @@ export function HeritageMap({
         return
       }
 
-      if (activeDataset === 'garages') {
+      if (activeDataset === 'garages' && !selectedGarageId) {
         const mappedGarages = garagesRef.current.filter(
           (garage) => garage.mapped && garage.lat != null && garage.lon != null,
         )

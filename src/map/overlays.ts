@@ -426,8 +426,10 @@ export function selectedLabelCollection(
 
   if (selectedRoadId) {
     const road = roads.find((item) => item.id === selectedRoadId)
-    const point = road?.representative ?? road?.start ?? road?.end ?? null
-    if (road && point) {
+    const point = [road?.representative, road?.start, road?.end].find(
+      (candidate) => candidate && Number.isFinite(candidate.lat) && Number.isFinite(candidate.lon),
+    ) ?? null
+    if (road && point && Number.isFinite(point.lat) && Number.isFinite(point.lon)) {
       features.push({
         type: 'Feature',
         geometry: { type: 'Point', coordinates: [point.lon, point.lat] },

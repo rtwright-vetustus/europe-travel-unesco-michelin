@@ -13,7 +13,7 @@ import {
 } from '../src/data/filters.ts'
 import { garagePlaceKey } from '../src/data/placeKeys.ts'
 import { mapClickPriority } from '../src/map/clickPriority.ts'
-import { garageCollection } from '../src/map/overlays.ts'
+import { garageCollection, selectedLabelCollection } from '../src/map/overlays.ts'
 import { GARAGE_COLOR } from '../src/map/symbols.ts'
 import { sanitizeTravelState } from '../server/trips-handler.mjs'
 
@@ -525,4 +525,33 @@ test('trip keys and server sanitizer keep Garage stops', () => {
     ],
   })
   assert.equal(cityOnly.trips[0].stops[0].locationPrecision, 'city-only')
+})
+
+test('selected road labels skip non-finite coordinates', () => {
+  const road = {
+    id: 'null-pass',
+    name: 'Null Pass',
+    representative: { lat: null, lon: null },
+    start: { name: 'A', lat: null, lon: 8.1 },
+    end: { name: 'B', lat: 46.2, lon: null },
+  }
+  const empty = selectedLabelCollection([], '', null, [], '', [], '', [road], 'null-pass')
+  assert.equal(empty.features.length, 0)
+
+  const fallback = selectedLabelCollection(
+    [],
+    '',
+    null,
+    [],
+    '',
+    [],
+    '',
+    [{
+      ...road,
+      start: { name: 'A', lat: 46.1, lon: 8.1 },
+    }],
+    'null-pass',
+  )
+  assert.equal(fallback.features.length, 1)
+  assert.deepEqual(fallback.features[0].geometry.coordinates, [8.1, 46.1])
 })
