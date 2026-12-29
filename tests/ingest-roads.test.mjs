@@ -406,6 +406,15 @@ test('toAppRoad keeps extras unranked with list extra', () => {
   const missingRank = toAppRoad({ id: 'missing-rank', name: 'Missing rank', sheet: 'Top 100' })
   assert.equal(missingRank.rank, 0)
   assert.equal(missingRank.list, 'top100')
+  const viaOnly = toAppRoad({
+    id: 'via-only-pass',
+    name: 'Via-only Pass',
+    start: { name: 'Start', lat: null, lon: null },
+    end: { name: 'End', lat: null, lon: null },
+    via: [{ name: 'Pass', lat: 46.5286, lon: 10.453 }],
+    mapped: false,
+  })
+  assert.deepEqual(viaOnly.representative, { lat: 46.5286, lon: 10.453 })
 })
 
 test('extras file stores unranked Europe coverage roads with season flags', async () => {

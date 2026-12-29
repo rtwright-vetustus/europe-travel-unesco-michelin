@@ -540,6 +540,28 @@ test('unmapped road with a finite via still frames around that via', () => {
   assert.ok(framing.bounds.south < via.lat && via.lat < framing.bounds.north)
 })
 
+test('selected label uses a finite via when start, end, and representative are missing', () => {
+  const via = { name: 'Passo dello Stelvio', lat: 46.5286, lon: 10.453 }
+  const road = {
+    ...sampleRoad,
+    id: 'stelvio-pass',
+    name: 'Stelvio Pass',
+    mapped: false,
+    start: { name: 'Prato allo Stelvio', lat: null, lon: null },
+    end: { name: 'Bormio', lat: null, lon: null },
+    via: [via],
+    routePoints: [],
+    representative: null,
+  }
+  const labeled = selectedLabelCollection([], '', null, [], '', [], '', [road], 'stelvio-pass')
+  assert.equal(labeled.features.length, 1)
+  assert.equal(labeled.features[0].properties?.id, 'stelvio-pass')
+  assert.deepEqual(labeled.features[0].geometry, {
+    type: 'Point',
+    coordinates: [10.453, 46.5286],
+  })
+})
+
 test('missing road overlay collections stay empty and do not throw', () => {
   assert.deepEqual(roadLineCollection([], { type: 'FeatureCollection', features: [] }, ''), {
     type: 'FeatureCollection',

@@ -383,9 +383,13 @@ export function selectedLabelCollection(
 
   if (selectedRoadId) {
     const road = roads.find((item) => item.id === selectedRoadId)
-    const point = [road?.representative, road?.start, road?.end].find(
-      (item) => item && Number.isFinite(item.lat) && Number.isFinite(item.lon),
-    )
+    const point = [
+      road?.representative,
+      road?.start,
+      road?.end,
+      ...(road?.via ?? []),
+      ...(road?.routePoints ?? []),
+    ].find((item) => item && Number.isFinite(item.lat) && Number.isFinite(item.lon))
     if (road && point) {
       features.push({
         type: 'Feature',

@@ -852,11 +852,10 @@ export default function App() {
           ? selectedPark.representative
           : selectedArchaeology
             ? { lat: selectedArchaeology.lat, lon: selectedArchaeology.lon }
-            : selectedRoad?.representative
-              ? selectedRoad.representative
-              : selectedRoad?.start
-                ? selectedRoad.start
-                : null
+            : selectedRoad
+              ? [selectedRoad.representative, selectedRoad.start, selectedRoad.end, ...(selectedRoad.via ?? []), ...(selectedRoad.routePoints ?? [])]
+                  .find((point) => point && Number.isFinite(point.lat) && Number.isFinite(point.lon)) ?? null
+              : null
     if (point && Number.isFinite(point.lat) && Number.isFinite(point.lon)) {
       setArea({
         lat: point.lat as number,

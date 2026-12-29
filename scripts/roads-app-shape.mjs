@@ -75,16 +75,19 @@ export function toAppRoad(record, geometry = null) {
   const evidence = text(record.evidence)
   const sheet = text(record.sheet)
   const lengthBasis = text(record.lengthBasis)
-  const representative = finitePoint(record.representative)
-    || finitePoint(record.start)
-    || finitePoint(record.end)
-    || finitePoint(record.coordinates)
   const routePoints = Array.isArray(record.routePoints) && record.routePoints.length
     ? record.routePoints
         .map((point) => finitePoint(point))
         .filter(Boolean)
         .map(({ lat, lon }) => ({ lat, lon }))
     : sampleRoutePoints(geometry)
+  const representative = finitePoint(record.representative)
+    || finitePoint(record.start)
+    || finitePoint(record.end)
+    || finitePoint(record.coordinates)
+    || viaSource.map((point) => finitePoint(point)).find(Boolean)
+    || routePoints[0]
+    || null
 
   const list = record.list === 'extra'
     ? 'extra'
