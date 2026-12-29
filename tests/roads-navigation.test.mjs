@@ -124,6 +124,19 @@ test('mapped roads export a GPX track and unmapped roads export a sparse route',
   assert.doesNotMatch(route.gpx, /<trk>/)
 })
 
+test('legacy vias records keep required passes in Maps URLs and sparse GPX routes', () => {
+  const legacySnow = {
+    ...snow,
+    via: undefined,
+    vias: snow.via,
+  }
+  const asset = buildNavigationAsset([legacySnow], { type: 'FeatureCollection', features: [] })
+  assert.match(asset.roads[0].mapsUrl, /waypoints=56.8128883%2C-3.4606752/)
+  assert.equal((asset.roads[0].mapsUrl.match(/%7C/g) || []).length, 4)
+  assert.match(asset.roads[0].gpx, /<name>Glenshee<\/name>/)
+  assert.match(asset.roads[0].gpx, /<name>Tomintoul<\/name>/)
+})
+
 test('loop navigation uses the ingest loop points', () => {
   const asset = buildNavigationAsset([sella], {
     type: 'FeatureCollection',
@@ -184,4 +197,37 @@ test('private roads API serves navigation and GPX without exposing scores', asyn
   )
   assert.match(routeRes.text(), /<rtept /)
   assert.doesNotMatch(routeRes.text(), /<trk>/)
+})
+
+test('navigation rebuild from legacy vias records keeps passes when navigation.json is absent', async () => {
+  const store = createMemoryPrivateStore({
+    'roads/core.json': [{
+      ...snow,
+      via: undefined,
+      vias: snow.via,
+    }],
+    'roads/lines.geojson': { type: 'FeatureCollection', features: [] },
+  })
+  const handler = createRoadsHandler({
+    env: { PRIVATE_API_TOKEN: 'roads-token' },
+    store,
+    allowLocalDev: false,
+  })
+
+  const navRes = makeRes()
+  await handler(
+    makeReq({ url: '/api/roads/navigation', headers: { authorization: 'Bearer roads-token' } }),
+    navRes,
+  )
+  assert.equal(navRes.statusCode, 200)
+  assert.match(navRes.json().roads[0].mapsUrl, /waypoints=56.8128883%2C-3.4606752/)
+  assert.equal(navRes.json().roads[0].gpxKind, 'route')
+
+  const gpxRes = makeRes()
+  await handler(
+    makeReq({ url: '/api/roads/gpx?id=a93-a939-snow-roads', headers: { authorization: 'Bearer roads-token' } }),
+    gpxRes,
+  )
+  assert.equal(gpxRes.statusCode, 200)
+  assert.match(gpxRes.text(), /<name>Glenshee<\/name>/)
 })

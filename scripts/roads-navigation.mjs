@@ -51,7 +51,8 @@ export function lineCoordinates(geometry) {
 export function roadWaypoints(road) {
   const start = namedPoint(road?.start)
   const end = namedPoint(road?.end)
-  const via = Array.isArray(road?.via) ? road.via.map(namedPoint).filter(Boolean) : []
+  const viaSource = Array.isArray(road?.via) ? road.via : Array.isArray(road?.vias) ? road.vias : []
+  const via = viaSource.map(namedPoint).filter(Boolean)
   return { start, via, end }
 }
 

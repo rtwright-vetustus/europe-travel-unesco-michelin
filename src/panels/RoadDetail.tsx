@@ -52,8 +52,12 @@ async function downloadRoadGpx(road: Road) {
   const link = document.createElement('a')
   link.href = href
   link.download = `${road.id}.gpx`
+  document.body.appendChild(link)
   link.click()
-  URL.revokeObjectURL(href)
+  link.remove()
+  window.setTimeout(() => {
+    URL.revokeObjectURL(href)
+  }, 2000)
 }
 
 export function RoadDetail({ road, roads, navigation = null, mobile = false, onClose, onSelectRoad }: Props) {
@@ -74,7 +78,7 @@ export function RoadDetail({ road, roads, navigation = null, mobile = false, onC
   const mobileMapsUrl = navigation?.mapsUrlMobile || roadDirectionsUrl(road, { mobile: true })
   const showBothMaps = Boolean(navigation?.mobileSafe || (fullMapsUrl && mobileMapsUrl && fullMapsUrl !== mobileMapsUrl))
   const route = [road.startName, ...(road.viaNames ?? []), road.endName].filter(Boolean).join(' → ')
-  const gpxKind = navigation?.gpxKind || (road.mapped ? 'track' : 'route')
+  const gpxKind = navigation?.gpxKind ?? null
 
   return (
     <article className="detail-body">
@@ -135,20 +139,24 @@ export function RoadDetail({ road, roads, navigation = null, mobile = false, onC
             <p className="meta">A mobile browser keeps at most 3 vias. The fuller link keeps every via.</p>
           </>
         )}
-        <p>
-          <button
-            type="button"
-            onClick={() => {
-              setDownloadError('')
-              setDownloading(true)
-              downloadRoadGpx(road)
-                .catch((error: Error) => setDownloadError(error.message))
-                .finally(() => setDownloading(false))
-            }}
-          >
-            {downloading ? 'Downloading GPX…' : gpxKind === 'track' ? 'Download GPX track' : 'Download GPX route'}
-          </button>
-        </p>
+        {gpxKind ? (
+          <p>
+            <button
+              type="button"
+              onClick={() => {
+                setDownloadError('')
+                setDownloading(true)
+                downloadRoadGpx(road)
+                  .catch((error: Error) => setDownloadError(error.message))
+                  .finally(() => setDownloading(false))
+              }}
+            >
+              {downloading ? 'Downloading GPX…' : gpxKind === 'track' ? 'Download GPX track' : 'Download GPX route'}
+            </button>
+          </p>
+        ) : (
+          <p className="meta">No GPX file is stored for this road.</p>
+        )}
         {gpxKind === 'route' && (
           <p className="meta">This GPX is a sparse route of the named points, not the road line.</p>
         )}
