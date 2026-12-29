@@ -1,8 +1,8 @@
 import { dirname, join } from 'node:path'
-import { fileURLToPath } from 'node:url'
+import { fileURLToPath, pathToFileURL } from 'node:url'
 import { GARAGE_SEED } from './garages-seed.mjs'
 import { ensureDir, writeJson } from './sources/http.mjs'
-import { garageHitNearPoint, searchGaragePlace, searchGarageStreetAddress, searchGarageTown } from './sources/garage-nominatim.mjs'
+import { garageHitMatchesHouseNumber, garageHitNearPoint, searchGaragePlace, searchGarageStreetAddress, searchGarageTown } from './sources/garage-nominatim.mjs'
 
 const ROOT_DIR = join(dirname(fileURLToPath(import.meta.url)), '..')
 const CACHE_DIR = join(ROOT_DIR, 'data', 'raw', 'garages')
@@ -36,8 +36,8 @@ function seedQuery(seed) {
   return [seed.name, seed.street, seed.district, seedPlace(seed), seed.country].filter(Boolean).join(', ')
 }
 
-async function townFallback(seed, refresh) {
-  return searchGarageTown({
+async function townFallback(seed, refresh, searchTown = searchGarageTown) {
+  return searchTown({
     city: seed.city,
     state: seed.state || '',
     country: seed.country,
@@ -70,9 +70,18 @@ async function snapConfirmedToStreetAddress(seed, geo, refresh) {
   }
 }
 
-async function geocodeSeed(seed, refresh) {
+const DEFAULT_LOOKUPS = {
+  searchGaragePlace,
+  searchGarageStreetAddress,
+  searchGarageTown,
+}
+
+export async function geocodeSeed(seed, refresh, lookups = DEFAULT_LOOKUPS) {
+  const searchPlace = lookups.searchGaragePlace || searchGaragePlace
+  const searchStreetAddress = lookups.searchGarageStreetAddress || searchGarageStreetAddress
+  const searchTown = lookups.searchGarageTown || searchGarageTown
   const query = seedQuery(seed)
-  const business = await searchGaragePlace({
+  const business = await searchPlace({
     query,
     countryCodes: [seed.countryCode],
     countryNames: seed.countryNames,
@@ -91,7 +100,7 @@ async function geocodeSeed(seed, refresh) {
 
   if (seed.street) {
     const streetQuery = ['Porsche', seed.street, seedPlace(seed), seed.country].filter(Boolean).join(', ')
-    const streetHit = await searchGaragePlace({
+    const streetHit = await searchPlace({
       query: streetQuery,
       countryCodes: [seed.countryCode],
       countryNames: seed.countryNames,
@@ -108,15 +117,43 @@ async function geocodeSeed(seed, refresh) {
     }
   }
 
+  if (seed.street && seed.housenumber) {
+    const streetPoint = await searchStreetAddress({
+      street: seed.street,
+      housenumber: seed.housenumber,
+      city: seed.city,
+      state: seed.state || '',
+      country: seed.country,
+      countryCodes: [seed.countryCode],
+      countryNames: seed.countryNames,
+      cacheDir: CACHE_DIR,
+      refresh,
+    })
+    if (
+      streetPoint.ok &&
+      garageHitMatchesHouseNumber({ display_name: streetPoint.displayName || '' }, seed.housenumber)
+    ) {
+      return {
+        geo: {
+          ...streetPoint,
+          precision: 'confirmed',
+          cityMatch: true,
+        },
+        fallback: false,
+        mismatch: false,
+      }
+    }
+  }
+
   if (business.countryMismatch && !business.ok) {
-    const town = await townFallback(seed, refresh)
+    const town = await townFallback(seed, refresh, searchTown)
     if (town.ok && town.cityMatch) {
       return { geo: { ...town, precision: 'city-only' }, fallback: true, mismatch: false }
     }
     return { geo: business, fallback: false, mismatch: true }
   }
 
-  const town = await townFallback(seed, refresh)
+  const town = await townFallback(seed, refresh, searchTown)
   if (business.ok && business.businessMatch && business.listingMatch !== false && town.ok && town.cityMatch && garageHitNearPoint(business, town)) {
     return { geo: await snapConfirmedToStreetAddress(seed, { ...business, precision: 'confirmed', cityMatch: true }, refresh), fallback: false, mismatch: false }
   }
@@ -196,7 +233,10 @@ async function main() {
   )
 }
 
-main().catch((error) => {
-  console.error(error)
-  process.exitCode = 1
-})
+const isDirectRun = Boolean(process.argv[1]) && import.meta.url === pathToFileURL(process.argv[1]).href
+if (isDirectRun) {
+  main().catch((error) => {
+    console.error(error)
+    process.exitCode = 1
+  })
+}

@@ -26,6 +26,7 @@ import {
   computeArchaeologyFraming,
   computeGarageFraming,
   computeMapPadding,
+  shouldReframeFilteredGaragesOnResize,
   computeParkFraming,
   computeRoadFraming,
   computeSiteFraming,
@@ -107,6 +108,7 @@ type Props = {
   selectedRoadId?: string
   garages?: Garage[]
   selectedGarageId?: string
+  garageListFiltered?: boolean
   activeDataset: Dataset
   showSites: boolean
   showParks: boolean
@@ -204,6 +206,7 @@ export function HeritageMap({
   selectedRoadId = '',
   garages = [],
   selectedGarageId = '',
+  garageListFiltered = false,
   activeDataset,
   showSites,
   showParks,
@@ -1529,7 +1532,14 @@ export function HeritageMap({
       const container = map.getContainer()
       setContainerSize({ width: container.clientWidth, height: container.clientHeight })
       if (cameraHoldRef.current || pickRef.current || measuringRef.current) return
-      fitCurrentView(0)
+      fitCurrentView(
+        0,
+        shouldReframeFilteredGaragesOnResize({
+          activeDataset,
+          selectedGarageId,
+          garageListFiltered,
+        }),
+      )
     }
 
     let width = map.getContainer().clientWidth
@@ -1555,6 +1565,7 @@ export function HeritageMap({
     selectedArchaeologyId,
     selectedRoadId,
     selectedGarageId,
+    garageListFiltered,
     fitSites,
     parks,
     archaeology,

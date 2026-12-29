@@ -15,7 +15,8 @@ import {
 import { garagePlaceKey } from '../src/data/placeKeys.ts'
 import { mapClickPriority } from '../src/map/clickPriority.ts'
 import { uniqueGarageHitIds } from '../src/map/garageHits.ts'
-import { computeGarageFraming } from '../src/map/framing.ts'
+import { computeGarageFraming, garageListIsFiltered, shouldReframeFilteredGaragesOnResize } from '../src/map/framing.ts'
+import { geocodeSeed } from '../scripts/ingest-garages.mjs'
 import { garageCollection, selectedLabelCollection } from '../src/map/overlays.ts'
 import { GARAGE_COLOR } from '../src/map/symbols.ts'
 import { sanitizeTravelState } from '../server/trips-handler.mjs'
@@ -963,6 +964,98 @@ test('single garage framing uses a non-zero locator box', () => {
 test('garage click priority wins in the Garages dataset and stays last otherwise', () => {
   assert.deepEqual(mapClickPriority('garages'), ['garages', 'sites', 'archaeology', 'parks', 'roads'])
   assert.equal(mapClickPriority('sites').at(-1), 'garages')
+})
+
+test('filtered garage resize reframes remaining mapped garages', () => {
+  assert.equal(garageListIsFiltered({ garageQ: '9FF', garageCountry: '', garageKind: 'all' }), true)
+  assert.equal(garageListIsFiltered({ garageQ: '', garageCountry: 'Germany', garageKind: 'all' }), true)
+  assert.equal(garageListIsFiltered({ garageQ: '', garageCountry: '', garageKind: 'specialist' }), true)
+  assert.equal(garageListIsFiltered({ garageQ: '', garageCountry: '', garageKind: 'all' }), false)
+  assert.equal(
+    shouldReframeFilteredGaragesOnResize({
+      activeDataset: 'garages',
+      selectedGarageId: '',
+      garageListFiltered: true,
+    }),
+    true,
+  )
+  assert.equal(
+    shouldReframeFilteredGaragesOnResize({
+      activeDataset: 'garages',
+      selectedGarageId: '',
+      garageListFiltered: false,
+    }),
+    false,
+  )
+  assert.equal(
+    shouldReframeFilteredGaragesOnResize({
+      activeDataset: 'garages',
+      selectedGarageId: '9ff',
+      garageListFiltered: true,
+    }),
+    false,
+  )
+})
+
+test('failed business match still confirms a house-number street lookup', async () => {
+  const seed = {
+    id: 'porsche-leipzig',
+    name: 'Porsche Leipzig',
+    city: 'Leipzig',
+    street: 'Porschestraße',
+    housenumber: '1',
+    country: 'Germany',
+    countryCode: 'de',
+    countryNames: ['Germany'],
+  }
+  const result = await geocodeSeed(seed, false, {
+    searchGaragePlace: async () => ({ ok: false, reason: 'no business hit' }),
+    searchGarageStreetAddress: async () => ({
+      ok: true,
+      streetAddress: true,
+      lat: 51.4098794,
+      lon: 12.2953368,
+      displayName: 'Porschestraße 1, Leipzig, Germany',
+    }),
+    searchGarageTown: async () => ({
+      ok: true,
+      cityMatch: true,
+      lat: 51.34,
+      lon: 12.37,
+      displayName: 'Leipzig, Germany',
+    }),
+  })
+  assert.equal(result.geo.precision, 'confirmed')
+  assert.equal(result.geo.lat, 51.4098794)
+  assert.equal(result.geo.lon, 12.2953368)
+})
+
+test('failed street-address lookup stays city-only', async () => {
+  const seed = {
+    id: 'porsche-centre-perth',
+    name: 'Porsche Centre Perth',
+    city: 'Perth',
+    street: 'Scarborough Beach Road',
+    housenumber: '460',
+    district: 'Osborne Park',
+    country: 'Australia',
+    countryCode: 'au',
+    countryNames: ['Australia'],
+  }
+  const result = await geocodeSeed(seed, false, {
+    searchGaragePlace: async () => ({ ok: false, reason: 'no business hit' }),
+    searchGarageStreetAddress: async () => ({ ok: false, streetAddress: true, reason: 'no street address hit' }),
+    searchGarageTown: async () => ({
+      ok: true,
+      cityMatch: true,
+      lat: -31.9558967,
+      lon: 115.8605784,
+      displayName: 'Perth, Western Australia, Australia',
+    }),
+  })
+  assert.equal(result.geo.precision, 'city-only')
+  assert.equal(result.geo.lat, -31.9558967)
+  assert.equal(result.geo.lon, 115.8605784)
 })
 
 test('stacked garage map hits keep every unique listing id', () => {

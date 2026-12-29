@@ -1522,6 +1522,7 @@ export default function App() {
             selectedRoadId={filters.road}
             garages={mapGarages}
             selectedGarageId={filters.garage}
+            garageListFiltered={Boolean(filters.garageQ || filters.garageCountry || filters.garageKind !== 'all')}
             activeDataset={dataset}
             showSites={showSiteLayers}
             showParks={area ? filters.parkLayer : showParkLayers}

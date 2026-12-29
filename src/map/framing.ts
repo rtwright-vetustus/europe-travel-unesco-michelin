@@ -436,6 +436,26 @@ export function computeArchaeologyFraming(
   }
 }
 
+export function garageListIsFiltered(filters: {
+  garageQ?: string
+  garageCountry?: string
+  garageKind?: string
+}): boolean {
+  return Boolean(
+    filters.garageQ?.trim() ||
+      filters.garageCountry ||
+      (filters.garageKind && filters.garageKind !== 'all'),
+  )
+}
+
+export function shouldReframeFilteredGaragesOnResize(options: {
+  activeDataset: string
+  selectedGarageId?: string
+  garageListFiltered: boolean
+}): boolean {
+  return options.activeDataset === 'garages' && !options.selectedGarageId && options.garageListFiltered
+}
+
 export function computeGarageFraming(
   garage: Pick<Garage, 'lat' | 'lon' | 'coordinatePrecision'>,
 ): CameraTarget | null {
