@@ -159,6 +159,39 @@ export function garageHitMatchesCity(hit, city) {
   return (CITY_NATIVE_ALIASES[expected] || []).some((alias) => raw.includes(alias))
 }
 
+function hitRegionValues(hit) {
+  return [
+    hit?.address?.state,
+    hit?.address?.county,
+    hit?.address?.region,
+    hit?.address?.province,
+    hit?.address?.state_district,
+  ].map((value) => normalizeText(value)).filter(Boolean)
+}
+
+function regionMatchesExpected(region, expected) {
+  return region === expected || poiHasToken(region, expected)
+}
+
+function displayNameParts(hit) {
+  return String(hit?.display_name || '')
+    .split(',')
+    .map((part) => normalizeText(part))
+    .filter(Boolean)
+}
+
+export function garageHitMatchesState(hit, state) {
+  const expected = normalizeText(state)
+  if (!expected) return true
+  const regions = hitRegionValues(hit)
+  const displayParts = displayNameParts(hit)
+  if (regions.some((region) => regionMatchesExpected(region, expected))) return true
+  if (displayParts.some((part) => regionMatchesExpected(part, expected))) return true
+  if (regions.length) return false
+  if (displayParts.length >= 3) return false
+  return true
+}
+
 function haversineKm(a, b) {
   const toRad = (value) => (value * Math.PI) / 180
   const dLat = toRad(b.lat - a.lat)
@@ -325,6 +358,7 @@ export function pickGarageNominatimHit(hits, expected) {
         )
       )
       && !isTownCentroidHit(hit)
+      && garageHitMatchesState(hit, expected?.state)
     ))
     const listingRequired = Boolean(expected.street || expected.district)
     const listingHits = listingRequired
@@ -340,14 +374,20 @@ export function pickGarageNominatimHit(hits, expected) {
       return [...confirmableHits].sort((a, b) => garageHitScore(b, expected) - garageHitScore(a, expected))[0]
     }
     const townHits = list.filter((hit) => (
-      isTownCentroidHit(hit) && (!expected?.city || garageHitMatchesCity(hit, expected.city))
+      isTownCentroidHit(hit)
+      && (!expected?.city || garageHitMatchesCity(hit, expected.city))
+      && garageHitMatchesState(hit, expected?.state)
     ))
     if (townHits.length) {
       return [...townHits].sort((a, b) => garageHitScore(b, expected) - garageHitScore(a, expected))[0]
     }
     return null
   }
-  const townHits = list.filter((hit) => isTownCentroidHit(hit) && (!expected?.city || garageHitMatchesCity(hit, expected.city)))
+  const townHits = list.filter((hit) => (
+    isTownCentroidHit(hit)
+    && (!expected?.city || garageHitMatchesCity(hit, expected.city))
+    && garageHitMatchesState(hit, expected?.state)
+  ))
   if (townHits.length) {
     return [...townHits].sort((a, b) => garageHitScore(b, expected) - garageHitScore(a, expected))[0]
   }
@@ -389,6 +429,8 @@ export function photonFeatureToHit(feature) {
       country,
       country_code: countryCode,
       city,
+      state: props.state || '',
+      county: props.county || '',
       street: props.street || '',
       road: props.street || '',
       house_number: props.housenumber || props.house_number || '',
@@ -500,7 +542,7 @@ function placeFromHits(hits, source, expected, query) {
       candidates: candidateSummary(countryHits),
     }
   }
-  const cityMatch = garageHitMatchesCity(picked, expected.city)
+  const cityMatch = garageHitMatchesCity(picked, expected.city) && garageHitMatchesState(picked, expected.state)
   const listingMatch = garageHitMatchesListingPlace(picked, expected)
   const businessMatch = Boolean(
     expected.businessName
@@ -560,6 +602,7 @@ export async function searchGaragePlace({
   limit = 8,
   businessName = '',
   city = '',
+  state = '',
   street = '',
   district = '',
   preferCountryCode = '',
@@ -576,7 +619,7 @@ export async function searchGaragePlace({
   const key = searchCacheKey(trimmed, countryCodes)
   if (!refresh && cache[key]) return cache[key]
 
-  const expected = { countryCodes, countryNames, businessName, city, street, district, preferCountryCode }
+  const expected = { countryCodes, countryNames, businessName, city, state, street, district, preferCountryCode }
   const nominatim = await nominatimSearch(trimmed, countryCodes, limit)
   const nominatimPlace = nominatim ? placeFromHits(nominatim.hits, nominatim.source, expected, trimmed) : null
   const nominatimReady = businessName
@@ -638,11 +681,13 @@ export async function searchGarageTown({
     refresh,
     businessName: '',
     city,
+    state,
     preferCountryCode: countryCodes[0] || '',
   })
 }
 
 function garageStreetAddressMatchesPlace(hit, expected) {
+  if (!garageHitMatchesState(hit, expected?.state)) return false
   if (garageHitMatchesCity(hit, expected.city)) return true
   if (!expected?.district) return false
   return garageHitMatchesCity(hit, expected.district) || garageHitMatchesListingPlace(hit, { district: expected.district })
@@ -696,7 +741,7 @@ export async function searchGarageStreetAddress({
 
   const searchNominatim = lookups.nominatimSearch || nominatimSearch
   const searchPhoton = lookups.photonSearch || photonSearch
-  const expected = { countryCodes, countryNames, city, street, district }
+  const expected = { countryCodes, countryNames, city, state, street, district }
   const nominatim = await searchNominatim(query, countryCodes, 5)
   const nominatimMatch = pickGarageStreetAddressHit(nominatim?.hits || [], expected, housenumber)
   if (nominatimMatch) {

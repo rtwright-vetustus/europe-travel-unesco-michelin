@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { pickGarageNominatimHit, garageHitMatchesBusiness, garageHitMatchesCity, garageHitMatchesHouseNumber, garageHitMatchesListingPlace, garageHitNearPoint, photonFeatureToHit, preferGarageGeocodePlace, searchGarageStreetAddress } from '../scripts/sources/garage-nominatim.mjs'
+import { pickGarageNominatimHit, garageHitMatchesBusiness, garageHitMatchesCity, garageHitMatchesHouseNumber, garageHitMatchesListingPlace, garageHitMatchesState, garageHitNearPoint, photonFeatureToHit, preferGarageGeocodePlace, searchGarageStreetAddress } from '../scripts/sources/garage-nominatim.mjs'
 import { pickNominatimHit } from '../scripts/sources/nominatim.mjs'
 import { garagesInArea } from '../src/data/area.ts'
 import { applyGarageFilters, isGarageInView, uniqueGarageCountries } from '../src/data/garageFilters.ts'
@@ -163,6 +163,154 @@ test('Photon features convert to picker hits and keep a shop match over a town c
   assert.equal(shop.class, 'shop')
   assert.equal(picked.name, 'Porsche Centre Brussels')
   assert.equal(garageHitMatchesBusiness(picked, 'Porsche Centre Brussels', 'Drogenbos'), true)
+})
+
+test('garage picker rejects a same-name city in another state', () => {
+  const ohioCleveland = {
+    display_name: 'Cleveland, Cuyahoga County, Ohio, United States',
+    name: 'Cleveland',
+    class: 'place',
+    type: 'city',
+    addresstype: 'city',
+    importance: 0.7,
+    lat: '41.4993200',
+    lon: '-81.6943605',
+    address: {
+      city: 'Cleveland',
+      county: 'Cuyahoga County',
+      state: 'Ohio',
+      country: 'United States',
+      country_code: 'us',
+    },
+  }
+  const georgiaCleveland = {
+    display_name: 'Cleveland, White County, Georgia, United States',
+    name: 'Cleveland',
+    class: 'place',
+    type: 'city',
+    addresstype: 'city',
+    importance: 0.4,
+    lat: '34.5972449',
+    lon: '-83.7633058',
+    address: {
+      city: 'Cleveland',
+      county: 'White County',
+      state: 'Georgia',
+      country: 'United States',
+      country_code: 'us',
+    },
+  }
+  const arkansasSherwood = {
+    display_name: 'Sherwood, Pulaski County, Arkansas, United States',
+    name: 'Sherwood',
+    class: 'place',
+    type: 'city',
+    addresstype: 'city',
+    importance: 0.5,
+    lat: '34.8150900',
+    lon: '-92.2243200',
+    address: {
+      city: 'Sherwood',
+      county: 'Pulaski County',
+      state: 'Arkansas',
+      country: 'United States',
+      country_code: 'us',
+    },
+  }
+  const photonOhio = photonFeatureToHit({
+    geometry: { coordinates: [-81.6943605, 41.4993200] },
+    properties: {
+      name: 'Cleveland',
+      osm_key: 'place',
+      osm_value: 'city',
+      type: 'city',
+      city: 'Cleveland',
+      state: 'Ohio',
+      country: 'United States',
+      countrycode: 'US',
+    },
+  })
+  const photonOhioDisplayOnly = {
+    display_name: 'Cleveland, Ohio, United States',
+    name: 'Cleveland',
+    class: 'place',
+    type: 'city',
+    addresstype: 'city',
+    lat: '41.4993200',
+    lon: '-81.6943605',
+    address: { city: 'Cleveland', country: 'United States', country_code: 'us' },
+  }
+  const hertfordshireCounty = {
+    display_name: 'Long Marston, Hertfordshire, England, United Kingdom',
+    name: 'Long Marston',
+    class: 'place',
+    type: 'village',
+    addresstype: 'village',
+    importance: 0.4,
+    lat: '51.8320612',
+    lon: '-0.6979292',
+    address: {
+      village: 'Long Marston',
+      county: 'Hertfordshire',
+      state: 'England',
+      country: 'United Kingdom',
+      country_code: 'gb',
+    },
+  }
+  const hertfordshireDisplayOnly = {
+    display_name: 'Long Marston, Hertfordshire, United Kingdom',
+    name: 'Long Marston',
+    class: 'place',
+    type: 'village',
+    addresstype: 'village',
+    lat: '51.8320612',
+    lon: '-0.6979292',
+    address: { village: 'Long Marston', country: 'United Kingdom', country_code: 'gb' },
+  }
+  const cityOnlyCleveland = {
+    display_name: 'Cleveland, United States',
+    name: 'Cleveland',
+    class: 'place',
+    type: 'city',
+    addresstype: 'city',
+    lat: '34.5972449',
+    lon: '-83.7633058',
+    address: { city: 'Cleveland', country: 'United States', country_code: 'us' },
+  }
+  const georgiaExpected = {
+    city: 'Cleveland',
+    state: 'Georgia',
+    countryCodes: ['us'],
+    countryNames: ['United States', 'USA'],
+  }
+
+  assert.equal(garageHitMatchesCity(ohioCleveland, 'Cleveland'), true)
+  assert.equal(garageHitMatchesState(ohioCleveland, 'Georgia'), false)
+  assert.equal(garageHitMatchesState(georgiaCleveland, 'Georgia'), true)
+  assert.equal(pickGarageNominatimHit([ohioCleveland], georgiaExpected), null)
+  assert.equal(pickGarageNominatimHit([ohioCleveland, georgiaCleveland], georgiaExpected).lat, '34.5972449')
+  assert.equal(pickGarageNominatimHit([arkansasSherwood], {
+    city: 'Sherwood',
+    state: 'Oregon',
+    countryCodes: ['us'],
+    countryNames: ['United States', 'USA'],
+  }), null)
+  assert.equal(photonOhio.address.state, 'Ohio')
+  assert.equal(pickGarageNominatimHit([photonOhio], georgiaExpected), null)
+  assert.equal(pickGarageNominatimHit([photonOhioDisplayOnly], georgiaExpected), null)
+  assert.equal(pickGarageNominatimHit([hertfordshireCounty], {
+    city: 'Long Marston',
+    state: 'Hertfordshire',
+    countryCodes: ['gb'],
+    countryNames: ['United Kingdom', 'UK'],
+  }).name, 'Long Marston')
+  assert.equal(pickGarageNominatimHit([hertfordshireDisplayOnly], {
+    city: 'Long Marston',
+    state: 'Hertfordshire',
+    countryCodes: ['gb'],
+    countryNames: ['United Kingdom', 'UK'],
+  }).name, 'Long Marston')
+  assert.equal(pickGarageNominatimHit([cityOnlyCleveland], georgiaExpected).name, 'Cleveland')
 })
 
 test('garage city match accepts Lisboa and rejects a same-name hit in another town', () => {
