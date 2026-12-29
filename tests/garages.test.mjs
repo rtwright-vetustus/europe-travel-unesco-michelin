@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { pickGarageNominatimHit, garageHitMatchesBusiness, garageHitMatchesCity, garageHitMatchesHouseNumber, garageHitMatchesListingPlace, garageHitNearPoint, photonFeatureToHit, preferGarageGeocodePlace } from '../scripts/sources/garage-nominatim.mjs'
+import { pickGarageNominatimHit, garageHitMatchesBusiness, garageHitMatchesCity, garageHitMatchesHouseNumber, garageHitMatchesListingPlace, garageHitNearPoint, photonFeatureToHit, preferGarageGeocodePlace, searchGarageStreetAddress } from '../scripts/sources/garage-nominatim.mjs'
 import { pickNominatimHit } from '../scripts/sources/nominatim.mjs'
 import { garagesInArea } from '../src/data/area.ts'
 import { applyGarageFilters, isGarageInView, uniqueGarageCountries } from '../src/data/garageFilters.ts'
@@ -642,6 +642,21 @@ test('garage picker prefers named Ginza over a generic Porsche Studio hit', () =
   assert.equal(pickGarageNominatimHit([nihombashi, tokyoTown], expected).name, 'Tokyo')
 })
 
+test('eszett street names match their ASCII ss forms', () => {
+  assert.equal(garageHitMatchesListingPlace({
+    display_name: 'Porschestrasse, Leipzig, Germany',
+    address: { road: 'Porschestrasse', city: 'Leipzig' },
+  }, { street: 'Porschestraße' }), true)
+  assert.equal(garageHitMatchesListingPlace({
+    display_name: 'Franklinstrasse, Charlottenburg, Berlin, Germany',
+    address: { road: 'Franklinstrasse', city: 'Berlin' },
+  }, { street: 'Franklinstraße' }), true)
+  assert.equal(garageHitMatchesListingPlace({
+    display_name: 'Schleibingerstrasse, Munich, Germany',
+    address: { road: 'Schleibingerstrasse', city: 'Munich' },
+  }, { street: 'Schleibingerstraße' }), true)
+})
+
 test('street address house numbers match as whole tokens', () => {
   assert.equal(garageHitMatchesHouseNumber({
     display_name: 'Porsche Leipzig, 1, Porschestraße, Leipzig, Germany',
@@ -1015,7 +1030,8 @@ test('failed business match still confirms a house-number street lookup', async 
       streetAddress: true,
       lat: 51.4098794,
       lon: 12.2953368,
-      displayName: 'Porschestraße 1, Leipzig, Germany',
+      displayName: 'Porschestraße, Leipzig, Germany',
+      house_number: '1',
     }),
     searchGarageTown: async () => ({
       ok: true,
@@ -1028,6 +1044,110 @@ test('failed business match still confirms a house-number street lookup', async 
   assert.equal(result.geo.precision, 'confirmed')
   assert.equal(result.geo.lat, 51.4098794)
   assert.equal(result.geo.lon, 12.2953368)
+})
+
+test('street lookup recheck keeps a house_number when the display name omits it', async () => {
+  const seed = {
+    id: 'porsche-leipzig',
+    name: 'Porsche Leipzig',
+    city: 'Leipzig',
+    street: 'Porschestraße',
+    housenumber: '1',
+    country: 'Germany',
+    countryCode: 'de',
+    countryNames: ['Germany'],
+  }
+  const result = await geocodeSeed(seed, false, {
+    searchGaragePlace: async () => ({ ok: false, reason: 'no business hit' }),
+    searchGarageStreetAddress: async () => ({
+      ok: true,
+      streetAddress: true,
+      lat: 51.4098794,
+      lon: 12.2953368,
+      displayName: 'Porschestraße, Leipzig, Germany',
+      house_number: '1',
+    }),
+    searchGarageTown: async () => ({
+      ok: true,
+      cityMatch: true,
+      lat: 51.34,
+      lon: 12.37,
+      displayName: 'Leipzig, Germany',
+    }),
+  })
+  assert.equal(result.geo.precision, 'confirmed')
+  assert.equal(result.geo.lat, 51.4098794)
+  assert.equal(result.geo.lon, 12.2953368)
+})
+
+test('street lookup does not confirm a street segment without the seed house number', async () => {
+  const seed = {
+    id: 'porsche-centre-perth',
+    name: 'Porsche Centre Perth',
+    city: 'Perth',
+    street: 'Scarborough Beach Road',
+    housenumber: '460',
+    district: 'Osborne Park',
+    country: 'Australia',
+    countryCode: 'au',
+    countryNames: ['Australia'],
+  }
+  const result = await geocodeSeed(seed, false, {
+    searchGaragePlace: async () => ({ ok: false, reason: 'no business hit' }),
+    searchGarageStreetAddress: async () => ({
+      ok: true,
+      streetAddress: true,
+      lat: -31.9135446,
+      lon: 115.8187931,
+      displayName: 'Scarborough Beach Road, Osborne Park, Perth, Australia',
+      house_number: '',
+    }),
+    searchGarageTown: async () => ({
+      ok: true,
+      cityMatch: true,
+      lat: -31.9558967,
+      lon: 115.8605784,
+      displayName: 'Perth, Western Australia, Australia',
+    }),
+  })
+  assert.equal(result.geo.precision, 'city-only')
+  assert.equal(result.geo.lat, -31.9558967)
+  assert.equal(result.geo.lon, 115.8605784)
+})
+
+test('street lookup falls back to Photon when Nominatim has no house-number hit', async () => {
+  const result = await searchGarageStreetAddress({
+    street: 'Porschestraße',
+    housenumber: '1',
+    city: 'Leipzig',
+    country: 'Germany',
+    countryCodes: ['de'],
+    countryNames: ['Germany'],
+    lookups: {
+      nominatimSearch: async () => ({ source: 'nominatim', hits: [] }),
+      photonSearch: async () => ({
+        source: 'photon',
+        hits: [{
+          display_name: 'Porschestraße, Leipzig, Germany',
+          name: 'Porschestraße',
+          lat: '51.4098794',
+          lon: '12.2953368',
+          address: {
+            country: 'Germany',
+            country_code: 'de',
+            city: 'Leipzig',
+            road: 'Porschestraße',
+            house_number: '1',
+          },
+        }],
+      }),
+    },
+  })
+  assert.equal(result.ok, true)
+  assert.equal(result.source, 'photon')
+  assert.equal(result.house_number, '1')
+  assert.equal(result.lat, 51.4098794)
+  assert.equal(result.lon, 12.2953368)
 })
 
 test('failed street-address lookup stays city-only', async () => {

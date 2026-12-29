@@ -131,7 +131,13 @@ export async function geocodeSeed(seed, refresh, lookups = DEFAULT_LOOKUPS) {
     })
     if (
       streetPoint.ok &&
-      garageHitMatchesHouseNumber({ display_name: streetPoint.displayName || '' }, seed.housenumber)
+      garageHitMatchesHouseNumber(
+        {
+          display_name: streetPoint.displayName || '',
+          address: { house_number: streetPoint.house_number || '' },
+        },
+        seed.housenumber,
+      )
     ) {
       return {
         geo: {

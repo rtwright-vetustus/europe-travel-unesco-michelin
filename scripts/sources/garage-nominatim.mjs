@@ -39,6 +39,8 @@ const CITY_MATCH_KM = 25
 
 function normalizeText(value) {
   return String(value || '')
+    .replace(/ß/g, 'ss')
+    .replace(/ẞ/g, 'ss')
     .normalize('NFKD')
     .replace(/[\u0300-\u036f]/g, '')
     .toLowerCase()
@@ -389,6 +391,7 @@ export function photonFeatureToHit(feature) {
       city,
       street: props.street || '',
       road: props.street || '',
+      house_number: props.housenumber || props.house_number || '',
       suburb: props.district || props.locality || '',
       shop: osmKey === 'shop' ? name : undefined,
       amenity: osmKey === 'amenity' ? name : undefined,
@@ -639,6 +642,32 @@ export async function searchGarageTown({
   })
 }
 
+function pickGarageStreetAddressHit(hits, expected, housenumber) {
+  return hits.find((hit) => {
+    if (!nominatimHitMatchesCountry(hit, expected)) return false
+    if (!garageHitMatchesCity(hit, expected.city)) return false
+    if (!garageHitMatchesListingPlace(hit, expected)) return false
+    if (!housenumber) return true
+    return garageHitMatchesHouseNumber(hit, housenumber)
+  }) || null
+}
+
+function streetAddressResult(match, query, source) {
+  if (!match) {
+    return { ok: false, streetAddress: true, query, source, reason: 'no street address hit' }
+  }
+  return {
+    ok: true,
+    streetAddress: true,
+    query,
+    source,
+    lat: Number(match.lat),
+    lon: Number(match.lon),
+    displayName: match.display_name || '',
+    house_number: match.address?.house_number || '',
+  }
+}
+
 export async function searchGarageStreetAddress({
   street,
   housenumber = '',
@@ -649,6 +678,7 @@ export async function searchGarageStreetAddress({
   countryNames = [],
   cacheDir,
   refresh = false,
+  lookups = {},
 }) {
   const place = state ? `${city}, ${state}` : city
   const query = [`${street} ${housenumber}`.trim(), place, country].filter(Boolean).join(', ')
@@ -657,28 +687,31 @@ export async function searchGarageStreetAddress({
   const key = searchCacheKey(query, countryCodes)
   if (!refresh && cache[key]?.ok && cache[key]?.streetAddress) return cache[key]
 
-  const nominatim = await nominatimSearch(query, countryCodes, 5)
-  const hits = nominatim?.hits || []
+  const searchNominatim = lookups.nominatimSearch || nominatimSearch
+  const searchPhoton = lookups.photonSearch || photonSearch
   const expected = { countryCodes, countryNames, city, street }
-  const match = hits.find((hit) => {
-    if (!nominatimHitMatchesCountry(hit, expected)) return false
-    if (!garageHitMatchesCity(hit, city)) return false
-    if (!garageHitMatchesListingPlace(hit, expected)) return false
-    if (!housenumber) return true
-    return garageHitMatchesHouseNumber(hit, housenumber)
-  })
-  const result = match
-    ? {
-        ok: true,
-        streetAddress: true,
-        query,
-        source: 'nominatim',
-        lat: Number(match.lat),
-        lon: Number(match.lon),
-        displayName: match.display_name || '',
-      }
-    : { ok: false, streetAddress: true, query, source: 'nominatim', reason: 'no street address hit' }
-  cache[key] = result
-  if (path) await writeJson(path, cache)
-  return result
+  const nominatim = await searchNominatim(query, countryCodes, 5)
+  const nominatimMatch = pickGarageStreetAddressHit(nominatim?.hits || [], expected, housenumber)
+  if (nominatimMatch) {
+    const result = streetAddressResult(nominatimMatch, query, 'nominatim')
+    cache[key] = result
+    if (path) await writeJson(path, cache)
+    return result
+  }
+
+  try {
+    const photon = await searchPhoton(query, countryCodes, 5)
+    const photonMatch = pickGarageStreetAddressHit(photon?.hits || [], expected, housenumber)
+    const result = streetAddressResult(photonMatch, query, photonMatch ? 'photon' : (nominatim ? 'nominatim' : 'photon'))
+    cache[key] = result
+    if (path) await writeJson(path, cache)
+    return result
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error)
+    process.stderr.write(`Photon unavailable (${message}); keeping the Nominatim street result for ${query}.\n`)
+    const result = streetAddressResult(null, query, 'nominatim')
+    cache[key] = result
+    if (path) await writeJson(path, cache)
+    return result
+  }
 }
