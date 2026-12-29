@@ -10,7 +10,7 @@ export type CoordinatePrecision = 'confirmed' | 'city-only'
 export type Stop = {
   key: string
   name: string
-  kind: 'UNESCO' | 'Park' | 'Archaeology' | 'Restaurant' | 'Hotel'
+  kind: 'UNESCO' | 'Park' | 'Archaeology' | 'Restaurant' | 'Hotel' | 'Tourism'
   url: string
   city?: string
   point?: Point
@@ -19,6 +19,8 @@ export type Listing = Stop & {
   detail: string
   distance?: number
   coordinatePrecision?: CoordinatePrecision
+  distinction?: string
+  guideId?: string
 }
 export const radii = [2, 10, 25, 50, 100, 200]
 const radians = Math.PI / 180
@@ -166,21 +168,36 @@ export function guideSites(sites: Site[], area: Area) {
     .sort((a, b) => distance(area, a.representative!) - distance(area, b.representative!))
 }
 
+export function isGuideArticle(item: { category?: string; url?: string }): boolean {
+  return /article/i.test(item.category || '') || /\/article\//i.test(item.url || '')
+}
+
 export function guideListings(guides: NearbyMichelin[], area: Area) {
   const unique = new Map<string, Listing>()
   for (const guide of guides) {
     const restaurants = guide.restaurants.map((item) => ({ ...item, kind: 'Restaurant' as const }))
     const hotels = guide.hotels.map((item) => ({ ...item, kind: 'Hotel' as const }))
-    for (const item of [...restaurants, ...hotels]) {
+    const tourism = (guide.tourism ?? [])
+      .filter((item) => !isGuideArticle(item))
+      .map((item) => ({ ...item, kind: 'Tourism' as const }))
+    for (const item of [...restaurants, ...hotels, ...tourism]) {
       const { kind } = item
       const restaurant = kind === 'Restaurant'
       const city = item.city || guide.place?.city
-      const point = restaurant && item.lat != null && item.lon != null ? { lat: item.lat, lon: item.lon } : undefined
+      const point = restaurant && 'lat' in item && item.lat != null && item.lon != null ? { lat: item.lat, lon: item.lon } : undefined
       const km = point && distance(area, point)
       if (km != null && km > area.km) continue
       if (!point && !city) continue
-      const key = `${kind}:${item.url || item.id || `${item.name}:${city}`}`
-      const detail = [item.distinction, restaurant && item.cuisine, restaurant && item.price].filter(Boolean).join(' · ')
+      const guideKind = kind === 'Restaurant' ? 'restaurant' : kind === 'Hotel' ? 'hotel' : 'tourism'
+      const guideId = String(item.id || item.url || `${item.name}:${city}`)
+      const key = `guide:${guideKind}:${guideId}`
+      const distinction = 'distinction' in item ? String(item.distinction || '') : ''
+      const detail = [
+        distinction,
+        'category' in item ? item.category : '',
+        restaurant && 'cuisine' in item ? item.cuisine : '',
+        restaurant && 'price' in item ? item.price : '',
+      ].filter(Boolean).join(' · ')
       const coordinatePrecision: CoordinatePrecision = point ? 'confirmed' : 'city-only'
       unique.set(key, {
         key,
@@ -192,6 +209,8 @@ export function guideListings(guides: NearbyMichelin[], area: Area) {
         point,
         distance: km,
         coordinatePrecision,
+        distinction,
+        guideId,
       })
     }
   }

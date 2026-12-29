@@ -47,11 +47,14 @@ function assertOutsidePublicOrDist(outDir) {
   const resolvedOut = resolve(outDir)
   const publicDir = resolve(repoRoot, 'public')
   const distDir = resolve(repoRoot, 'dist')
+  const normalizedOut = resolvedOut.replaceAll('\\', '/')
+  const normalizedPublic = publicDir.replaceAll('\\', '/')
+  const normalizedDist = distDir.replaceAll('\\', '/')
   if (
-    resolvedOut === publicDir ||
-    resolvedOut.startsWith(`${publicDir}/`) ||
-    resolvedOut === distDir ||
-    resolvedOut.startsWith(`${distDir}/`)
+    normalizedOut === normalizedPublic ||
+    normalizedOut.startsWith(`${normalizedPublic}/`) ||
+    normalizedOut === normalizedDist ||
+    normalizedOut.startsWith(`${normalizedDist}/`)
   ) {
     throw new Error(
       `Refusing to write regional offline packs into "${resolvedOut}". Large .pmtiles packs must stay outside public/ and dist/ (use data/packs or an external CDN/Blob bucket).`,

@@ -15,7 +15,6 @@ export function createVercelMichelinEndpoint(options = {}) {
   return async function vercelMichelinHandler(req, res) {
     const handler = createMichelinHandler({
       env: process.env,
-      allowLocalDev: false,
       ...options,
     })
     const handled = await handler(normalizeRequest(req, '/api/michelin/'), res)

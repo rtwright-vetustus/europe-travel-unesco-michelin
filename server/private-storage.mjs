@@ -99,10 +99,30 @@ export function createMemoryPrivateStore(initial = {}) {
   }
 }
 
+const BLOB_API_VERSION = '13'
+
+function parseStoreIdFromReadWriteToken(token) {
+  const [, , , rawStoreId = ''] = String(token || '').split('_')
+  return rawStoreId.startsWith('store_') ? rawStoreId.slice('store_'.length) : rawStoreId
+}
+
+async function blobFailure(response, action) {
+  let detail = ''
+  try {
+    const body = await response.json()
+    const message = body?.error?.message || body?.message || body?.error
+    if (typeof message === 'string' && message.trim()) detail = `: ${message.trim()}`
+  } catch {
+    // Keep the HTTP status when the Blob API does not return JSON.
+  }
+  throw new Error(`Vercel Blob ${action} failed with HTTP ${response.status}${detail}.`)
+}
+
 export function createVercelBlobPrivateStore({
   token,
   prefix = 'wtg-private',
-  baseUrl = 'https://blob.vercel-storage.com',
+  baseUrl = 'https://vercel.com/api/blob',
+  storeId = '',
   fetchImpl = fetch,
 }) {
   if (!token) {
@@ -110,9 +130,24 @@ export function createVercelBlobPrivateStore({
   }
   const cleanPrefix = normalizeStorageKey(prefix)
   const apiBase = String(baseUrl).replace(/\/+$/, '')
+  const resolvedStoreId = String(storeId || parseStoreIdFromReadWriteToken(token) || '').trim()
 
   function pathnameFor(key) {
     return `${cleanPrefix}/${normalizeStorageKey(key)}`
+  }
+
+  function controlHeaders(extra = {}) {
+    return {
+      Authorization: `Bearer ${token}`,
+      'x-api-version': BLOB_API_VERSION,
+      ...(resolvedStoreId ? { 'x-vercel-blob-store-id': resolvedStoreId } : {}),
+      ...extra,
+    }
+  }
+
+  function privateBlobUrl(pathname) {
+    if (!resolvedStoreId) return ''
+    return `https://${resolvedStoreId}.private.blob.vercel-storage.com/${pathname}`
   }
 
   async function findBlobUrl(pathname) {
@@ -121,13 +156,10 @@ export function createVercelBlobPrivateStore({
     url.searchParams.set('limit', '10')
     const response = await fetchImpl(url.toString(), {
       method: 'GET',
-      headers: {
-        Authorization: `Bearer ${token}`,
-        'x-api-version': '7',
-      },
+      headers: controlHeaders(),
     })
     if (!response.ok) {
-      throw new Error(`Vercel Blob list failed with HTTP ${response.status}.`)
+      await blobFailure(response, 'list')
     }
     const body = await response.json()
     const match = (body.blobs || []).find((blob) => blob.pathname === pathname)
@@ -138,9 +170,11 @@ export function createVercelBlobPrivateStore({
     driver: 'vercel-blob',
     async getJson(key) {
       const pathname = pathnameFor(key)
-      const blobUrl = await findBlobUrl(pathname)
+      const blobUrl = (await findBlobUrl(pathname)) || privateBlobUrl(pathname)
       if (!blobUrl) return null
-      const response = await fetchImpl(blobUrl, {
+      const readUrl = new URL(blobUrl)
+      readUrl.searchParams.set('cache', '0')
+      const response = await fetchImpl(readUrl.toString(), {
         method: 'GET',
         headers: {
           Authorization: `Bearer ${token}`,
@@ -148,26 +182,27 @@ export function createVercelBlobPrivateStore({
       })
       if (response.status === 404) return null
       if (!response.ok) {
-        throw new Error(`Vercel Blob read failed with HTTP ${response.status}.`)
+        await blobFailure(response, 'read')
       }
       return response.json()
     },
     async putJson(key, value) {
       const pathname = pathnameFor(key)
-      const response = await fetchImpl(`${apiBase}/${pathname}`, {
+      const url = new URL(apiBase)
+      url.searchParams.set('pathname', pathname)
+      const response = await fetchImpl(url.toString(), {
         method: 'PUT',
-        headers: {
-          Authorization: `Bearer ${token}`,
+        headers: controlHeaders({
           'Content-Type': 'application/json; charset=utf-8',
-          'x-api-version': '7',
-          'x-access': 'private',
+          'x-content-type': 'application/json; charset=utf-8',
+          'x-vercel-blob-access': 'private',
           'x-add-random-suffix': '0',
           'x-allow-overwrite': '1',
-        },
+        }),
         body: JSON.stringify(value),
       })
       if (!response.ok) {
-        throw new Error(`Vercel Blob write failed with HTTP ${response.status}.`)
+        await blobFailure(response, 'write')
       }
     },
     async has(key) {
@@ -178,15 +213,13 @@ export function createVercelBlobPrivateStore({
       if (!blobUrl) return
       const response = await fetchImpl(`${apiBase}/delete`, {
         method: 'POST',
-        headers: {
-          Authorization: `Bearer ${token}`,
+        headers: controlHeaders({
           'Content-Type': 'application/json; charset=utf-8',
-          'x-api-version': '7',
-        },
+        }),
         body: JSON.stringify({ urls: [blobUrl] }),
       })
       if (!response.ok) {
-        throw new Error(`Vercel Blob delete failed with HTTP ${response.status}.`)
+        await blobFailure(response, 'delete')
       }
     },
   }
@@ -281,6 +314,7 @@ export function createPrivateStoreFromEnv(env = process.env, { rootDir = process
     }
     return createVercelBlobPrivateStore({
       token: config.blobReadWriteToken,
+      storeId: String(env?.BLOB_STORE_ID || '').trim(),
       fetchImpl,
     })
   }
@@ -303,6 +337,7 @@ export function createPrivateStoreFromEnv(env = process.env, { rootDir = process
     if (config.blobReadWriteToken) {
       return createVercelBlobPrivateStore({
         token: config.blobReadWriteToken,
+        storeId: String(env?.BLOB_STORE_ID || '').trim(),
         fetchImpl,
       })
     }

@@ -47,7 +47,10 @@
       "geometrySource": "OpenStreetMap (ODbL 1.0)",
       "license": "ODbL 1.0",
       "licenseUrl": "https://opendatacommons.org/licenses/odbl/1-0/",
-      "boundaryAvailable": true
+      "boundaryAvailable": true,
+      "openingHours": null,
+      "fee": null,
+      "website": null
     },
     {
       "id": "osm-rel-225600",
@@ -88,7 +91,10 @@
       "geometrySource": "OpenStreetMap (ODbL 1.0)",
       "license": "ODbL 1.0",
       "licenseUrl": "https://opendatacommons.org/licenses/odbl/1-0/",
-      "boundaryAvailable": true
+      "boundaryAvailable": true,
+      "openingHours": null,
+      "fee": null,
+      "website": null
     },
     {
       "id": "osm-rel-10410200",
@@ -129,7 +135,10 @@
       "geometrySource": "OpenStreetMap (ODbL 1.0)",
       "license": "ODbL 1.0",
       "licenseUrl": "https://opendatacommons.org/licenses/odbl/1-0/",
-      "boundaryAvailable": true
+      "boundaryAvailable": true,
+      "openingHours": null,
+      "fee": null,
+      "website": null
     },
     {
       "id": "osm-rel-8125573",
@@ -170,7 +179,10 @@
       "geometrySource": "OpenStreetMap (ODbL 1.0)",
       "license": "ODbL 1.0",
       "licenseUrl": "https://opendatacommons.org/licenses/odbl/1-0/",
-      "boundaryAvailable": true
+      "boundaryAvailable": true,
+      "openingHours": null,
+      "fee": null,
+      "website": "https://www.parconazionaleaspromonte.it"
     },
     {
       "id": "osm-rel-10907997",
@@ -211,7 +223,10 @@
       "geometrySource": "OpenStreetMap (ODbL 1.0)",
       "license": "ODbL 1.0",
       "licenseUrl": "https://opendatacommons.org/licenses/odbl/1-0/",
-      "boundaryAvailable": true
+      "boundaryAvailable": true,
+      "openingHours": null,
+      "fee": null,
+      "website": null
     },
     {
       "id": "osm-rel-1864214",
@@ -252,7 +267,10 @@
       "geometrySource": "OpenStreetMap (ODbL 1.0)",
       "license": "ODbL 1.0",
       "licenseUrl": "https://opendatacommons.org/licenses/odbl/1-0/",
-      "boundaryAvailable": true
+      "boundaryAvailable": true,
+      "openingHours": null,
+      "fee": null,
+      "website": "https://nationalpark-bayerischer-wald.bayern.de/"
     },
     {
       "id": "osm-rel-252148",
@@ -293,7 +311,10 @@
       "geometrySource": "OpenStreetMap (ODbL 1.0)",
       "license": "ODbL 1.0",
       "licenseUrl": "https://opendatacommons.org/licenses/odbl/1-0/",
-      "boundaryAvailable": true
+      "boundaryAvailable": true,
+      "openingHours": null,
+      "fee": null,
+      "website": null
     },
     {
       "id": "osm-rel-270329",
@@ -334,7 +355,10 @@
       "geometrySource": "OpenStreetMap (ODbL 1.0)",
       "license": "ODbL 1.0",
       "licenseUrl": "https://opendatacommons.org/licenses/odbl/1-0/",
-      "boundaryAvailable": true
+      "boundaryAvailable": true,
+      "openingHours": null,
+      "fee": null,
+      "website": "https://www.biebrza.org.pl/"
     },
     {
       "id": "osm-rel-5497863",
@@ -375,7 +399,10 @@
       "geometrySource": "OpenStreetMap (ODbL 1.0)",
       "license": "ODbL 1.0",
       "licenseUrl": "https://opendatacommons.org/licenses/odbl/1-0/",
-      "boundaryAvailable": true
+      "boundaryAvailable": true,
+      "openingHours": null,
+      "fee": null,
+      "website": null
     },
     {
       "id": "osm-rel-7621644",
@@ -416,7 +443,10 @@
       "geometrySource": "OpenStreetMap (ODbL 1.0)",
       "license": "ODbL 1.0",
       "licenseUrl": "https://opendatacommons.org/licenses/odbl/1-0/",
-      "boundaryAvailable": true
+      "boundaryAvailable": true,
+      "openingHours": null,
+      "fee": null,
+      "website": "https://www.sverigesnationalparker.se/sv/upptack-nationalparkerna/bjornlandets-nationalpark"
     },
     {
       "id": "osm-rel-269948",
@@ -460,7 +490,10 @@
       "geometrySource": "OpenStreetMap (ODbL 1.0)",
       "license": "ODbL 1.0",
       "licenseUrl": "https://opendatacommons.org/licenses/odbl/1-0/",
-      "boundaryAvailable": true
+      "boundaryAvailable": true,
+      "openingHours": null,
+      "fee": null,
+      "website": null
     },
     {
       "id": "osm-rel-13339089",
@@ -504,7 +537,10 @@
       "geometrySource": "OpenStreetMap (ODbL 1.0)",
       "license": "ODbL 1.0",
       "licenseUrl": "https://opendatacommons.org/licenses/odbl/1-0/",
-      "boundaryAvailable": true
+      "boundaryAvailable": true,
+      "openingHours": null,
+      "fee": null,
+      "website": null
     },
     {
       "id": "osm-rel-3425382",
@@ -545,7 +581,10 @@
       "geometrySource": "OpenStreetMap (ODbL 1.0)",
       "license": "ODbL 1.0",
       "licenseUrl": "https://opendatacommons.org/licenses/odbl/1-0/",
-      "boundaryAvailable": true
+      "boundaryAvailable": true,
+      "openingHours": null,
+      "fee": "yes",
+      "website": "https://pnbt.gov.pl"
     },
     {
       "id": "osm-rel-419515",
@@ -586,7 +625,10 @@
       "geometrySource": "OpenStreetMap (ODbL 1.0)",
       "license": "ODbL 1.0",
       "licenseUrl": "https://opendatacommons.org/licenses/odbl/1-0/",
-      "boundaryAvailable": true
+      "boundaryAvailable": true,
+      "openingHours": null,
+      "fee": null,
+      "website": null
     },
     {
       "id": "osm-rel-1691471",
@@ -627,7 +669,10 @@
       "geometrySource": "OpenStreetMap (ODbL 1.0)",
       "license": "ODbL 1.0",
       "licenseUrl": "https://opendatacommons.org/licenses/odbl/1-0/",
-      "boundaryAvailable": true
+      "boundaryAvailable": true,
+      "openingHours": null,
+      "fee": null,
+      "website": null
     },
     {
       "id": "osm-rel-952904",
@@ -668,7 +713,10 @@
       "geometrySource": "OpenStreetMap (ODbL 1.0)",
       "license": "ODbL 1.0",
       "licenseUrl": "https://opendatacommons.org/licenses/odbl/1-0/",
-      "boundaryAvailable": true
+      "boundaryAvailable": true,
+      "openingHours": null,
+      "fee": null,
+      "website": null
     },
     {
       "id": "osm-rel-2745823",
@@ -709,7 +757,10 @@
       "geometrySource": "OpenStreetMap (ODbL 1.0)",
       "license": "ODbL 1.0",
       "licenseUrl": "https://opendatacommons.org/licenses/odbl/1-0/",
-      "boundaryAvailable": true
+      "boundaryAvailable": true,
+      "openingHours": null,
+      "fee": null,
+      "website": "https://nationaalpark.nl/park/de-maasduinen"
     },
     {
       "id": "osm-rel-2745729",
@@ -750,7 +801,10 @@
       "geometrySource": "OpenStreetMap (ODbL 1.0)",
       "license": "ODbL 1.0",
       "licenseUrl": "https://opendatacommons.org/licenses/odbl/1-0/",
-      "boundaryAvailable": true
+      "boundaryAvailable": true,
+      "openingHours": null,
+      "fee": null,
+      "website": "https://nationaalpark.nl/park/de-meinweg"
     },
     {
       "id": "osm-rel-1395382",
@@ -791,7 +845,10 @@
       "geometrySource": "OpenStreetMap (ODbL 1.0)",
       "license": "ODbL 1.0",
       "licenseUrl": "https://opendatacommons.org/licenses/odbl/1-0/",
-      "boundaryAvailable": true
+      "boundaryAvailable": true,
+      "openingHours": null,
+      "fee": null,
+      "website": null
     },
     {
       "id": "osm-rel-10036176",
@@ -832,7 +889,10 @@
       "geometrySource": "OpenStreetMap (ODbL 1.0)",
       "license": "ODbL 1.0",
       "licenseUrl": "https://opendatacommons.org/licenses/odbl/1-0/",
-      "boundaryAvailable": true
+      "boundaryAvailable": true,
+      "openingHours": null,
+      "fee": null,
+      "website": null
     },
     {
       "id": "osm-rel-13361045",
@@ -873,7 +933,10 @@
       "geometrySource": "OpenStreetMap (ODbL 1.0)",
       "license": "ODbL 1.0",
       "licenseUrl": "https://opendatacommons.org/licenses/odbl/1-0/",
-      "boundaryAvailable": true
+      "boundaryAvailable": true,
+      "openingHours": null,
+      "fee": null,
+      "website": null
     },
     {
       "id": "osm-rel-269937",
@@ -914,7 +977,10 @@
       "geometrySource": "OpenStreetMap (ODbL 1.0)",
       "license": "ODbL 1.0",
       "licenseUrl": "https://opendatacommons.org/licenses/odbl/1-0/",
-      "boundaryAvailable": true
+      "boundaryAvailable": true,
+      "openingHours": null,
+      "fee": null,
+      "website": null
     },
     {
       "id": "osm-rel-4525044",
@@ -955,7 +1021,10 @@
       "geometrySource": "OpenStreetMap (ODbL 1.0)",
       "license": "ODbL 1.0",
       "licenseUrl": "https://opendatacommons.org/licenses/odbl/1-0/",
-      "boundaryAvailable": true
+      "boundaryAvailable": true,
+      "openingHours": null,
+      "fee": null,
+      "website": null
     },
     {
       "id": "osm-rel-6841965",
@@ -996,7 +1065,10 @@
       "geometrySource": "OpenStreetMap (ODbL 1.0)",
       "license": "ODbL 1.0",
       "licenseUrl": "https://opendatacommons.org/licenses/odbl/1-0/",
-      "boundaryAvailable": true
+      "boundaryAvailable": true,
+      "openingHours": null,
+      "fee": null,
+      "website": null
     },
     {
       "id": "osm-rel-304725",
@@ -1037,7 +1109,10 @@
       "geometrySource": "OpenStreetMap (ODbL 1.0)",
       "license": "ODbL 1.0",
       "licenseUrl": "https://opendatacommons.org/licenses/odbl/1-0/",
-      "boundaryAvailable": true
+      "boundaryAvailable": true,
+      "openingHours": null,
+      "fee": null,
+      "website": "http://www.sverigesnationalparker.se/park/farnebofjardens-nationalpark/"
     },
     {
       "id": "osm-rel-13346761",
@@ -1081,7 +1156,10 @@
       "geometrySource": "OpenStreetMap (ODbL 1.0)",
       "license": "ODbL 1.0",
       "licenseUrl": "https://opendatacommons.org/licenses/odbl/1-0/",
-      "boundaryAvailable": true
+      "boundaryAvailable": true,
+      "openingHours": null,
+      "fee": null,
+      "website": null
     },
     {
       "id": "osm-rel-13357362",
@@ -1122,7 +1200,10 @@
       "geometrySource": "OpenStreetMap (ODbL 1.0)",
       "license": "ODbL 1.0",
       "licenseUrl": "https://opendatacommons.org/licenses/odbl/1-0/",
-      "boundaryAvailable": true
+      "boundaryAvailable": true,
+      "openingHours": null,
+      "fee": null,
+      "website": null
     },
     {
       "id": "osm-rel-13375529",
@@ -1163,7 +1244,10 @@
       "geometrySource": "OpenStreetMap (ODbL 1.0)",
       "license": "ODbL 1.0",
       "licenseUrl": "https://opendatacommons.org/licenses/odbl/1-0/",
-      "boundaryAvailable": true
+      "boundaryAvailable": true,
+      "openingHours": null,
+      "fee": null,
+      "website": null
     },
     {
       "id": "osm-rel-13346697",
@@ -1204,7 +1288,10 @@
       "geometrySource": "OpenStreetMap (ODbL 1.0)",
       "license": "ODbL 1.0",
       "licenseUrl": "https://opendatacommons.org/licenses/odbl/1-0/",
-      "boundaryAvailable": true
+      "boundaryAvailable": true,
+      "openingHours": null,
+      "fee": null,
+      "website": null
     },
     {
       "id": "osm-rel-9499039",
@@ -1245,7 +1332,10 @@
       "geometrySource": "OpenStreetMap (ODbL 1.0)",
       "license": "ODbL 1.0",
       "licenseUrl": "https://opendatacommons.org/licenses/odbl/1-0/",
-      "boundaryAvailable": true
+      "boundaryAvailable": true,
+      "openingHours": null,
+      "fee": null,
+      "website": null
     },
     {
       "id": "osm-rel-1469679",
@@ -1289,7 +1379,10 @@
       "geometrySource": "OpenStreetMap (ODbL 1.0)",
       "license": "ODbL 1.0",
       "licenseUrl": "https://opendatacommons.org/licenses/odbl/1-0/",
-      "boundaryAvailable": true
+      "boundaryAvailable": true,
+      "openingHours": null,
+      "fee": null,
+      "website": "http://www.sverigesnationalparker.se/park/fulufjallets-nationalpark/"
     },
     {
       "id": "osm-rel-10036362",
@@ -1330,7 +1423,10 @@
       "geometrySource": "OpenStreetMap (ODbL 1.0)",
       "license": "ODbL 1.0",
       "licenseUrl": "https://opendatacommons.org/licenses/odbl/1-0/",
-      "boundaryAvailable": true
+      "boundaryAvailable": true,
+      "openingHours": null,
+      "fee": null,
+      "website": null
     },
     {
       "id": "osm-rel-3349251",
@@ -1371,7 +1467,10 @@
       "geometrySource": "OpenStreetMap (ODbL 1.0)",
       "license": "ODbL 1.0",
       "licenseUrl": "https://opendatacommons.org/licenses/odbl/1-0/",
-      "boundaryAvailable": true
+      "boundaryAvailable": true,
+      "openingHours": null,
+      "fee": null,
+      "website": "https://www.parcogargano.it/"
     },
     {
       "id": "osm-rel-1984482",
@@ -1412,7 +1511,10 @@
       "geometrySource": "OpenStreetMap (ODbL 1.0)",
       "license": "ODbL 1.0",
       "licenseUrl": "https://opendatacommons.org/licenses/odbl/1-0/",
-      "boundaryAvailable": true
+      "boundaryAvailable": true,
+      "openingHours": null,
+      "fee": null,
+      "website": "https://www.gorczanskipark.pl/"
     },
     {
       "id": "osm-rel-1459269",
@@ -1453,7 +1555,10 @@
       "geometrySource": "OpenStreetMap (ODbL 1.0)",
       "license": "ODbL 1.0",
       "licenseUrl": "https://opendatacommons.org/licenses/odbl/1-0/",
-      "boundaryAvailable": true
+      "boundaryAvailable": true,
+      "openingHours": null,
+      "fee": null,
+      "website": "https://www.sverigesnationalparker.se/park/gotska-sandons-nationalpark/"
     },
     {
       "id": "osm-rel-919270",
@@ -1494,7 +1599,10 @@
       "geometrySource": "OpenStreetMap (ODbL 1.0)",
       "license": "ODbL 1.0",
       "licenseUrl": "https://opendatacommons.org/licenses/odbl/1-0/",
-      "boundaryAvailable": true
+      "boundaryAvailable": true,
+      "openingHours": null,
+      "fee": null,
+      "website": null
     },
     {
       "id": "osm-rel-1106907",
@@ -1535,7 +1643,10 @@
       "geometrySource": "OpenStreetMap (ODbL 1.0)",
       "license": "ODbL 1.0",
       "licenseUrl": "https://opendatacommons.org/licenses/odbl/1-0/",
-      "boundaryAvailable": true
+      "boundaryAvailable": true,
+      "openingHours": null,
+      "fee": null,
+      "website": null
     },
     {
       "id": "osm-rel-1106416",
@@ -1576,7 +1687,10 @@
       "geometrySource": "OpenStreetMap (ODbL 1.0)",
       "license": "ODbL 1.0",
       "licenseUrl": "https://opendatacommons.org/licenses/odbl/1-0/",
-      "boundaryAvailable": true
+      "boundaryAvailable": true,
+      "openingHours": null,
+      "fee": null,
+      "website": "http://www.parc-guyane.gf"
     },
     {
       "id": "osm-rel-13357361",
@@ -1617,7 +1731,10 @@
       "geometrySource": "OpenStreetMap (ODbL 1.0)",
       "license": "ODbL 1.0",
       "licenseUrl": "https://opendatacommons.org/licenses/odbl/1-0/",
-      "boundaryAvailable": true
+      "boundaryAvailable": true,
+      "openingHours": null,
+      "fee": null,
+      "website": null
     },
     {
       "id": "osm-rel-13393266",
@@ -1658,7 +1775,10 @@
       "geometrySource": "OpenStreetMap (ODbL 1.0)",
       "license": "ODbL 1.0",
       "licenseUrl": "https://opendatacommons.org/licenses/odbl/1-0/",
-      "boundaryAvailable": true
+      "boundaryAvailable": true,
+      "openingHours": null,
+      "fee": null,
+      "website": null
     },
     {
       "id": "osm-rel-7078156",
@@ -1699,7 +1819,10 @@
       "geometrySource": "OpenStreetMap (ODbL 1.0)",
       "license": "ODbL 1.0",
       "licenseUrl": "https://opendatacommons.org/licenses/odbl/1-0/",
-      "boundaryAvailable": true
+      "boundaryAvailable": true,
+      "openingHours": null,
+      "fee": null,
+      "website": null
     },
     {
       "id": "osm-rel-13357364",
@@ -1740,7 +1863,10 @@
       "geometrySource": "OpenStreetMap (ODbL 1.0)",
       "license": "ODbL 1.0",
       "licenseUrl": "https://opendatacommons.org/licenses/odbl/1-0/",
-      "boundaryAvailable": true
+      "boundaryAvailable": true,
+      "openingHours": null,
+      "fee": null,
+      "website": null
     },
     {
       "id": "osm-rel-12631095",
@@ -1781,7 +1907,10 @@
       "geometrySource": "OpenStreetMap (ODbL 1.0)",
       "license": "ODbL 1.0",
       "licenseUrl": "https://opendatacommons.org/licenses/odbl/1-0/",
-      "boundaryAvailable": true
+      "boundaryAvailable": true,
+      "openingHours": null,
+      "fee": null,
+      "website": null
     },
     {
       "id": "osm-rel-6878090",
@@ -1822,7 +1951,10 @@
       "geometrySource": "OpenStreetMap (ODbL 1.0)",
       "license": "ODbL 1.0",
       "licenseUrl": "https://opendatacommons.org/licenses/odbl/1-0/",
-      "boundaryAvailable": true
+      "boundaryAvailable": true,
+      "openingHours": null,
+      "fee": null,
+      "website": null
     },
     {
       "id": "osm-rel-269940",
@@ -1863,7 +1995,10 @@
       "geometrySource": "OpenStreetMap (ODbL 1.0)",
       "license": "ODbL 1.0",
       "licenseUrl": "https://opendatacommons.org/licenses/odbl/1-0/",
-      "boundaryAvailable": true
+      "boundaryAvailable": true,
+      "openingHours": null,
+      "fee": null,
+      "website": null
     },
     {
       "id": "osm-rel-269939",
@@ -1904,7 +2039,10 @@
       "geometrySource": "OpenStreetMap (ODbL 1.0)",
       "license": "ODbL 1.0",
       "licenseUrl": "https://opendatacommons.org/licenses/odbl/1-0/",
-      "boundaryAvailable": true
+      "boundaryAvailable": true,
+      "openingHours": null,
+      "fee": null,
+      "website": null
     },
     {
       "id": "osm-rel-241700",
@@ -1948,7 +2086,10 @@
       "geometrySource": "OpenStreetMap (ODbL 1.0)",
       "license": "ODbL 1.0",
       "licenseUrl": "https://opendatacommons.org/licenses/odbl/1-0/",
-      "boundaryAvailable": true
+      "boundaryAvailable": true,
+      "openingHours": null,
+      "fee": null,
+      "website": null
     },
     {
       "id": "osm-rel-1561264",
@@ -1989,7 +2130,10 @@
       "geometrySource": "OpenStreetMap (ODbL 1.0)",
       "license": "ODbL 1.0",
       "licenseUrl": "https://opendatacommons.org/licenses/odbl/1-0/",
-      "boundaryAvailable": true
+      "boundaryAvailable": true,
+      "openingHours": null,
+      "fee": null,
+      "website": null
     },
     {
       "id": "osm-rel-1329832",
@@ -2030,7 +2174,10 @@
       "geometrySource": "OpenStreetMap (ODbL 1.0)",
       "license": "ODbL 1.0",
       "licenseUrl": "https://opendatacommons.org/licenses/odbl/1-0/",
-      "boundaryAvailable": true
+      "boundaryAvailable": true,
+      "openingHours": null,
+      "fee": null,
+      "website": "https://kpnmab.pl/"
     },
     {
       "id": "osm-rel-17805285",
@@ -2071,7 +2218,10 @@
       "geometrySource": "OpenStreetMap (ODbL 1.0)",
       "license": "ODbL 1.0",
       "licenseUrl": "https://opendatacommons.org/licenses/odbl/1-0/",
-      "boundaryAvailable": true
+      "boundaryAvailable": true,
+      "openingHours": null,
+      "fee": null,
+      "website": "https://www.nationalpark-vorpommersche-boddenlandschaft.de/wissen-verstehen/erlaubt-und-nicht-erlaubt/regeln-fuer-besucher"
     },
     {
       "id": "osm-rel-6572144",
@@ -2112,7 +2262,10 @@
       "geometrySource": "OpenStreetMap (ODbL 1.0)",
       "license": "ODbL 1.0",
       "licenseUrl": "https://opendatacommons.org/licenses/odbl/1-0/",
-      "boundaryAvailable": true
+      "boundaryAvailable": true,
+      "openingHours": null,
+      "fee": null,
+      "website": "https://www.kornati.hr/"
     },
     {
       "id": "osm-rel-1021058",
@@ -2156,7 +2309,10 @@
       "geometrySource": "OpenStreetMap (ODbL 1.0)",
       "license": "ODbL 1.0",
       "licenseUrl": "https://opendatacommons.org/licenses/odbl/1-0/",
-      "boundaryAvailable": true
+      "boundaryAvailable": true,
+      "openingHours": null,
+      "fee": null,
+      "website": null
     },
     {
       "id": "osm-rel-14680547",
@@ -2197,7 +2353,10 @@
       "geometrySource": "OpenStreetMap (ODbL 1.0)",
       "license": "ODbL 1.0",
       "licenseUrl": "https://opendatacommons.org/licenses/odbl/1-0/",
-      "boundaryAvailable": true
+      "boundaryAvailable": true,
+      "openingHours": null,
+      "fee": null,
+      "website": "https://www.np-krka.hr/"
     },
     {
       "id": "osm-rel-2327566",
@@ -2238,7 +2397,10 @@
       "geometrySource": "OpenStreetMap (ODbL 1.0)",
       "license": "ODbL 1.0",
       "licenseUrl": "https://opendatacommons.org/licenses/odbl/1-0/",
-      "boundaryAvailable": true
+      "boundaryAvailable": true,
+      "openingHours": null,
+      "fee": null,
+      "website": null
     },
     {
       "id": "osm-rel-3359847",
@@ -2279,7 +2441,10 @@
       "geometrySource": "OpenStreetMap (ODbL 1.0)",
       "license": "ODbL 1.0",
       "licenseUrl": "https://opendatacommons.org/licenses/odbl/1-0/",
-      "boundaryAvailable": true
+      "boundaryAvailable": true,
+      "openingHours": null,
+      "fee": null,
+      "website": null
     },
     {
       "id": "osm-rel-3088105",
@@ -2320,7 +2485,10 @@
       "geometrySource": "OpenStreetMap (ODbL 1.0)",
       "license": "ODbL 1.0",
       "licenseUrl": "https://opendatacommons.org/licenses/odbl/1-0/",
-      "boundaryAvailable": true
+      "boundaryAvailable": true,
+      "openingHours": null,
+      "fee": null,
+      "website": null
     },
     {
       "id": "osm-rel-11943603",
@@ -2361,7 +2529,10 @@
       "geometrySource": "OpenStreetMap (ODbL 1.0)",
       "license": "ODbL 1.0",
       "licenseUrl": "https://opendatacommons.org/licenses/odbl/1-0/",
-      "boundaryAvailable": true
+      "boundaryAvailable": true,
+      "openingHours": null,
+      "fee": null,
+      "website": "https://www.luontoon.fi/en/destinations/lemmenjoki-national-park"
     },
     {
       "id": "osm-rel-13346736",
@@ -2405,7 +2576,10 @@
       "geometrySource": "OpenStreetMap (ODbL 1.0)",
       "license": "ODbL 1.0",
       "licenseUrl": "https://opendatacommons.org/licenses/odbl/1-0/",
-      "boundaryAvailable": true
+      "boundaryAvailable": true,
+      "openingHours": null,
+      "fee": null,
+      "website": null
     },
     {
       "id": "osm-rel-9672728",
@@ -2446,7 +2620,10 @@
       "geometrySource": "OpenStreetMap (ODbL 1.0)",
       "license": "ODbL 1.0",
       "licenseUrl": "https://opendatacommons.org/licenses/odbl/1-0/",
-      "boundaryAvailable": true
+      "boundaryAvailable": true,
+      "openingHours": null,
+      "fee": null,
+      "website": null
     },
     {
       "id": "osm-rel-13339064",
@@ -2487,7 +2664,10 @@
       "geometrySource": "OpenStreetMap (ODbL 1.0)",
       "license": "ODbL 1.0",
       "licenseUrl": "https://opendatacommons.org/licenses/odbl/1-0/",
-      "boundaryAvailable": true
+      "boundaryAvailable": true,
+      "openingHours": null,
+      "fee": null,
+      "website": null
     },
     {
       "id": "osm-rel-215294",
@@ -2528,7 +2708,10 @@
       "geometrySource": "OpenStreetMap (ODbL 1.0)",
       "license": "ODbL 1.0",
       "licenseUrl": "https://opendatacommons.org/licenses/odbl/1-0/",
-      "boundaryAvailable": true
+      "boundaryAvailable": true,
+      "openingHours": null,
+      "fee": null,
+      "website": "https://www.nationalpark-unteres-odertal.eu/"
     },
     {
       "id": "osm-rel-157811",
@@ -2569,7 +2752,10 @@
       "geometrySource": "OpenStreetMap (ODbL 1.0)",
       "license": "ODbL 1.0",
       "licenseUrl": "https://opendatacommons.org/licenses/odbl/1-0/",
-      "boundaryAvailable": true
+      "boundaryAvailable": true,
+      "openingHours": null,
+      "fee": null,
+      "website": null
     },
     {
       "id": "osm-rel-6248133",
@@ -2610,7 +2796,10 @@
       "geometrySource": "OpenStreetMap (ODbL 1.0)",
       "license": "ODbL 1.0",
       "licenseUrl": "https://opendatacommons.org/licenses/odbl/1-0/",
-      "boundaryAvailable": true
+      "boundaryAvailable": true,
+      "openingHours": null,
+      "fee": null,
+      "website": "http://www.magurskipn.pl"
     },
     {
       "id": "osm-rel-10206060",
@@ -2651,7 +2840,10 @@
       "geometrySource": "OpenStreetMap (ODbL 1.0)",
       "license": "ODbL 1.0",
       "licenseUrl": "https://opendatacommons.org/licenses/odbl/1-0/",
-      "boundaryAvailable": true
+      "boundaryAvailable": true,
+      "openingHours": null,
+      "fee": null,
+      "website": null
     },
     {
       "id": "osm-rel-241698",
@@ -2692,7 +2884,10 @@
       "geometrySource": "OpenStreetMap (ODbL 1.0)",
       "license": "ODbL 1.0",
       "licenseUrl": "https://opendatacommons.org/licenses/odbl/1-0/",
-      "boundaryAvailable": true
+      "boundaryAvailable": true,
+      "openingHours": null,
+      "fee": null,
+      "website": null
     },
     {
       "id": "osm-rel-299329",
@@ -2733,7 +2928,10 @@
       "geometrySource": "OpenStreetMap (ODbL 1.0)",
       "license": "ODbL 1.0",
       "licenseUrl": "https://opendatacommons.org/licenses/odbl/1-0/",
-      "boundaryAvailable": true
+      "boundaryAvailable": true,
+      "openingHours": null,
+      "fee": null,
+      "website": null
     },
     {
       "id": "osm-rel-2243493",
@@ -2774,7 +2972,10 @@
       "geometrySource": "OpenStreetMap (ODbL 1.0)",
       "license": "ODbL 1.0",
       "licenseUrl": "https://opendatacommons.org/licenses/odbl/1-0/",
-      "boundaryAvailable": true
+      "boundaryAvailable": true,
+      "openingHours": null,
+      "fee": null,
+      "website": "https://www.mueritz-nationalpark.de/"
     },
     {
       "id": "osm-rel-11106462",
@@ -2815,7 +3016,10 @@
       "geometrySource": "OpenStreetMap (ODbL 1.0)",
       "license": "ODbL 1.0",
       "licenseUrl": "https://opendatacommons.org/licenses/odbl/1-0/",
-      "boundaryAvailable": true
+      "boundaryAvailable": true,
+      "openingHours": null,
+      "fee": null,
+      "website": "https://npn.pl/"
     },
     {
       "id": "osm-rel-16848166",
@@ -2856,7 +3060,10 @@
       "geometrySource": "OpenStreetMap (ODbL 1.0)",
       "license": "ODbL 1.0",
       "licenseUrl": "https://opendatacommons.org/licenses/odbl/1-0/",
-      "boundaryAvailable": true
+      "boundaryAvailable": true,
+      "openingHours": null,
+      "fee": null,
+      "website": "https://www.parc-national-esem.be/"
     },
     {
       "id": "osm-rel-8426003",
@@ -2897,7 +3104,10 @@
       "geometrySource": "OpenStreetMap (ODbL 1.0)",
       "license": "ODbL 1.0",
       "licenseUrl": "https://opendatacommons.org/licenses/odbl/1-0/",
-      "boundaryAvailable": true
+      "boundaryAvailable": true,
+      "openingHours": null,
+      "fee": null,
+      "website": "https://www.parcoabruzzo.it/area_amministrativa.php"
     },
     {
       "id": "osm-rel-14680533",
@@ -2938,7 +3148,10 @@
       "geometrySource": "OpenStreetMap (ODbL 1.0)",
       "license": "ODbL 1.0",
       "licenseUrl": "https://opendatacommons.org/licenses/odbl/1-0/",
-      "boundaryAvailable": true
+      "boundaryAvailable": true,
+      "openingHours": null,
+      "fee": null,
+      "website": "http://www.paklenica.hr/"
     },
     {
       "id": "osm-rel-4292200",
@@ -2979,7 +3192,10 @@
       "geometrySource": "OpenStreetMap (ODbL 1.0)",
       "license": "ODbL 1.0",
       "licenseUrl": "https://opendatacommons.org/licenses/odbl/1-0/",
-      "boundaryAvailable": true
+      "boundaryAvailable": true,
+      "openingHours": null,
+      "fee": null,
+      "website": "https://www.nationalpark-berchtesgaden.bayern.de/"
     },
     {
       "id": "osm-rel-2345991",
@@ -3020,7 +3236,10 @@
       "geometrySource": "OpenStreetMap (ODbL 1.0)",
       "license": "ODbL 1.0",
       "licenseUrl": "https://opendatacommons.org/licenses/odbl/1-0/",
-      "boundaryAvailable": true
+      "boundaryAvailable": true,
+      "openingHours": null,
+      "fee": null,
+      "website": "https://www.nationalpark-eifel.de/de/"
     },
     {
       "id": "osm-rel-3650072",
@@ -3061,7 +3280,10 @@
       "geometrySource": "OpenStreetMap (ODbL 1.0)",
       "license": "ODbL 1.0",
       "licenseUrl": "https://opendatacommons.org/licenses/odbl/1-0/",
-      "boundaryAvailable": true
+      "boundaryAvailable": true,
+      "openingHours": null,
+      "fee": null,
+      "website": "https://www.nationalpark-hainich.de/"
     },
     {
       "id": "osm-rel-157812",
@@ -3102,7 +3324,10 @@
       "geometrySource": "OpenStreetMap (ODbL 1.0)",
       "license": "ODbL 1.0",
       "licenseUrl": "https://opendatacommons.org/licenses/odbl/1-0/",
-      "boundaryAvailable": true
+      "boundaryAvailable": true,
+      "openingHours": null,
+      "fee": null,
+      "website": null
     },
     {
       "id": "osm-rel-90584",
@@ -3143,7 +3368,10 @@
       "geometrySource": "OpenStreetMap (ODbL 1.0)",
       "license": "ODbL 1.0",
       "licenseUrl": "https://opendatacommons.org/licenses/odbl/1-0/",
-      "boundaryAvailable": true
+      "boundaryAvailable": true,
+      "openingHours": null,
+      "fee": null,
+      "website": "https://www.nationalpark-harz.de/"
     },
     {
       "id": "osm-rel-4120974",
@@ -3184,7 +3412,10 @@
       "geometrySource": "OpenStreetMap (ODbL 1.0)",
       "license": "ODbL 1.0",
       "licenseUrl": "https://opendatacommons.org/licenses/odbl/1-0/",
-      "boundaryAvailable": true
+      "boundaryAvailable": true,
+      "openingHours": null,
+      "fee": null,
+      "website": "https://www.nlphh.de/"
     },
     {
       "id": "osm-rel-253073",
@@ -3225,7 +3456,10 @@
       "geometrySource": "OpenStreetMap (ODbL 1.0)",
       "license": "ODbL 1.0",
       "licenseUrl": "https://opendatacommons.org/licenses/odbl/1-0/",
-      "boundaryAvailable": true
+      "boundaryAvailable": true,
+      "openingHours": null,
+      "fee": null,
+      "website": "https://www.nationalpark-jasmund.de/"
     },
     {
       "id": "osm-rel-12048753",
@@ -3266,7 +3500,10 @@
       "geometrySource": "OpenStreetMap (ODbL 1.0)",
       "license": "ODbL 1.0",
       "licenseUrl": "https://opendatacommons.org/licenses/odbl/1-0/",
-      "boundaryAvailable": true
+      "boundaryAvailable": true,
+      "openingHours": null,
+      "fee": null,
+      "website": "https://www.nationalpark-kellerwald-edersee.de/de/startseite/"
     },
     {
       "id": "osm-rel-1237758",
@@ -3307,7 +3544,10 @@
       "geometrySource": "OpenStreetMap (ODbL 1.0)",
       "license": "ODbL 1.0",
       "licenseUrl": "https://opendatacommons.org/licenses/odbl/1-0/",
-      "boundaryAvailable": true
+      "boundaryAvailable": true,
+      "openingHours": null,
+      "fee": null,
+      "website": null
     },
     {
       "id": "osm-rel-3412590",
@@ -3348,7 +3588,10 @@
       "geometrySource": "OpenStreetMap (ODbL 1.0)",
       "license": "ODbL 1.0",
       "licenseUrl": "https://opendatacommons.org/licenses/odbl/1-0/",
-      "boundaryAvailable": true
+      "boundaryAvailable": true,
+      "openingHours": null,
+      "fee": null,
+      "website": "https://www.nationalpark-schwarzwald.de"
     },
     {
       "id": "osm-rel-1138522",
@@ -3389,7 +3632,10 @@
       "geometrySource": "OpenStreetMap (ODbL 1.0)",
       "license": "ODbL 1.0",
       "licenseUrl": "https://opendatacommons.org/licenses/odbl/1-0/",
-      "boundaryAvailable": true
+      "boundaryAvailable": true,
+      "openingHours": null,
+      "fee": null,
+      "website": "https://www.nationalpark-vorpommersche-boddenlandschaft.de/"
     },
     {
       "id": "osm-rel-13375530",
@@ -3430,7 +3676,10 @@
       "geometrySource": "OpenStreetMap (ODbL 1.0)",
       "license": "ODbL 1.0",
       "licenseUrl": "https://opendatacommons.org/licenses/odbl/1-0/",
-      "boundaryAvailable": true
+      "boundaryAvailable": true,
+      "openingHours": null,
+      "fee": null,
+      "website": null
     },
     {
       "id": "osm-rel-10048134",
@@ -3471,7 +3720,10 @@
       "geometrySource": "OpenStreetMap (ODbL 1.0)",
       "license": "ODbL 1.0",
       "licenseUrl": "https://opendatacommons.org/licenses/odbl/1-0/",
-      "boundaryAvailable": true
+      "boundaryAvailable": true,
+      "openingHours": null,
+      "fee": null,
+      "website": null
     },
     {
       "id": "osm-rel-13375523",
@@ -3512,7 +3764,10 @@
       "geometrySource": "OpenStreetMap (ODbL 1.0)",
       "license": "ODbL 1.0",
       "licenseUrl": "https://opendatacommons.org/licenses/odbl/1-0/",
-      "boundaryAvailable": true
+      "boundaryAvailable": true,
+      "openingHours": null,
+      "fee": null,
+      "website": null
     },
     {
       "id": "osm-rel-6247785",
@@ -3553,7 +3808,10 @@
       "geometrySource": "OpenStreetMap (ODbL 1.0)",
       "license": "ODbL 1.0",
       "licenseUrl": "https://opendatacommons.org/licenses/odbl/1-0/",
-      "boundaryAvailable": true
+      "boundaryAvailable": true,
+      "openingHours": null,
+      "fee": null,
+      "website": null
     },
     {
       "id": "osm-rel-16822853",
@@ -3594,7 +3852,10 @@
       "geometrySource": "OpenStreetMap (ODbL 1.0)",
       "license": "ODbL 1.0",
       "licenseUrl": "https://opendatacommons.org/licenses/odbl/1-0/",
-      "boundaryAvailable": true
+      "boundaryAvailable": true,
+      "openingHours": null,
+      "fee": null,
+      "website": null
     },
     {
       "id": "osm-rel-13336031",
@@ -3635,7 +3896,10 @@
       "geometrySource": "OpenStreetMap (ODbL 1.0)",
       "license": "ODbL 1.0",
       "licenseUrl": "https://opendatacommons.org/licenses/odbl/1-0/",
-      "boundaryAvailable": true
+      "boundaryAvailable": true,
+      "openingHours": null,
+      "fee": null,
+      "website": null
     },
     {
       "id": "osm-rel-226997",
@@ -3676,7 +3940,10 @@
       "geometrySource": "OpenStreetMap (ODbL 1.0)",
       "license": "ODbL 1.0",
       "licenseUrl": "https://opendatacommons.org/licenses/odbl/1-0/",
-      "boundaryAvailable": true
+      "boundaryAvailable": true,
+      "openingHours": null,
+      "fee": null,
+      "website": null
     },
     {
       "id": "osm-rel-62326",
@@ -3717,7 +3984,10 @@
       "geometrySource": "OpenStreetMap (ODbL 1.0)",
       "license": "ODbL 1.0",
       "licenseUrl": "https://opendatacommons.org/licenses/odbl/1-0/",
-      "boundaryAvailable": true
+      "boundaryAvailable": true,
+      "openingHours": null,
+      "fee": null,
+      "website": null
     },
     {
       "id": "osm-rel-400011",
@@ -3758,7 +4028,10 @@
       "geometrySource": "OpenStreetMap (ODbL 1.0)",
       "license": "ODbL 1.0",
       "licenseUrl": "https://opendatacommons.org/licenses/odbl/1-0/",
-      "boundaryAvailable": true
+      "boundaryAvailable": true,
+      "openingHours": null,
+      "fee": null,
+      "website": null
     },
     {
       "id": "osm-rel-1110803",
@@ -3799,7 +4072,10 @@
       "geometrySource": "OpenStreetMap (ODbL 1.0)",
       "license": "ODbL 1.0",
       "licenseUrl": "https://opendatacommons.org/licenses/odbl/1-0/",
-      "boundaryAvailable": true
+      "boundaryAvailable": true,
+      "openingHours": null,
+      "fee": null,
+      "website": null
     },
     {
       "id": "osm-rel-3080199",
@@ -3840,7 +4116,10 @@
       "geometrySource": "OpenStreetMap (ODbL 1.0)",
       "license": "ODbL 1.0",
       "licenseUrl": "https://opendatacommons.org/licenses/odbl/1-0/",
-      "boundaryAvailable": true
+      "boundaryAvailable": true,
+      "openingHours": null,
+      "fee": null,
+      "website": "https://calanques-parcnational.fr/"
     },
     {
       "id": "osm-rel-1024512",
@@ -3881,7 +4160,10 @@
       "geometrySource": "OpenStreetMap (ODbL 1.0)",
       "license": "ODbL 1.0",
       "licenseUrl": "https://opendatacommons.org/licenses/odbl/1-0/",
-      "boundaryAvailable": true
+      "boundaryAvailable": true,
+      "openingHours": null,
+      "fee": null,
+      "website": "http://www.cevennes-parcnational.fr"
     },
     {
       "id": "osm-rel-1024508",
@@ -3922,7 +4204,10 @@
       "geometrySource": "OpenStreetMap (ODbL 1.0)",
       "license": "ODbL 1.0",
       "licenseUrl": "https://opendatacommons.org/licenses/odbl/1-0/",
-      "boundaryAvailable": true
+      "boundaryAvailable": true,
+      "openingHours": null,
+      "fee": null,
+      "website": "https://www.ecrins-parcnational.fr/"
     },
     {
       "id": "osm-rel-1024513",
@@ -3963,7 +4248,10 @@
       "geometrySource": "OpenStreetMap (ODbL 1.0)",
       "license": "ODbL 1.0",
       "licenseUrl": "https://opendatacommons.org/licenses/odbl/1-0/",
-      "boundaryAvailable": true
+      "boundaryAvailable": true,
+      "openingHours": null,
+      "fee": null,
+      "website": null
     },
     {
       "id": "osm-rel-1024511",
@@ -4004,7 +4292,10 @@
       "geometrySource": "OpenStreetMap (ODbL 1.0)",
       "license": "ODbL 1.0",
       "licenseUrl": "https://opendatacommons.org/licenses/odbl/1-0/",
-      "boundaryAvailable": true
+      "boundaryAvailable": true,
+      "openingHours": null,
+      "fee": null,
+      "website": null
     },
     {
       "id": "osm-rel-4100859",
@@ -4045,7 +4336,10 @@
       "geometrySource": "OpenStreetMap (ODbL 1.0)",
       "license": "ODbL 1.0",
       "licenseUrl": "https://opendatacommons.org/licenses/odbl/1-0/",
-      "boundaryAvailable": true
+      "boundaryAvailable": true,
+      "openingHours": null,
+      "fee": null,
+      "website": null
     },
     {
       "id": "osm-rel-3164710",
@@ -4086,7 +4380,10 @@
       "geometrySource": "OpenStreetMap (ODbL 1.0)",
       "license": "ODbL 1.0",
       "licenseUrl": "https://opendatacommons.org/licenses/odbl/1-0/",
-      "boundaryAvailable": true
+      "boundaryAvailable": true,
+      "openingHours": null,
+      "fee": null,
+      "website": "https://www.gransassolagapark.it/"
     },
     {
       "id": "osm-rel-10443572",
@@ -4127,7 +4424,10 @@
       "geometrySource": "OpenStreetMap (ODbL 1.0)",
       "license": "ODbL 1.0",
       "licenseUrl": "https://opendatacommons.org/licenses/odbl/1-0/",
-      "boundaryAvailable": true
+      "boundaryAvailable": true,
+      "openingHours": null,
+      "fee": null,
+      "website": null
     },
     {
       "id": "osm-rel-9763706",
@@ -4168,7 +4468,10 @@
       "geometrySource": "OpenStreetMap (ODbL 1.0)",
       "license": "ODbL 1.0",
       "licenseUrl": "https://opendatacommons.org/licenses/odbl/1-0/",
-      "boundaryAvailable": true
+      "boundaryAvailable": true,
+      "openingHours": null,
+      "fee": null,
+      "website": "https://www.parcoaltamurgia.it/"
     },
     {
       "id": "osm-rel-6274746",
@@ -4209,7 +4512,10 @@
       "geometrySource": "OpenStreetMap (ODbL 1.0)",
       "license": "ODbL 1.0",
       "licenseUrl": "https://opendatacommons.org/licenses/odbl/1-0/",
-      "boundaryAvailable": true
+      "boundaryAvailable": true,
+      "openingHours": null,
+      "fee": null,
+      "website": "http://parcoappenninolucano.it/"
     },
     {
       "id": "osm-rel-3503470",
@@ -4250,7 +4556,10 @@
       "geometrySource": "OpenStreetMap (ODbL 1.0)",
       "license": "ODbL 1.0",
       "licenseUrl": "https://opendatacommons.org/licenses/odbl/1-0/",
-      "boundaryAvailable": true
+      "boundaryAvailable": true,
+      "openingHours": null,
+      "fee": null,
+      "website": "https://www.parcoappennino.it/"
     },
     {
       "id": "osm-rel-207767",
@@ -4291,7 +4600,10 @@
       "geometrySource": "OpenStreetMap (ODbL 1.0)",
       "license": "ODbL 1.0",
       "licenseUrl": "https://opendatacommons.org/licenses/odbl/1-0/",
-      "boundaryAvailable": true
+      "boundaryAvailable": true,
+      "openingHours": null,
+      "fee": null,
+      "website": null
     },
     {
       "id": "osm-rel-1582395",
@@ -4332,7 +4644,10 @@
       "geometrySource": "OpenStreetMap (ODbL 1.0)",
       "license": "ODbL 1.0",
       "licenseUrl": "https://opendatacommons.org/licenses/odbl/1-0/",
-      "boundaryAvailable": true
+      "boundaryAvailable": true,
+      "openingHours": null,
+      "fee": null,
+      "website": null
     },
     {
       "id": "osm-rel-9652560",
@@ -4373,7 +4688,10 @@
       "geometrySource": "OpenStreetMap (ODbL 1.0)",
       "license": "ODbL 1.0",
       "licenseUrl": "https://opendatacommons.org/licenses/odbl/1-0/",
-      "boundaryAvailable": true
+      "boundaryAvailable": true,
+      "openingHours": null,
+      "fee": null,
+      "website": null
     },
     {
       "id": "osm-rel-3159222",
@@ -4414,7 +4732,10 @@
       "geometrySource": "OpenStreetMap (ODbL 1.0)",
       "license": "ODbL 1.0",
       "licenseUrl": "https://opendatacommons.org/licenses/odbl/1-0/",
-      "boundaryAvailable": true
+      "boundaryAvailable": true,
+      "openingHours": null,
+      "fee": null,
+      "website": "https://www.parcomajella.it/Sentieri-nel-Parco.htm"
     },
     {
       "id": "osm-rel-7761352",
@@ -4455,7 +4776,10 @@
       "geometrySource": "OpenStreetMap (ODbL 1.0)",
       "license": "ODbL 1.0",
       "licenseUrl": "https://opendatacommons.org/licenses/odbl/1-0/",
-      "boundaryAvailable": true
+      "boundaryAvailable": true,
+      "openingHours": null,
+      "fee": null,
+      "website": "https://www.dolomitipark.it/"
     },
     {
       "id": "osm-rel-15549485",
@@ -4496,7 +4820,10 @@
       "geometrySource": "OpenStreetMap (ODbL 1.0)",
       "license": "ODbL 1.0",
       "licenseUrl": "https://opendatacommons.org/licenses/odbl/1-0/",
-      "boundaryAvailable": true
+      "boundaryAvailable": true,
+      "openingHours": null,
+      "fee": null,
+      "website": "http://www.parcolucretili.it"
     },
     {
       "id": "osm-rel-406299",
@@ -4537,7 +4864,10 @@
       "geometrySource": "OpenStreetMap (ODbL 1.0)",
       "license": "ODbL 1.0",
       "licenseUrl": "https://opendatacommons.org/licenses/odbl/1-0/",
-      "boundaryAvailable": true
+      "boundaryAvailable": true,
+      "openingHours": null,
+      "fee": null,
+      "website": null
     },
     {
       "id": "osm-rel-4829086",
@@ -4578,7 +4908,10 @@
       "geometrySource": "OpenStreetMap (ODbL 1.0)",
       "license": "ODbL 1.0",
       "licenseUrl": "https://opendatacommons.org/licenses/odbl/1-0/",
-      "boundaryAvailable": true
+      "boundaryAvailable": true,
+      "openingHours": "24/7",
+      "fee": null,
+      "website": "https://www.miteco.gob.es/en/parques-nacionales-oapn/red-parques-nacionales/parques-nacionales/sierra-nevada.html"
     },
     {
       "id": "osm-rel-1984552",
@@ -4619,7 +4952,10 @@
       "geometrySource": "OpenStreetMap (ODbL 1.0)",
       "license": "ODbL 1.0",
       "licenseUrl": "https://opendatacommons.org/licenses/odbl/1-0/",
-      "boundaryAvailable": true
+      "boundaryAvailable": true,
+      "openingHours": null,
+      "fee": null,
+      "website": null
     },
     {
       "id": "osm-rel-10047860",
@@ -4660,7 +4996,10 @@
       "geometrySource": "OpenStreetMap (ODbL 1.0)",
       "license": "ODbL 1.0",
       "licenseUrl": "https://opendatacommons.org/licenses/odbl/1-0/",
-      "boundaryAvailable": true
+      "boundaryAvailable": true,
+      "openingHours": null,
+      "fee": null,
+      "website": null
     },
     {
       "id": "osm-rel-6248221",
@@ -4701,7 +5040,10 @@
       "geometrySource": "OpenStreetMap (ODbL 1.0)",
       "license": "ODbL 1.0",
       "licenseUrl": "https://opendatacommons.org/licenses/odbl/1-0/",
-      "boundaryAvailable": true
+      "boundaryAvailable": true,
+      "openingHours": null,
+      "fee": null,
+      "website": "https://www.poleskipn.pl"
     },
     {
       "id": "osm-rel-9720522",
@@ -4742,7 +5084,10 @@
       "geometrySource": "OpenStreetMap (ODbL 1.0)",
       "license": "ODbL 1.0",
       "licenseUrl": "https://opendatacommons.org/licenses/odbl/1-0/",
-      "boundaryAvailable": true
+      "boundaryAvailable": true,
+      "openingHours": null,
+      "fee": null,
+      "website": null
     },
     {
       "id": "osm-rel-7081983",
@@ -4783,7 +5128,10 @@
       "geometrySource": "OpenStreetMap (ODbL 1.0)",
       "license": "ODbL 1.0",
       "licenseUrl": "https://opendatacommons.org/licenses/odbl/1-0/",
-      "boundaryAvailable": true
+      "boundaryAvailable": true,
+      "openingHours": null,
+      "fee": null,
+      "website": null
     },
     {
       "id": "osm-rel-241699",
@@ -4827,7 +5175,10 @@
       "geometrySource": "OpenStreetMap (ODbL 1.0)",
       "license": "ODbL 1.0",
       "licenseUrl": "https://opendatacommons.org/licenses/odbl/1-0/",
-      "boundaryAvailable": true
+      "boundaryAvailable": true,
+      "openingHours": null,
+      "fee": null,
+      "website": null
     },
     {
       "id": "osm-rel-6317426",
@@ -4868,7 +5219,10 @@
       "geometrySource": "OpenStreetMap (ODbL 1.0)",
       "license": "ODbL 1.0",
       "licenseUrl": "https://opendatacommons.org/licenses/odbl/1-0/",
-      "boundaryAvailable": true
+      "boundaryAvailable": true,
+      "openingHours": null,
+      "fee": null,
+      "website": null
     },
     {
       "id": "osm-rel-241695",
@@ -4909,7 +5263,10 @@
       "geometrySource": "OpenStreetMap (ODbL 1.0)",
       "license": "ODbL 1.0",
       "licenseUrl": "https://opendatacommons.org/licenses/odbl/1-0/",
-      "boundaryAvailable": true
+      "boundaryAvailable": true,
+      "openingHours": null,
+      "fee": null,
+      "website": null
     },
     {
       "id": "osm-rel-14680208",
@@ -4953,7 +5310,10 @@
       "geometrySource": "OpenStreetMap (ODbL 1.0)",
       "license": "ODbL 1.0",
       "licenseUrl": "https://opendatacommons.org/licenses/odbl/1-0/",
-      "boundaryAvailable": true
+      "boundaryAvailable": true,
+      "openingHours": null,
+      "fee": null,
+      "website": "https://np-risnjak.hr/"
     },
     {
       "id": "osm-rel-1556823",
@@ -4994,7 +5354,10 @@
       "geometrySource": "OpenStreetMap (ODbL 1.0)",
       "license": "ODbL 1.0",
       "licenseUrl": "https://opendatacommons.org/licenses/odbl/1-0/",
-      "boundaryAvailable": true
+      "boundaryAvailable": true,
+      "openingHours": null,
+      "fee": null,
+      "website": null
     },
     {
       "id": "osm-rel-13361039",
@@ -5035,7 +5398,10 @@
       "geometrySource": "OpenStreetMap (ODbL 1.0)",
       "license": "ODbL 1.0",
       "licenseUrl": "https://opendatacommons.org/licenses/odbl/1-0/",
-      "boundaryAvailable": true
+      "boundaryAvailable": true,
+      "openingHours": null,
+      "fee": null,
+      "website": null
     },
     {
       "id": "osm-rel-2125165",
@@ -5076,7 +5442,10 @@
       "geometrySource": "OpenStreetMap (ODbL 1.0)",
       "license": "ODbL 1.0",
       "licenseUrl": "https://opendatacommons.org/licenses/odbl/1-0/",
-      "boundaryAvailable": true
+      "boundaryAvailable": true,
+      "openingHours": null,
+      "fee": null,
+      "website": null
     },
     {
       "id": "osm-rel-16058589",
@@ -5117,7 +5486,10 @@
       "geometrySource": "OpenStreetMap (ODbL 1.0)",
       "license": "ODbL 1.0",
       "licenseUrl": "https://opendatacommons.org/licenses/odbl/1-0/",
-      "boundaryAvailable": true
+      "boundaryAvailable": true,
+      "openingHours": null,
+      "fee": null,
+      "website": null
     },
     {
       "id": "osm-rel-16057390",
@@ -5158,7 +5530,10 @@
       "geometrySource": "OpenStreetMap (ODbL 1.0)",
       "license": "ODbL 1.0",
       "licenseUrl": "https://opendatacommons.org/licenses/odbl/1-0/",
-      "boundaryAvailable": true
+      "boundaryAvailable": true,
+      "openingHours": null,
+      "fee": null,
+      "website": null
     },
     {
       "id": "osm-rel-241701",
@@ -5199,7 +5574,10 @@
       "geometrySource": "OpenStreetMap (ODbL 1.0)",
       "license": "ODbL 1.0",
       "licenseUrl": "https://opendatacommons.org/licenses/odbl/1-0/",
-      "boundaryAvailable": true
+      "boundaryAvailable": true,
+      "openingHours": null,
+      "fee": null,
+      "website": null
     },
     {
       "id": "osm-rel-62327",
@@ -5240,7 +5618,10 @@
       "geometrySource": "OpenStreetMap (ODbL 1.0)",
       "license": "ODbL 1.0",
       "licenseUrl": "https://opendatacommons.org/licenses/odbl/1-0/",
-      "boundaryAvailable": true
+      "boundaryAvailable": true,
+      "openingHours": null,
+      "fee": null,
+      "website": null
     },
     {
       "id": "osm-rel-1595534",
@@ -5281,7 +5662,10 @@
       "geometrySource": "OpenStreetMap (ODbL 1.0)",
       "license": "ODbL 1.0",
       "licenseUrl": "https://opendatacommons.org/licenses/odbl/1-0/",
-      "boundaryAvailable": true
+      "boundaryAvailable": true,
+      "openingHours": null,
+      "fee": null,
+      "website": "https://www.nationalpark-saechsische-schweiz.de/"
     },
     {
       "id": "osm-rel-13336023",
@@ -5322,7 +5706,10 @@
       "geometrySource": "OpenStreetMap (ODbL 1.0)",
       "license": "ODbL 1.0",
       "licenseUrl": "https://opendatacommons.org/licenses/odbl/1-0/",
-      "boundaryAvailable": true
+      "boundaryAvailable": true,
+      "openingHours": null,
+      "fee": null,
+      "website": null
     },
     {
       "id": "osm-rel-3171821",
@@ -5363,7 +5750,10 @@
       "geometrySource": "OpenStreetMap (ODbL 1.0)",
       "license": "ODbL 1.0",
       "licenseUrl": "https://opendatacommons.org/licenses/odbl/1-0/",
-      "boundaryAvailable": true
+      "boundaryAvailable": true,
+      "openingHours": null,
+      "fee": null,
+      "website": null
     },
     {
       "id": "osm-rel-453740",
@@ -5404,7 +5794,10 @@
       "geometrySource": "OpenStreetMap (ODbL 1.0)",
       "license": "ODbL 1.0",
       "licenseUrl": "https://opendatacommons.org/licenses/odbl/1-0/",
-      "boundaryAvailable": true
+      "boundaryAvailable": true,
+      "openingHours": null,
+      "fee": null,
+      "website": null
     },
     {
       "id": "osm-rel-13346683",
@@ -5445,7 +5838,10 @@
       "geometrySource": "OpenStreetMap (ODbL 1.0)",
       "license": "ODbL 1.0",
       "licenseUrl": "https://opendatacommons.org/licenses/odbl/1-0/",
-      "boundaryAvailable": true
+      "boundaryAvailable": true,
+      "openingHours": null,
+      "fee": null,
+      "website": null
     },
     {
       "id": "osm-rel-1458969",
@@ -5486,7 +5882,10 @@
       "geometrySource": "OpenStreetMap (ODbL 1.0)",
       "license": "ODbL 1.0",
       "licenseUrl": "https://opendatacommons.org/licenses/odbl/1-0/",
-      "boundaryAvailable": true
+      "boundaryAvailable": true,
+      "openingHours": null,
+      "fee": null,
+      "website": "https://www.sverigesnationalparker.se/Skuleskogen/"
     },
     {
       "id": "osm-rel-2924964",
@@ -5527,7 +5926,10 @@
       "geometrySource": "OpenStreetMap (ODbL 1.0)",
       "license": "ODbL 1.0",
       "licenseUrl": "https://opendatacommons.org/licenses/odbl/1-0/",
-      "boundaryAvailable": true
+      "boundaryAvailable": true,
+      "openingHours": null,
+      "fee": null,
+      "website": "https://slowinskipn.pl/"
     },
     {
       "id": "osm-rel-11315679",
@@ -5568,7 +5970,10 @@
       "geometrySource": "OpenStreetMap (ODbL 1.0)",
       "license": "ODbL 1.0",
       "licenseUrl": "https://opendatacommons.org/licenses/odbl/1-0/",
-      "boundaryAvailable": true
+      "boundaryAvailable": true,
+      "openingHours": null,
+      "fee": null,
+      "website": null
     },
     {
       "id": "osm-rel-1459422",
@@ -5609,7 +6014,10 @@
       "geometrySource": "OpenStreetMap (ODbL 1.0)",
       "license": "ODbL 1.0",
       "licenseUrl": "https://opendatacommons.org/licenses/odbl/1-0/",
-      "boundaryAvailable": true
+      "boundaryAvailable": true,
+      "openingHours": null,
+      "fee": null,
+      "website": "https://www.lansstyrelsen.se/jamtland/besoksmal/naturreservat/sonfjallet.html"
     },
     {
       "id": "osm-rel-253371",
@@ -5650,7 +6058,10 @@
       "geometrySource": "OpenStreetMap (ODbL 1.0)",
       "license": "ODbL 1.0",
       "licenseUrl": "https://opendatacommons.org/licenses/odbl/1-0/",
-      "boundaryAvailable": true
+      "boundaryAvailable": true,
+      "openingHours": null,
+      "fee": null,
+      "website": null
     },
     {
       "id": "osm-rel-13336045",
@@ -5691,7 +6102,10 @@
       "geometrySource": "OpenStreetMap (ODbL 1.0)",
       "license": "ODbL 1.0",
       "licenseUrl": "https://opendatacommons.org/licenses/odbl/1-0/",
-      "boundaryAvailable": true
+      "boundaryAvailable": true,
+      "openingHours": null,
+      "fee": null,
+      "website": null
     },
     {
       "id": "osm-rel-300032",
@@ -5735,7 +6149,10 @@
       "geometrySource": "OpenStreetMap (ODbL 1.0)",
       "license": "ODbL 1.0",
       "licenseUrl": "https://opendatacommons.org/licenses/odbl/1-0/",
-      "boundaryAvailable": true
+      "boundaryAvailable": true,
+      "openingHours": null,
+      "fee": null,
+      "website": "http://www.stelviopark.bz.it/"
     },
     {
       "id": "osm-rel-62328",
@@ -5776,7 +6193,10 @@
       "geometrySource": "OpenStreetMap (ODbL 1.0)",
       "license": "ODbL 1.0",
       "licenseUrl": "https://opendatacommons.org/licenses/odbl/1-0/",
-      "boundaryAvailable": true
+      "boundaryAvailable": true,
+      "openingHours": null,
+      "fee": null,
+      "website": "https://www.sverigesnationalparker.se/Stuormuorkke/"
     },
     {
       "id": "osm-rel-1424588",
@@ -5817,7 +6237,10 @@
       "geometrySource": "OpenStreetMap (ODbL 1.0)",
       "license": "ODbL 1.0",
       "licenseUrl": "https://opendatacommons.org/licenses/odbl/1-0/",
-      "boundaryAvailable": true
+      "boundaryAvailable": true,
+      "openingHours": null,
+      "fee": null,
+      "website": "https://sverigesnationalparker.se/park/store-mosse-nationalpark"
     },
     {
       "id": "osm-rel-2029367",
@@ -5858,7 +6281,10 @@
       "geometrySource": "OpenStreetMap (ODbL 1.0)",
       "license": "ODbL 1.0",
       "licenseUrl": "https://opendatacommons.org/licenses/odbl/1-0/",
-      "boundaryAvailable": true
+      "boundaryAvailable": true,
+      "openingHours": null,
+      "fee": null,
+      "website": "https://www.eea.europa.eu/data-and-maps/data/nationally-designated-areas-national-cdda-5"
     },
     {
       "id": "osm-rel-4524956",
@@ -5899,7 +6325,10 @@
       "geometrySource": "OpenStreetMap (ODbL 1.0)",
       "license": "ODbL 1.0",
       "licenseUrl": "https://opendatacommons.org/licenses/odbl/1-0/",
-      "boundaryAvailable": true
+      "boundaryAvailable": true,
+      "openingHours": null,
+      "fee": null,
+      "website": null
     },
     {
       "id": "osm-rel-113633",
@@ -5940,7 +6369,10 @@
       "geometrySource": "OpenStreetMap (ODbL 1.0)",
       "license": "ODbL 1.0",
       "licenseUrl": "https://opendatacommons.org/licenses/odbl/1-0/",
-      "boundaryAvailable": true
+      "boundaryAvailable": true,
+      "openingHours": null,
+      "fee": null,
+      "website": "https://www.nationalpark.ch/"
     },
     {
       "id": "osm-rel-1567260",
@@ -5981,7 +6413,10 @@
       "geometrySource": "OpenStreetMap (ODbL 1.0)",
       "license": "ODbL 1.0",
       "licenseUrl": "https://opendatacommons.org/licenses/odbl/1-0/",
-      "boundaryAvailable": true
+      "boundaryAvailable": true,
+      "openingHours": null,
+      "fee": null,
+      "website": null
     },
     {
       "id": "osm-rel-2226518",
@@ -6022,7 +6457,10 @@
       "geometrySource": "OpenStreetMap (ODbL 1.0)",
       "license": "ODbL 1.0",
       "licenseUrl": "https://opendatacommons.org/licenses/odbl/1-0/",
-      "boundaryAvailable": true
+      "boundaryAvailable": true,
+      "openingHours": null,
+      "fee": null,
+      "website": "https://tpn.pl/"
     },
     {
       "id": "osm-rel-10036333",
@@ -6063,7 +6501,10 @@
       "geometrySource": "OpenStreetMap (ODbL 1.0)",
       "license": "ODbL 1.0",
       "licenseUrl": "https://opendatacommons.org/licenses/odbl/1-0/",
-      "boundaryAvailable": true
+      "boundaryAvailable": true,
+      "openingHours": null,
+      "fee": null,
+      "website": "https://www.reservasparquesnacionales.es/real/parquesnac/usu/html/detalle-actividad-oapn.aspx?ii=6eng&cen=2&act=1"
     },
     {
       "id": "osm-rel-1157737",
@@ -6104,7 +6545,10 @@
       "geometrySource": "OpenStreetMap (ODbL 1.0)",
       "license": "ODbL 1.0",
       "licenseUrl": "https://opendatacommons.org/licenses/odbl/1-0/",
-      "boundaryAvailable": true
+      "boundaryAvailable": true,
+      "openingHours": null,
+      "fee": null,
+      "website": "http://www.gobiernodecanarias.org/cmayot/espaciosnaturales/espaciosnaturales/lanzarote/l0.html"
     },
     {
       "id": "osm-rel-1125853",
@@ -6145,7 +6589,10 @@
       "geometrySource": "OpenStreetMap (ODbL 1.0)",
       "license": "ODbL 1.0",
       "licenseUrl": "https://opendatacommons.org/licenses/odbl/1-0/",
-      "boundaryAvailable": true
+      "boundaryAvailable": true,
+      "openingHours": null,
+      "fee": null,
+      "website": "https://www.sverigesnationalparker.se/Tiveden/"
     },
     {
       "id": "osm-rel-1469671",
@@ -6186,7 +6633,10 @@
       "geometrySource": "OpenStreetMap (ODbL 1.0)",
       "license": "ODbL 1.0",
       "licenseUrl": "https://opendatacommons.org/licenses/odbl/1-0/",
-      "boundaryAvailable": true
+      "boundaryAvailable": true,
+      "openingHours": null,
+      "fee": null,
+      "website": null
     },
     {
       "id": "osm-rel-1397323",
@@ -6230,7 +6680,10 @@
       "geometrySource": "OpenStreetMap (ODbL 1.0)",
       "license": "ODbL 1.0",
       "licenseUrl": "https://opendatacommons.org/licenses/odbl/1-0/",
-      "boundaryAvailable": true
+      "boundaryAvailable": true,
+      "openingHours": null,
+      "fee": null,
+      "website": "https://www.lansstyrelsen.se/vastra-gotaland/besoksmal/nationalparker/tresticklans-nationalpark.html"
     },
     {
       "id": "osm-rel-2868142",
@@ -6271,7 +6724,10 @@
       "geometrySource": "OpenStreetMap (ODbL 1.0)",
       "license": "ODbL 1.0",
       "licenseUrl": "https://opendatacommons.org/licenses/odbl/1-0/",
-      "boundaryAvailable": true
+      "boundaryAvailable": true,
+      "openingHours": null,
+      "fee": null,
+      "website": "https://www.tnp.si/"
     },
     {
       "id": "osm-rel-2411683",
@@ -6312,7 +6768,10 @@
       "geometrySource": "OpenStreetMap (ODbL 1.0)",
       "license": "ODbL 1.0",
       "licenseUrl": "https://opendatacommons.org/licenses/odbl/1-0/",
-      "boundaryAvailable": true
+      "boundaryAvailable": true,
+      "openingHours": null,
+      "fee": null,
+      "website": null
     },
     {
       "id": "osm-rel-303360",
@@ -6353,7 +6812,10 @@
       "geometrySource": "OpenStreetMap (ODbL 1.0)",
       "license": "ODbL 1.0",
       "licenseUrl": "https://opendatacommons.org/licenses/odbl/1-0/",
-      "boundaryAvailable": true
+      "boundaryAvailable": true,
+      "openingHours": null,
+      "fee": null,
+      "website": "https://www.pnujsciewarty.gov.pl/"
     },
     {
       "id": "osm-rel-240860",
@@ -6394,7 +6856,10 @@
       "geometrySource": "OpenStreetMap (ODbL 1.0)",
       "license": "ODbL 1.0",
       "licenseUrl": "https://opendatacommons.org/licenses/odbl/1-0/",
-      "boundaryAvailable": true
+      "boundaryAvailable": true,
+      "openingHours": null,
+      "fee": null,
+      "website": null
     },
     {
       "id": "osm-rel-13680199",
@@ -6435,7 +6900,10 @@
       "geometrySource": "OpenStreetMap (ODbL 1.0)",
       "license": "ODbL 1.0",
       "licenseUrl": "https://opendatacommons.org/licenses/odbl/1-0/",
-      "boundaryAvailable": true
+      "boundaryAvailable": true,
+      "openingHours": null,
+      "fee": null,
+      "website": "http://www.parcovalgrande.it/"
     },
     {
       "id": "osm-rel-13334631",
@@ -6476,7 +6944,10 @@
       "geometrySource": "OpenStreetMap (ODbL 1.0)",
       "license": "ODbL 1.0",
       "licenseUrl": "https://opendatacommons.org/licenses/odbl/1-0/",
-      "boundaryAvailable": true
+      "boundaryAvailable": true,
+      "openingHours": null,
+      "fee": null,
+      "website": null
     },
     {
       "id": "osm-rel-1024507",
@@ -6517,7 +6988,10 @@
       "geometrySource": "OpenStreetMap (ODbL 1.0)",
       "license": "ODbL 1.0",
       "licenseUrl": "https://opendatacommons.org/licenses/odbl/1-0/",
-      "boundaryAvailable": true
+      "boundaryAvailable": true,
+      "openingHours": null,
+      "fee": null,
+      "website": "http://www.vanoise-parcnational.fr/"
     },
     {
       "id": "osm-rel-13336028",
@@ -6558,7 +7032,10 @@
       "geometrySource": "OpenStreetMap (ODbL 1.0)",
       "license": "ODbL 1.0",
       "licenseUrl": "https://opendatacommons.org/licenses/odbl/1-0/",
-      "boundaryAvailable": true
+      "boundaryAvailable": true,
+      "openingHours": null,
+      "fee": null,
+      "website": null
     },
     {
       "id": "osm-rel-6149205",
@@ -6599,7 +7076,10 @@
       "geometrySource": "OpenStreetMap (ODbL 1.0)",
       "license": "ODbL 1.0",
       "licenseUrl": "https://opendatacommons.org/licenses/odbl/1-0/",
-      "boundaryAvailable": true
+      "boundaryAvailable": true,
+      "openingHours": null,
+      "fee": null,
+      "website": "https://www.vatnajokulsthjodgardur.is/"
     },
     {
       "id": "osm-rel-9979185",
@@ -6640,7 +7120,10 @@
       "geometrySource": "OpenStreetMap (ODbL 1.0)",
       "license": "ODbL 1.0",
       "licenseUrl": "https://opendatacommons.org/licenses/odbl/1-0/",
-      "boundaryAvailable": true
+      "boundaryAvailable": true,
+      "openingHours": "24/7",
+      "fee": null,
+      "website": "https://www.luontoon.fi/vatsari"
     },
     {
       "id": "osm-rel-6252649",
@@ -6681,7 +7164,10 @@
       "geometrySource": "OpenStreetMap (ODbL 1.0)",
       "license": "ODbL 1.0",
       "licenseUrl": "https://opendatacommons.org/licenses/odbl/1-0/",
-      "boundaryAvailable": true
+      "boundaryAvailable": true,
+      "openingHours": null,
+      "fee": null,
+      "website": null
     },
     {
       "id": "osm-rel-271443",
@@ -6722,7 +7208,10 @@
       "geometrySource": "OpenStreetMap (ODbL 1.0)",
       "license": "ODbL 1.0",
       "licenseUrl": "https://opendatacommons.org/licenses/odbl/1-0/",
-      "boundaryAvailable": true
+      "boundaryAvailable": true,
+      "openingHours": null,
+      "fee": null,
+      "website": "http://www.wigry.org.pl/"
     },
     {
       "id": "osm-rel-4524964",
@@ -6763,7 +7252,10 @@
       "geometrySource": "OpenStreetMap (ODbL 1.0)",
       "license": "ODbL 1.0",
       "licenseUrl": "https://opendatacommons.org/licenses/odbl/1-0/",
-      "boundaryAvailable": true
+      "boundaryAvailable": true,
+      "openingHours": null,
+      "fee": null,
+      "website": "https://wopn.gov.pl"
     },
     {
       "id": "osm-rel-271073",
@@ -6807,7 +7299,10 @@
       "geometrySource": "OpenStreetMap (ODbL 1.0)",
       "license": "ODbL 1.0",
       "licenseUrl": "https://opendatacommons.org/licenses/odbl/1-0/",
-      "boundaryAvailable": true
+      "boundaryAvailable": true,
+      "openingHours": null,
+      "fee": null,
+      "website": null
     },
     {
       "id": "osm-rel-12631096",
@@ -6848,7 +7343,10 @@
       "geometrySource": "OpenStreetMap (ODbL 1.0)",
       "license": "ODbL 1.0",
       "licenseUrl": "https://opendatacommons.org/licenses/odbl/1-0/",
-      "boundaryAvailable": true
+      "boundaryAvailable": true,
+      "openingHours": null,
+      "fee": null,
+      "website": null
     },
     {
       "id": "osm-rel-7096602",
@@ -6889,7 +7387,10 @@
       "geometrySource": "OpenStreetMap (ODbL 1.0)",
       "license": "ODbL 1.0",
       "licenseUrl": "https://opendatacommons.org/licenses/odbl/1-0/",
-      "boundaryAvailable": true
+      "boundaryAvailable": true,
+      "openingHours": null,
+      "fee": null,
+      "website": null
     },
     {
       "id": "osm-rel-14737456",
@@ -6930,7 +7431,10 @@
       "geometrySource": "OpenStreetMap (ODbL 1.0)",
       "license": "ODbL 1.0",
       "licenseUrl": "https://opendatacommons.org/licenses/odbl/1-0/",
-      "boundaryAvailable": true
+      "boundaryAvailable": true,
+      "openingHours": null,
+      "fee": null,
+      "website": null
     }
   ]
 }

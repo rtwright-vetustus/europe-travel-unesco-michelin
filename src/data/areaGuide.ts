@@ -1,5 +1,5 @@
 import { distance, type Listing, type Point } from './area.ts'
-import type { NearbyMichelin } from './loadMichelin'
+import { loadNearbyMichelin, type NearbyMichelin } from './loadMichelin.ts'
 import type { LocalFeature, LocalFeatureKind } from './localFeatures.ts'
 
 const OVERPASS_MIRRORS = [
@@ -15,11 +15,26 @@ export async function cachedGuides(ids: string[], signal: AbortSignal) {
       signal,
       credentials: 'same-origin',
     })
-    if (response.status === 401 || response.status === 403 || response.status === 404 || response.status === 503) {
+    if (response.status === 404 || response.status === 503) {
       return []
     }
     if (!response.ok) throw new Error('Guide unavailable')
     guides.push(...await response.json() as NearbyMichelin[])
+  }
+  return guides
+}
+
+export async function liveGuides(ids: string[], signal: AbortSignal) {
+  const guides = (await cachedGuides(ids, signal)).filter((guide) => Array.isArray(guide.tourism))
+  const have = new Set(guides.map((guide) => String(guide.siteId)))
+  const missing = ids.filter((id) => !have.has(String(id))).slice(0, 8)
+  for (const id of missing) {
+    if (signal.aborted) throw new DOMException('Aborted', 'AbortError')
+    try {
+      guides.push(await loadNearbyMichelin(id, signal))
+    } catch (error) {
+      if (error instanceof Error && error.name === 'AbortError') throw error
+    }
   }
   return guides
 }

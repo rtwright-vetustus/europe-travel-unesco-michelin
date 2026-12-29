@@ -3,7 +3,6 @@ import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { loadNearbyMichelin } from '../scripts/sources/michelin.mjs'
 import {
-  authorizePrivateRequest,
   readServerEnv,
   sanitizeErrorMessage,
   sendJson,
@@ -23,8 +22,6 @@ export function createMichelinHandler(options = {}) {
     env = process.env,
     apiKey,
     store: providedStore = null,
-    allowLocalDev = false,
-    verifySession = null,
     readSites = defaultReadSites,
     loadNearbyMichelinImpl = loadNearbyMichelin,
   } = options
@@ -54,12 +51,6 @@ export function createMichelinHandler(options = {}) {
       return true
     }
 
-    const auth = await authorizePrivateRequest(req, { env, allowLocalDev, verifySession })
-    if (!auth.ok) {
-      sendJson(res, auth.status, { error: auth.error, code: auth.code })
-      return true
-    }
-
     if (store.driver === 'unconfigured') {
       sendJson(res, 503, {
         error: 'Private storage is not configured on this deployment.',
@@ -81,7 +72,7 @@ export function createMichelinHandler(options = {}) {
       }
       try {
         const guides = await Promise.all(ids.map((id) => store.getJson(`michelin/${id}.json`)))
-        sendJson(res, 200, guides.filter(Boolean))
+        sendJson(res, 200, guides.filter((guide) => guide && Array.isArray(guide.tourism)))
       } catch (error) {
         const message = sanitizeErrorMessage(error, 'Could not read the private Guide listings.', secrets)
         sendJson(res, 500, { error: message })
@@ -95,6 +86,16 @@ export function createMichelinHandler(options = {}) {
       return true
     }
 
+    const rawComponent = url.searchParams.get('c')
+    let componentIndex = null
+    if (rawComponent != null && rawComponent !== '') {
+      if (!/^\d+$/.test(rawComponent)) {
+        sendJson(res, 400, { error: 'Pass a numeric component index.' })
+        return true
+      }
+      componentIndex = Number(rawComponent)
+    }
+
     try {
       const sites = await readSites()
       const site = Array.isArray(sites) ? sites.find((item) => String(item.id) === siteId) : null
@@ -102,11 +103,19 @@ export function createMichelinHandler(options = {}) {
         sendJson(res, 404, { error: 'Unknown site id.' })
         return true
       }
+      if (
+        componentIndex != null &&
+        (!Array.isArray(site.components) || !site.components[componentIndex])
+      ) {
+        sendJson(res, 400, { error: 'Unknown component index.' })
+        return true
+      }
       const result = await loadNearbyMichelinImpl({
         site,
         apiKey: effectiveApiKey,
         store,
         refresh: url.searchParams.get('refresh') === '1',
+        componentIndex,
       })
       sendJson(res, 200, result)
       return true

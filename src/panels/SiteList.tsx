@@ -1,13 +1,18 @@
 import type { Site } from '../data/types'
+import { siteFamilyMarked } from '../data/placeKeys'
 import { Icon } from '../Icon'
+import { PlaceStatusLabel } from './PlaceActions'
 
 type Props = {
   sites: Site[]
   selectedId: string
+  savedKeys?: ReadonlySet<string>
+  visitedKeys?: ReadonlySet<string>
+  distances?: ReadonlyMap<string, number>
   onSelect: (id: string) => void
 }
 
-export function SiteList({ sites, selectedId, onSelect }: Props) {
+export function SiteList({ sites, selectedId, savedKeys, visitedKeys, distances, onSelect }: Props) {
   if (!sites.length) {
     return <p className="notice"><Icon name="search" />No sites match these filters. Clear search or filters to see the list again.</p>
   }
@@ -45,6 +50,11 @@ export function SiteList({ sites, selectedId, onSelect }: Props) {
                 {site.year && <span className="year">{site.year}</span>}
                 {site.components.length > 1 && <span className="year">{site.components.length} locations</span>}
                 {site.danger && <strong>In danger</strong>}
+                {distances?.get(site.id) != null && <span className="year">{distances.get(site.id)!.toFixed(1)} km</span>}
+                <PlaceStatusLabel
+                  saved={Boolean(savedKeys && siteFamilyMarked(savedKeys, site.id))}
+                  visited={Boolean(visitedKeys && siteFamilyMarked(visitedKeys, site.id))}
+                />
               </span>
               {!site.mapped && <span className="meta">Location unavailable</span>}
             </span>

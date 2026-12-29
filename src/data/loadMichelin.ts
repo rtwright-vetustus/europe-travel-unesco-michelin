@@ -21,25 +21,42 @@ export type MichelinHotel = {
   url: string
 }
 
+export type MichelinTourism = {
+  id: string
+  name: string
+  category: string
+  excerpt: string
+  city: string
+  country: string
+  url: string
+}
+
 export type NearbyMichelin = {
   siteId: string
   place: { city: string; country: string; countryCode: string } | null
   restaurants: MichelinRestaurant[]
   hotels: MichelinHotel[]
+  tourism?: MichelinTourism[]
   retrievedAt: string
   source: string
   license?: string
   note?: string
 }
 
-export async function loadNearbyMichelin(siteId: string, signal?: AbortSignal): Promise<NearbyMichelin> {
-  const response = await fetch(`/api/michelin/nearby?id=${encodeURIComponent(siteId)}`, {
+export async function loadNearbyMichelin(
+  siteId: string,
+  signal?: AbortSignal,
+  componentIndex?: number | null,
+): Promise<NearbyMichelin> {
+  const params = new URLSearchParams({ id: siteId })
+  if (componentIndex != null) params.set('c', String(componentIndex))
+  const response = await fetch(`/api/michelin/nearby?${params}`, {
     signal,
     credentials: 'same-origin',
   })
   const body = await response.json().catch(() => ({})) as Partial<NearbyMichelin> & { error?: string }
-  if (response.status === 401 || response.status === 403 || response.status === 503) {
-    throw new Error(body.error || 'MICHELIN Guide lookups require private access and are unavailable on the public atlas.')
+  if (response.status === 503) {
+    throw new Error(body.error || 'MICHELIN Guide lookups are unavailable on this deployment.')
   }
   if (!response.ok) {
     throw new Error(body.error || 'Could not load MICHELIN Guide listings.')

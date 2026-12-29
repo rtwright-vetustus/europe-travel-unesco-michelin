@@ -136,9 +136,14 @@ test('archaeologyInArea filters by radius and orders by tier descending then dis
 
 test('city suggestions are distinct from exact listings; distance is relative to this base', () => {
   const restaurant = { id: '1', name: 'Restaurant', ...near, distanceKm: 500 }
-  const guide = { restaurants: [restaurant, { ...restaurant, id: '2', ...far }], hotels: [{ name: 'Hotel', city: 'City' }] }
+  const guide = {
+    restaurants: [restaurant, { ...restaurant, id: '2', ...far }],
+    hotels: [{ name: 'Hotel', city: 'City' }],
+    tourism: [{ name: 'Paris travel guide', city: 'City', url: 'https://guide.michelin.com/en/travel-guide/paris', category: 'Travel guide' }],
+  }
   const results = guideListings([guide, guide], base)
-  assert.equal(results.length, 2)
+  assert.equal(results.length, 3)
+  assert.equal(results.some((item) => item.kind === 'Tourism'), true)
   assert.equal(results[0].distance, distance(base, near))
   assert.equal(results[1].distance, undefined)
 })
@@ -350,4 +355,20 @@ test('cross-stage offline packs & SW cold-start: Protomaps v4 style validates an
   const swSource = readFileSync(new URL('../public/sw.js', import.meta.url), 'utf8')
   assert.match(swSource, /ignoreVary:\s*true/)
   assert.match(swSource, /url\.pathname\.startsWith\('\/api\/'\)/)
+})
+
+test('Area guide saves land on the active trip', async () => {
+  const { addStopToTrip, createEmptyPersonalState, createTrip } = await import('../src/data/trips.ts')
+  let state = createTrip(createEmptyPersonalState(), 'Loire weekend').state
+  const tripId = state.activeTripId
+  state = addStopToTrip(state, tripId, {
+    key: 'site:933',
+    name: 'The Loire Valley between Sully-sur-Loire and Chalonnes',
+    kind: 'UNESCO',
+  })
+  assert.equal(state.trips[0].stops[0].key, 'site:933')
+  assert.equal(state.savedPlaces[0].key, 'site:933')
+  const areaPlanner = readFileSync(new URL('../src/panels/AreaPlanner.tsx', import.meta.url), 'utf8')
+  assert.match(areaPlanner, /addStopToTrip/)
+  assert.doesNotMatch(areaPlanner, /wright\.travel\.stops\.v1/)
 })
