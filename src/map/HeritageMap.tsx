@@ -25,6 +25,7 @@ import { Icon } from '../Icon'
 import {
   computeArchaeologyFraming,
   computeGarageFraming,
+  computeMappedGaragesFraming,
   computeMapPadding,
   shouldReframeFilteredGaragesOnResize,
   computeParkFraming,
@@ -1252,30 +1253,17 @@ export function HeritageMap({
         const mappedGarages = garagesRef.current.filter(
           (garage) => garage.mapped && garage.lat != null && garage.lon != null,
         )
-        if (mappedGarages.length === 1) {
-          const target = computeGarageFraming(mappedGarages[0])
-          if (target) {
-            fittedViewRef.current = view
-            map.fitBounds(
-              [
-                [target.bounds.west, target.bounds.south],
-                [target.bounds.east, target.bounds.north],
-              ],
-              { padding, maxZoom: target.maxZoom, duration: 0 },
-            )
-            return true
-          }
-        }
-        if (mappedGarages.length) {
+        const target = computeMappedGaragesFraming(mappedGarages)
+        if (target) {
           fittedViewRef.current = view
-          const garageLons = mappedGarages.map((garage) => garage.lon as number)
-          const garageLats = mappedGarages.map((garage) => garage.lat as number)
           map.fitBounds(
             [
-              [Math.min(...garageLons), Math.min(...garageLats)],
-              [Math.max(...garageLons), Math.max(...garageLats)],
+              [target.bounds.west, target.bounds.south],
+              [target.bounds.east, target.bounds.north],
             ],
-            { padding, duration: 0 },
+            target.maxZoom != null
+              ? { padding, maxZoom: target.maxZoom, duration: 0 }
+              : { padding, duration: 0 },
           )
           return true
         }

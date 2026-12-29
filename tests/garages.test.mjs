@@ -15,7 +15,7 @@ import {
 import { garagePlaceKey } from '../src/data/placeKeys.ts'
 import { mapClickPriority } from '../src/map/clickPriority.ts'
 import { uniqueGarageHitIds } from '../src/map/garageHits.ts'
-import { computeGarageFraming, garageListIsFiltered, shouldReframeFilteredGaragesOnResize } from '../src/map/framing.ts'
+import { computeGarageFraming, computeMappedGaragesFraming, garageListIsFiltered, shouldReframeFilteredGaragesOnResize } from '../src/map/framing.ts'
 import { geocodeSeed } from '../scripts/ingest-garages.mjs'
 import { garageCollection, selectedLabelCollection } from '../src/map/overlays.ts'
 import { GARAGE_COLOR } from '../src/map/symbols.ts'
@@ -974,6 +974,101 @@ test('single garage framing uses a non-zero locator box', () => {
   assert.equal(framing.bounds.west < framing.bounds.east, true)
   assert.equal(framing.bounds.south < framing.bounds.north, true)
   assert.equal(framing.maxZoom, 14.5)
+})
+
+test('co-located mapped garages use the city-only locator box', () => {
+  const adelaide = computeMappedGaragesFraming([
+    {
+      mapped: true,
+      lat: -34.9281805,
+      lon: 138.5999312,
+      coordinatePrecision: 'city-only',
+    },
+    {
+      mapped: true,
+      lat: -34.9281805,
+      lon: 138.5999312,
+      coordinatePrecision: 'city-only',
+    },
+  ])
+  const johannesburg = computeMappedGaragesFraming([
+    {
+      mapped: true,
+      lat: -26.205,
+      lon: 28.049722,
+      coordinatePrecision: 'city-only',
+    },
+    {
+      mapped: true,
+      lat: -26.205,
+      lon: 28.049722,
+      coordinatePrecision: 'city-only',
+    },
+  ])
+  const singleCityOnly = computeGarageFraming({
+    lat: -34.9281805,
+    lon: 138.5999312,
+    coordinatePrecision: 'city-only',
+  })
+  assert.ok(adelaide)
+  assert.ok(johannesburg)
+  assert.ok(singleCityOnly)
+  assert.deepEqual(adelaide.bounds, singleCityOnly.bounds)
+  assert.equal(adelaide.maxZoom, 12)
+  assert.equal(johannesburg.maxZoom, 12)
+  assert.equal(adelaide.bounds.west < adelaide.bounds.east, true)
+  assert.equal(johannesburg.bounds.south < johannesburg.bounds.north, true)
+
+  const mixed = computeMappedGaragesFraming([
+    {
+      mapped: true,
+      lat: -34.9281805,
+      lon: 138.5999312,
+      coordinatePrecision: 'confirmed',
+    },
+    {
+      mapped: true,
+      lat: -34.9281805,
+      lon: 138.5999312,
+      coordinatePrecision: 'city-only',
+    },
+  ])
+  assert.ok(mixed)
+  assert.equal(mixed.maxZoom, 12)
+  assert.deepEqual(mixed.bounds, singleCityOnly.bounds)
+
+  const sydney = computeMappedGaragesFraming([
+    {
+      mapped: true,
+      lat: -33.8698439,
+      lon: 151.2082848,
+      coordinatePrecision: 'city-only',
+    },
+    {
+      mapped: true,
+      lat: -33.8698439,
+      lon: 151.2082848,
+      coordinatePrecision: 'city-only',
+    },
+    {
+      mapped: true,
+      lat: -33.8698439,
+      lon: 151.2082848,
+      coordinatePrecision: 'city-only',
+    },
+    {
+      mapped: true,
+      lat: -33.8100805,
+      lon: 151.1997204,
+      coordinatePrecision: 'confirmed',
+    },
+  ])
+  assert.ok(sydney)
+  assert.equal(sydney.maxZoom, undefined)
+  assert.equal(sydney.bounds.south, -33.8698439)
+  assert.equal(sydney.bounds.north, -33.8100805)
+  assert.equal(sydney.bounds.west, 151.1997204)
+  assert.equal(sydney.bounds.east, 151.2082848)
 })
 
 test('garage click priority wins in the Garages dataset and stays last otherwise', () => {

@@ -469,6 +469,57 @@ export function computeGarageFraming(
   }
 }
 
+export type MappedGarageFramingPoint = Pick<Garage, 'lat' | 'lon' | 'coordinatePrecision'> & {
+  mapped?: boolean
+}
+
+export type MappedGaragesFraming = {
+  bounds: LngLatBoundsBox
+  maxZoom?: number
+  source: FramingSource
+}
+
+/**
+ * Frame the remaining mapped garages. One pin, or several pins that share a
+ * zero-area or near-zero-area extent, use the same locator box as a selected
+ * garage. A city-only pin in that cluster keeps the city-only locator.
+ * A spread of pins keeps the raw min/max fit.
+ */
+export function computeMappedGaragesFraming(
+  garages: readonly MappedGarageFramingPoint[],
+): MappedGaragesFraming | null {
+  const mapped = garages.filter(
+    (garage) =>
+      garage.mapped !== false &&
+      garage.lat != null &&
+      garage.lon != null &&
+      Number.isFinite(garage.lat) &&
+      Number.isFinite(garage.lon),
+  )
+  if (!mapped.length) return null
+
+  const points = mapped.map((garage) => ({
+    lat: garage.lat as number,
+    lon: garage.lon as number,
+  }))
+  const bounds = boundsFromPoints(points)
+  if (!bounds) return null
+
+  if (mapped.length === 1 || !isNonDegenerateBounds(bounds)) {
+    const cityOnly = mapped.some((garage) => garage.coordinatePrecision === 'city-only')
+    return computeGarageFraming({
+      lat: mapped[0].lat,
+      lon: mapped[0].lon,
+      coordinatePrecision: cityOnly ? 'city-only' : mapped[0].coordinatePrecision,
+    })
+  }
+
+  return {
+    bounds,
+    source: 'garage-fallback',
+  }
+}
+
 /**
  * Computes MapLibre fitBounds padding that accounts for map controls,
  * legends, mobile bottom sheets, side-panel overlays, and compact landscape viewports.
