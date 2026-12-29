@@ -13,6 +13,7 @@ import {
   roadRowFromSheet,
 } from './roads-parse.mjs'
 import { placeQueryOverride, routePlanForRoad } from './roads-route-config.mjs'
+import { toAppNotes, toAppRoads } from './roads-app-shape.mjs'
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..')
 const refresh = process.argv.includes('--refresh')
@@ -22,11 +23,11 @@ const WINDOWS_WORKBOOK =
   'C:\\Users\\rtwri\\OneDrive - Vetustus\\Documents\\Travel\\Europe top 100 driving roads.xlsx'
 
 const PRIVATE_FILES = Object.freeze({
-  core: 'roads.core.json',
-  lines: 'roads.geojson',
-  points: 'roads.points.geojson',
-  report: 'roads-report.json',
-  notes: 'roads.notes.json',
+  core: 'roads/core.json',
+  lines: 'roads/lines.geojson',
+  points: 'roads/points.geojson',
+  report: 'roads/report.json',
+  notes: 'roads/notes.json',
 })
 
 async function fileExists(path) {
@@ -356,14 +357,16 @@ export async function runRoadsIngest() {
     ],
   }
 
-  const notes = {
+  const notes = toAppNotes({
     method: parsed.methodRows,
     overhyped: parsed.overhyped,
     notes: parsed.notesRows,
-  }
+  })
+  const lines = { type: 'FeatureCollection', features: lineFeatures }
+  const appRecords = toAppRoads(records, lines)
 
-  await privateStore.putJson(PRIVATE_FILES.core, records)
-  await privateStore.putJson(PRIVATE_FILES.lines, { type: 'FeatureCollection', features: lineFeatures })
+  await privateStore.putJson(PRIVATE_FILES.core, appRecords)
+  await privateStore.putJson(PRIVATE_FILES.lines, lines)
   await privateStore.putJson(PRIVATE_FILES.points, { type: 'FeatureCollection', features: pointFeatures })
   await privateStore.putJson(PRIVATE_FILES.report, report)
   await privateStore.putJson(PRIVATE_FILES.notes, notes)

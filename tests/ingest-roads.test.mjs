@@ -11,6 +11,7 @@ import {
   splitCountries,
 } from '../scripts/roads-parse.mjs'
 import { namedPassVia, routePlanForRoad } from '../scripts/roads-route-config.mjs'
+import { toAppNotes, toAppRoad, toAppRoads } from '../scripts/roads-app-shape.mjs'
 import { pickNominatimHit } from '../scripts/sources/nominatim.mjs'
 
 test('parses Start → end into start and end names', () => {
@@ -118,4 +119,72 @@ test('route config keeps Furka via Gletsch and supplies loop waypoints', () => {
   assert.equal(sella.endName, 'Canazei')
   assert.ok(sella.viaNames.includes('Passo Sella'))
   assert.equal(namedPassVia('Susten Pass'), 'Susten Pass')
+})
+
+test('ingest records convert to the app road and notes shape', () => {
+  const road = toAppRoad({
+    id: 'susten-pass',
+    rank: 2,
+    name: 'Susten Pass',
+    country: 'Switzerland',
+    countries: ['Switzerland'],
+    region: 'Alps (central)',
+    score: 9.1,
+    seasons: { spring: 'care', summer: 'best', autumn: 'best', winter: 'avoid' },
+    startName: 'Innertkirchen',
+    endName: 'Wassen',
+    viaNames: ['Susten Pass'],
+    start: { name: 'Innertkirchen', lat: 46.7, lon: 8.23, displayName: 'Innertkirchen' },
+    end: { name: 'Wassen', lat: 46.71, lon: 8.6 },
+    vias: [{ name: 'Susten Pass', lat: 46.73, lon: 8.45 }],
+    km: 46,
+    lengthBasis: 'Published',
+    bestTimeOfDay: 'Morning',
+    subScores: { driving: 9, lowTraffic: 8, surface: 9, scenery: 10 },
+    evidence: 'Source found',
+    sourceUrl: 'https://example.test/susten',
+    mapped: true,
+    loop: false,
+    sheet: 'Top 100',
+    representative: { lat: 46.73, lon: 8.45, query: 'Susten Pass' },
+  }, {
+    type: 'LineString',
+    coordinates: [[8.23, 46.7], [8.45, 46.73], [8.6, 46.71]],
+  })
+  assert.equal(road.via[0].name, 'Susten Pass')
+  assert.equal(road.timeOfDay, 'Morning')
+  assert.equal(road.drivingScore, 9)
+  assert.equal(road.trafficScore, 8)
+  assert.equal(road.sourceChecked, true)
+  assert.equal(road.lengthEstimated, false)
+  assert.equal(road.list, 'top100')
+  assert.equal(road.routePoints.length, 3)
+  assert.deepEqual(road.representative, { lat: 46.73, lon: 8.45 })
+
+  const unchecked = toAppRoad({
+    id: 'unchecked',
+    name: 'Unchecked',
+    evidence: 'Not source-checked',
+    lengthBasis: 'Estimate',
+    sheet: 'Just missed',
+    mapped: false,
+  })
+  assert.equal(unchecked.sourceChecked, false)
+  assert.equal(unchecked.lengthEstimated, true)
+  assert.equal(unchecked.list, 'justMissed')
+  assert.deepEqual(unchecked.viaNames, [])
+  assert.deepEqual(unchecked.via, [])
+
+  const notes = toAppNotes({
+    method: [{ row: 1, values: ['Scoring weights', null, 'Keep the total at 100%.'] }],
+    overhyped: [{ name: 'SS38 Stelvio Pass', reason: 'Queues.', substitute: 'Susten Pass' }],
+    notes: [{ area: 'Fuel', note: 'Fill up before high passes.' }],
+  })
+  assert.deepEqual(notes.method, ['Scoring weights — Keep the total at 100%.'])
+  assert.equal(notes.overhyped[0].note, 'Queues.')
+  assert.deepEqual(notes.notes, ['Fuel: Fill up before high passes.'])
+  assert.equal(toAppRoads([{ id: 'susten-pass', name: 'Susten Pass', mapped: true }], {
+    type: 'FeatureCollection',
+    features: [{ properties: { id: 'susten-pass' }, geometry: { type: 'LineString', coordinates: [[8.2, 46.7], [8.6, 46.7]] } }],
+  })[0].routePoints.length, 2)
 })

@@ -294,6 +294,57 @@ test('roads API handler returns missing private files without failing closed for
   assert.equal(okRes.json().missing, false)
   assert.equal(okRes.json().roads[0].id, 'susten-pass')
 
+  const ingestShaped = createMemoryPrivateStore({
+    'roads.core.json': [{
+      id: 'furka-grimsel',
+      rank: 11,
+      name: 'Furka + Grimsel',
+      country: 'Switzerland',
+      countries: ['Switzerland'],
+      region: 'Alps (central)',
+      viaNames: ['Gletsch'],
+      vias: [{ name: 'Gletsch', lat: 46.56, lon: 8.36 }],
+      start: { name: 'Realp', lat: 46.6, lon: 8.5 },
+      end: { name: 'Innertkirchen', lat: 46.7, lon: 8.23 },
+      bestTimeOfDay: 'Morning',
+      subScores: { driving: 9, lowTraffic: 8, surface: 8, scenery: 10 },
+      evidence: 'Not source-checked',
+      lengthBasis: 'Estimate',
+      sheet: 'Top 100',
+      mapped: true,
+      km: 62,
+    }],
+    'roads.geojson': {
+      type: 'FeatureCollection',
+      features: [{
+        type: 'Feature',
+        properties: { id: 'furka-grimsel' },
+        geometry: { type: 'LineString', coordinates: [[8.5, 46.6], [8.36, 46.56], [8.23, 46.7]] },
+      }],
+    },
+    'roads.points.geojson': { type: 'FeatureCollection', features: [] },
+    'roads-report.json': { roadCount: 1, mappedCount: 1, unmappedCount: 0, mismatches: [] },
+    'roads.notes.json': {
+      method: [{ values: ['Driving', '40%'] }],
+      overhyped: [{ name: 'Stelvio', reason: 'Queues', substitute: 'Susten Pass' }],
+      notes: [{ area: 'Fuel', note: 'Fill up.' }],
+    },
+  })
+  const ingestHandler = createRoadsHandler({ env, store: ingestShaped, allowLocalDev: false })
+  const ingestRes = makeRes()
+  await ingestHandler(
+    makeReq({ url: '/api/roads/dataset', headers: { authorization: 'Bearer roads-token' } }),
+    ingestRes,
+  )
+  assert.equal(ingestRes.statusCode, 200)
+  assert.equal(ingestRes.json().missing, false)
+  assert.equal(ingestRes.json().roads[0].id, 'furka-grimsel')
+  assert.equal(ingestRes.json().roads[0].via[0].name, 'Gletsch')
+  assert.equal(ingestRes.json().roads[0].timeOfDay, 'Morning')
+  assert.equal(ingestRes.json().roads[0].sourceChecked, false)
+  assert.equal(ingestRes.json().lines.features.length, 1)
+  assert.deepEqual(ingestRes.json().notes.notes, ['Fuel: Fill up.'])
+
   const vercelEndpoint = createVercelRoadsEndpoint({ env: { VERCEL: '1' }, store: filled })
   const vercelRes = makeRes()
   await vercelEndpoint(makeReq({ url: '/dataset', query: { route: 'dataset' } }), vercelRes)

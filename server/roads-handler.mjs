@@ -7,9 +7,18 @@ import {
   sendJson,
 } from './boundary.mjs'
 import { createPrivateStoreFromEnv } from './private-storage.mjs'
+import { toAppNotes, toAppReport, toAppRoads } from '../scripts/roads-app-shape.mjs'
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..')
 const EMPTY_COLLECTION = Object.freeze({ type: 'FeatureCollection', features: [] })
+
+async function readFirstJson(store, keys) {
+  for (const key of keys) {
+    const value = await store.getJson(key)
+    if (value != null) return value
+  }
+  return null
+}
 
 export function createRoadsHandler(options = {}) {
   const {
@@ -56,14 +65,14 @@ export function createRoadsHandler(options = {}) {
 
     try {
       if (url.pathname === '/api/roads/dataset') {
-        const [roads, lines, points, report, notes] = await Promise.all([
-          store.getJson('roads/core.json'),
-          store.getJson('roads/lines.geojson'),
-          store.getJson('roads/points.geojson'),
-          store.getJson('roads/report.json'),
-          store.getJson('roads/notes.json'),
+        const [rawRoads, lines, points, report, notes] = await Promise.all([
+          readFirstJson(store, ['roads/core.json', 'roads.core.json']),
+          readFirstJson(store, ['roads/lines.geojson', 'roads.geojson']),
+          readFirstJson(store, ['roads/points.geojson', 'roads.points.geojson']),
+          readFirstJson(store, ['roads/report.json', 'roads-report.json']),
+          readFirstJson(store, ['roads/notes.json', 'roads.notes.json']),
         ])
-        if (!Array.isArray(roads)) {
+        if (!Array.isArray(rawRoads)) {
           sendJson(res, 200, {
             roads: [],
             lines: EMPTY_COLLECTION,
@@ -74,12 +83,13 @@ export function createRoadsHandler(options = {}) {
           })
           return true
         }
+        const lineCollection = lines || EMPTY_COLLECTION
         sendJson(res, 200, {
-          roads,
-          lines: lines || EMPTY_COLLECTION,
+          roads: toAppRoads(rawRoads, lineCollection),
+          lines: lineCollection,
           points: points || EMPTY_COLLECTION,
-          report: report || null,
-          notes: notes || null,
+          report: toAppReport(report),
+          notes: notes ? toAppNotes(notes) : null,
           missing: false,
         })
         return true

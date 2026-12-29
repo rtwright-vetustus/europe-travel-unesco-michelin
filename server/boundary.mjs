@@ -42,6 +42,7 @@ const RESTRICTED_PUBLIC_PATTERNS = [
   /(^|\/)roads(\.[^/]+)?\.(json|geojson)$/i,
   /(^|\/)roads-report\.json$/i,
   /(^|\/)roads\.notes\.json$/i,
+  /(^|\/)roads\//i,
   /(^|\/)[^/]*(protected[-_]?planet|wdpa|wdpca)[^/]*$/i,
   /(^|\/)[^/]*michelin[^/]*$/i,
   /(^|\/)osm[-_]?outlines\.geojson$/i,

@@ -208,8 +208,8 @@ function roadTripPoint(road: Road) {
   return road.representative
     ?? road.start
     ?? road.end
-    ?? road.via[0]
-    ?? road.routePoints[0]
+    ?? road.via?.[0]
+    ?? road.routePoints?.[0]
     ?? undefined
 }
 

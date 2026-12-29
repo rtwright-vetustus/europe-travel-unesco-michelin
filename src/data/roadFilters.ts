@@ -12,7 +12,7 @@ export function applyRoadFilters(roads: readonly Road[], filters: Filters): Road
   const query = filters.roadQ.trim().toLowerCase()
   return roads.filter((road) => {
     if (query) {
-      const haystack = `${road.name} ${road.country} ${road.region} ${road.startName} ${road.endName} ${road.viaNames.join(' ')}`.toLowerCase()
+      const haystack = `${road.name} ${road.country} ${road.region} ${road.startName} ${road.endName} ${(road.viaNames ?? []).join(' ')}`.toLowerCase()
       if (!haystack.includes(query)) return false
     }
     if (filters.roadCountry && !roadCountryList(road).includes(filters.roadCountry)) return false
