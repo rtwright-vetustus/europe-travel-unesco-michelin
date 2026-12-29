@@ -178,7 +178,9 @@ self.addEventListener('fetch', (event) => {
         })
         .catch(async () => {
           const cache = await caches.open(SHELL_CACHE)
-          const cached = (await cache.match('/index.html')) || (await cache.match('/'))
+          const cached =
+            (await cache.match('/index.html', { ignoreVary: true })) ||
+            (await cache.match('/', { ignoreVary: true }))
           if (cached) return cached
           return new Response(
             '<!doctype html><title>Offline</title><p>Wright Travel Guide is offline. Reconnect once to cache the app shell.</p>',
@@ -193,14 +195,16 @@ self.addEventListener('fetch', (event) => {
   if (url.origin === self.location.origin) {
     const isHashedAsset = url.pathname.startsWith('/assets/')
     if (isHashedAsset) {
-      // Cache-first for content-hashed JS/CSS/font bundles
+      // Cache-first for content-hashed JS/CSS/font bundles (ignoreVary ensures Vite `crossorigin` module/CSS tags match precached entries)
       event.respondWith(
         caches.open(SHELL_CACHE).then(async (cache) => {
-          const hit = await cache.match(request)
+          const hit =
+            (await cache.match(request, { ignoreVary: true })) ||
+            (await cache.match(url.pathname, { ignoreVary: true }))
           if (hit) return hit
           const res = await fetch(request)
           if (isCacheableResponse(res)) {
-            await cache.put(request, res.clone())
+            await cache.put(url.pathname, res.clone())
           }
           return res
         }),
@@ -214,11 +218,13 @@ self.addEventListener('fetch', (event) => {
         try {
           const res = await fetch(request)
           if (isCacheableResponse(res)) {
-            await cache.put(request, res.clone())
+            await cache.put(url.pathname, res.clone())
           }
           return res
         } catch {
-          const hit = await cache.match(request)
+          const hit =
+            (await cache.match(request, { ignoreVary: true })) ||
+            (await cache.match(url.pathname, { ignoreVary: true }))
           if (hit) return hit
           throw new Error('Offline and asset not cached')
         }
@@ -231,7 +237,7 @@ self.addEventListener('fetch', (event) => {
   if (isAllowedCrossOriginCache(url)) {
     event.respondWith(
       caches.open(PUBLIC_ASSETS_CACHE).then(async (cache) => {
-        const hit = await cache.match(request)
+        const hit = await cache.match(request, { ignoreVary: true })
         if (hit) return hit
         try {
           const res = await fetch(request)

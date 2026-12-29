@@ -109,6 +109,38 @@ export async function ensureIsolatedUserStorage(
   return cleared
 }
 
+export function writeCachedUserProfile(
+  user: AuthUser,
+  storage: StorageLike | null = getBrowserStorage(),
+): void {
+  if (!storage || !user?.id) return
+  storage.setItem(userStorageKey(user.id, 'profile'), JSON.stringify(user))
+}
+
+export function readOfflineActiveUser(
+  storage: StorageLike | null = getBrowserStorage(),
+): AuthUser | null {
+  if (!storage) return null
+  const activeUserId = storage.getItem(ACTIVE_USER_STORAGE_KEY)
+  if (!activeUserId) return null
+  const raw = storage.getItem(userStorageKey(activeUserId, 'profile'))
+  if (!raw) return null
+  try {
+    const parsed = JSON.parse(raw) as Partial<AuthUser>
+    if (parsed && parsed.id === activeUserId && typeof parsed.email === 'string') {
+      return {
+        id: parsed.id,
+        email: parsed.email,
+        displayName: typeof parsed.displayName === 'string' ? parsed.displayName : parsed.email,
+        createdAt: typeof parsed.createdAt === 'string' ? parsed.createdAt : '',
+      }
+    }
+  } catch {
+    // Ignore corrupt cached profile
+  }
+  return null
+}
+
 async function parseErrorMessage(response: Response, fallback: string): Promise<string> {
   try {
     const body = (await response.json()) as { error?: string }
@@ -140,6 +172,7 @@ export async function fetchSession(
   const data = (await response.json()) as SessionState
   if (data.authenticated && data.user) {
     await ensureIsolatedUserStorage(data.user.id, storage)
+    writeCachedUserProfile(data.user, storage)
   }
   return data
 }
@@ -161,6 +194,7 @@ export async function registerWithInvite(
   }
   const data = (await response.json()) as { user: AuthUser }
   await ensureIsolatedUserStorage(data.user.id, storage)
+  writeCachedUserProfile(data.user, storage)
   return data.user
 }
 
@@ -181,6 +215,7 @@ export async function signIn(
   }
   const data = (await response.json()) as { user: AuthUser }
   await ensureIsolatedUserStorage(data.user.id, storage)
+  writeCachedUserProfile(data.user, storage)
   return data.user
 }
 

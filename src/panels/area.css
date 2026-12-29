@@ -1,12 +1,12 @@
 .map-wrap .area-launch {
-  position: absolute;
-  left: calc(var(--gutter) + 170px);
-  top: var(--gutter);
+  position: relative;
   padding: 0 16px;
   min-height: 46px;
   background: var(--navy);
   color: white;
   box-shadow: var(--shadow);
+  white-space: nowrap;
+  flex: none;
 }
 .area-launch svg { color: var(--gold); }
 .workspace.picking .map-wrap { grid-column: 1 / -1; }
@@ -130,8 +130,6 @@ button.stop-copy {
 @container (max-width: 460px) {
   .map-wrap .layers summary span, .map-wrap .layers summary > svg:last-child { display: none; }
   .map-wrap .layers summary { width: 46px; padding: 0; }
-  .map-wrap .area-launch { left: calc(var(--gutter) + 56px); }
-  .with-panel .map-wrap .area-launch { top: 8px; }
   .planner-body .search input { font-size: 16px; }
 }
 @media (max-width: 820px), (max-width: 960px) and (max-height: 560px) {

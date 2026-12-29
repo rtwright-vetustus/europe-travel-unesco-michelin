@@ -80,7 +80,14 @@ export default function App() {
   const [terrain3d, setTerrain3d] = useState(false)
   const [buildings3d, setBuildings3d] = useState(false)
   const [runtime3DFallback, setRuntime3DFallback] = useState<string | null>(null)
-  const capability3D = useMemo(() => detect3DCapability(), [])
+  const [capability3D, setCapability3D] = useState(() => detect3DCapability())
+  useEffect(() => {
+    const query = window.matchMedia?.('(prefers-reduced-motion: reduce)')
+    if (!query) return
+    const sync = () => setCapability3D(detect3DCapability())
+    query.addEventListener('change', sync)
+    return () => query.removeEventListener('change', sync)
+  }, [])
   const effective3D = useMemo(
     () =>
       resolveEffective3DState(
@@ -750,50 +757,52 @@ export default function App() {
             routeFitKey={personal.routeFitKey}
             offlineStyleResult={offlineStyleResult}
           />
-          {!picking && (
-            <MapStyleControls
-              baseStyle={baseStyle}
-              onBaseStyle={setBaseStyle}
-              whLayer={filters.whLayer}
-              onToggleWhLayer={() => update({ whLayer: !filters.whLayer })}
-              showParkToggle={Boolean(area || filters.view !== 'north-america')}
-              parkLayer={filters.parkLayer}
-              onToggleParkLayer={() => update({ parkLayer: !filters.parkLayer })}
-              parksUnavailable={Boolean(parksMissing || parkError)}
-              parksSourceLabel={
-                parksSourceMode === 'osm-open'
-                  ? 'Public OSM parks (ODbL 1.0)'
-                  : parksSourceMode === 'protected-planet'
-                    ? 'Private Protected Planet parks'
-                    : undefined
-              }
-              showLocalFeatures={showLocalFeatures}
-              onToggleLocalFeatures={() => setShowLocalFeatures((value) => !value)}
-              terrain3d={terrain3d}
-              buildings3d={buildings3d}
-              onToggleTerrain3d={() => {
-                setRuntime3DFallback(null)
-                setTerrain3d((value) => !value)
-              }}
-              onToggleBuildings3d={() => {
-                setRuntime3DFallback(null)
-                setBuildings3d((value) => !value)
-              }}
-              capability3D={capability3D}
-              effective3D={
-                runtime3DFallback
-                  ? { ...effective3D, reason: runtime3DFallback }
-                  : effective3D
-              }
-            />
-          )}
-          {!planning && <button className="area-launch" ref={launch} onClick={startPlanner}>
-            <Icon name="area" size={19} />Explore area
-          </button>}
-          {planning && mobile && !picking && !showDetail &&
-            <button className="area-launch" onClick={showList ? hideList : openList} ref={listButton}>
-              <Icon name={showList ? 'area' : 'list'} size={18} />{showList ? 'Full map' : 'Area guide'}
+          <div className="map-top-left">
+            {!picking && (
+              <MapStyleControls
+                baseStyle={baseStyle}
+                onBaseStyle={setBaseStyle}
+                whLayer={filters.whLayer}
+                onToggleWhLayer={() => update({ whLayer: !filters.whLayer })}
+                showParkToggle={Boolean(area || filters.view !== 'north-america')}
+                parkLayer={filters.parkLayer}
+                onToggleParkLayer={() => update({ parkLayer: !filters.parkLayer })}
+                parksUnavailable={Boolean(parksMissing || parkError)}
+                parksSourceLabel={
+                  parksSourceMode === 'osm-open'
+                    ? 'Public OSM parks (ODbL 1.0)'
+                    : parksSourceMode === 'protected-planet'
+                      ? 'Private Protected Planet parks'
+                      : undefined
+                }
+                showLocalFeatures={showLocalFeatures}
+                onToggleLocalFeatures={() => setShowLocalFeatures((value) => !value)}
+                terrain3d={terrain3d}
+                buildings3d={buildings3d}
+                onToggleTerrain3d={() => {
+                  setRuntime3DFallback(null)
+                  setTerrain3d((value) => !value)
+                }}
+                onToggleBuildings3d={() => {
+                  setRuntime3DFallback(null)
+                  setBuildings3d((value) => !value)
+                }}
+                capability3D={capability3D}
+                effective3D={
+                  runtime3DFallback
+                    ? { ...effective3D, reason: runtime3DFallback }
+                    : effective3D
+                }
+              />
+            )}
+            {!planning && <button className="area-launch" ref={launch} onClick={startPlanner}>
+              <Icon name="area" size={19} />Explore area
             </button>}
+            {planning && mobile && !picking && !showDetail &&
+              <button className="area-launch" onClick={showList ? hideList : openList} ref={listButton}>
+                <Icon name={showList ? 'area' : 'list'} size={18} />{showList ? 'Full map' : 'Area guide'}
+              </button>}
+          </div>
           <button className="compass" aria-label="Reset map view" title="Reset map view" onClick={() => {
             if (planning) setRegionFitKey((key) => key + 1)
             else changeView(filters.view)
