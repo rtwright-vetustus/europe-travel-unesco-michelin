@@ -150,6 +150,29 @@ test('destination framing prioritizes verified property geometry, then component
   assert.ok(moravianEu.bounds.west > -10 && moravianEu.bounds.east < 20, 'Europe view frames only European settlements')
   assert.equal(moravianNa.source, 'place-fallback')
   assert.ok(moravianNa.bounds.west < -70 && moravianNa.bounds.east < -70, 'North America view frames Bethlehem, PA')
+
+  const bethlehem = moravian.components[1]
+  const bethlehemFrame = computeSiteFraming(moravian, {
+    view: 'europe',
+    selectedOriginalComponentIndex: 1,
+    selectedComponentPoint: bethlehem,
+    verifiedGeometries: {
+      getSiteGeometry(siteId, componentIndex) {
+        if (siteId !== moravian.id) return null
+        if (componentIndex === 3 || componentIndex == null) {
+          return {
+            siteId,
+            componentIndex: 3,
+            precision: 'property-boundary',
+            bounds: { west: 9.47762, south: 55.35384, east: 9.48595, north: 55.35881 },
+          }
+        }
+        return null
+      },
+    },
+  })
+  assert.equal(bethlehemFrame.source, 'component-focus')
+  assert.ok(bethlehem.lon > bethlehemFrame.bounds.west && bethlehem.lon < bethlehemFrame.bounds.east)
 })
 
 test('place-specific fallback scales appropriately by monument, estate, landscape, and natural park', () => {

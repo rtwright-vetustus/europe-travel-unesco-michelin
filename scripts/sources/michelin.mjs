@@ -226,8 +226,22 @@ function hotelCountry(countryCode, countryName) {
   return HOTEL_COUNTRY[countryCode] || slugify(countryName) || countryCode
 }
 
-export async function loadNearbyMichelin({ site, apiKey, cacheDir, store = null, refresh = false }) {
-  if (!site?.representative) {
+export async function loadNearbyMichelin({
+  site,
+  apiKey,
+  cacheDir,
+  store = null,
+  refresh = false,
+  componentIndex = null,
+}) {
+  const component =
+    Number.isInteger(componentIndex) && Array.isArray(site?.components)
+      ? site.components[componentIndex]
+      : null
+  const origin = component
+    ? { lat: component.lat, lon: component.lon }
+    : site?.representative
+  if (!origin) {
     return {
       siteId: site.id,
       place: null,
@@ -240,8 +254,9 @@ export async function loadNearbyMichelin({ site, apiKey, cacheDir, store = null,
     }
   }
 
-  const storeKey = `michelin/${site.id}.json`
-  const cachePath = cacheDir ? join(cacheDir, `${site.id}.json`) : ''
+  const cacheId = component ? `${site.id}-c${componentIndex}` : String(site.id)
+  const storeKey = `michelin/${cacheId}.json`
+  const cachePath = cacheDir ? join(cacheDir, `${cacheId}.json`) : ''
   const cached = !refresh
     ? store
       ? await store.getJson(storeKey)
@@ -263,20 +278,20 @@ export async function loadNearbyMichelin({ site, apiKey, cacheDir, store = null,
   }
 
   const place = await reverseGeocode({
-    lat: site.representative.lat,
-    lon: site.representative.lon,
+    lat: origin.lat,
+    lon: origin.lon,
     cacheDir,
     store,
   })
-  const countryCode = place.countryCode || site.isoCodes?.[0] || ''
+  const countryCode = place.countryCode || component?.iso2 || site.isoCodes?.[0] || ''
   const city = place.city
   if (!city && !countryCode) {
     throw new Error('Could not resolve a city for this site.')
   }
 
   const hotelPlace = await reverseGeocode({
-    lat: site.representative.lat,
-    lon: site.representative.lon,
+    lat: origin.lat,
+    lon: origin.lon,
     cacheDir,
     store,
     language: 'en',
@@ -303,7 +318,6 @@ export async function loadNearbyMichelin({ site, apiKey, cacheDir, store = null,
     },
   })
 
-  const origin = site.representative
   let restaurants = asArray(restaurantData)
     .map((item) => normalizeRestaurant(item, origin))
     .filter(Boolean)

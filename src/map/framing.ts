@@ -218,6 +218,8 @@ function selectRelevantComponents(
 export type SiteFramingOptions = {
   verifiedGeometries?: VerifiedGeometryInput
   selectedComponentIndex?: number | null
+  selectedOriginalComponentIndex?: number | null
+  selectedComponentPoint?: { lat: number; lon: number } | null
   activeArea?: Area | null
   view?: MapView
 }
@@ -232,10 +234,21 @@ export function computeSiteFraming(
   site: Site,
   options: SiteFramingOptions = {},
 ): CameraTarget | null {
-  const { verifiedGeometries, selectedComponentIndex = null, activeArea = null, view } = options
+  const {
+    verifiedGeometries,
+    selectedComponentIndex = null,
+    selectedOriginalComponentIndex = null,
+    selectedComponentPoint = null,
+    activeArea = null,
+    view,
+  } = options
 
   // Tier 1: Verified property/component geometry
-  const verified = lookupVerifiedGeometry(verifiedGeometries, site.id, selectedComponentIndex)
+  const verified = lookupVerifiedGeometry(
+    verifiedGeometries,
+    site.id,
+    selectedOriginalComponentIndex ?? selectedComponentIndex,
+  )
   if (verified && verified.precision !== 'locator-point') {
     const verifiedBounds =
       verified.bounds ?? (verified.geometry ? boundsFromCoordinates(verified.geometry.coordinates) : null)
@@ -252,15 +265,17 @@ export function computeSiteFraming(
   const fallback = PLACE_FALLBACK_CONFIG[placeScale]
 
   // Focused single component (user tapped a specific component of a serial property)
-  if (
-    selectedComponentIndex != null &&
+  const focusedComponent =
+    selectedComponentPoint ??
+    (selectedComponentIndex != null &&
     selectedComponentIndex >= 0 &&
     selectedComponentIndex < site.components.length
-  ) {
-    const component = site.components[selectedComponentIndex]
+      ? site.components[selectedComponentIndex]
+      : null)
+  if (focusedComponent) {
     const componentRadius = Math.min(fallback.radiusKm, placeScale === 'natural-park' ? 6 : 1.2)
     return {
-      bounds: boundsAroundPoint(component, componentRadius),
+      bounds: boundsAroundPoint(focusedComponent, componentRadius),
       maxZoom: Math.max(fallback.maxZoom, 14.5),
       source: 'component-focus',
       placeScale,

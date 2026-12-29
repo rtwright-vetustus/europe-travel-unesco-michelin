@@ -6,6 +6,7 @@ import {
   type ArchaeologyEra,
   type ArchaeologyTier,
 } from '../data/archaeologyTypes'
+import type { SearchHit } from '../data/typedSearch'
 import type { Dataset, Filters } from '../data/types'
 
 type Props = {
@@ -14,12 +15,23 @@ type Props = {
   countries: string[]
   yearMin: number
   yearMax: number
+  suggestions?: SearchHit[]
   onChange: (patch: Partial<Filters>) => void
+  onPickSuggestion?: (hit: SearchHit) => void
 }
 
 const ARCH_ERAS: readonly ArchaeologyEra[] = ['prehistoric', 'greek', 'roman', 'other']
 
-export function SearchFilters({ dataset, filters, countries, yearMin, yearMax, onChange }: Props) {
+export function SearchFilters({
+  dataset,
+  filters,
+  countries,
+  yearMin,
+  yearMax,
+  suggestions = [],
+  onChange,
+  onPickSuggestion,
+}: Props) {
   const [expanded, setExpanded] = useState(false)
   const parks = dataset === 'parks'
   const archaeology = dataset === 'archaeology'
@@ -62,6 +74,23 @@ export function SearchFilters({ dataset, filters, countries, yearMin, yearMax, o
             }
           />
         </label>
+        {query.trim().length >= 1 && suggestions.length > 0 ? (
+          <ul className="search-suggest" role="listbox" aria-label="Search suggestions">
+            {suggestions.map((hit) => (
+              <li key={`${hit.type}:${hit.id}`}>
+                <button
+                  type="button"
+                  role="option"
+                  onClick={() => onPickSuggestion?.(hit)}
+                >
+                  <span className="search-suggest-type">{hit.type}</span>
+                  <strong>{hit.label}</strong>
+                  <span className="meta">{hit.detail}</span>
+                </button>
+              </li>
+            ))}
+          </ul>
+        ) : null}
         <button type="button" className="filter-toggle" aria-expanded={expanded} aria-controls="filter-fields"
           onClick={() => setExpanded(!expanded)}>
           <Icon name="filters" size={18} /> Filters{count > 0 && ` (${count})`}

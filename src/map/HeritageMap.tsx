@@ -82,6 +82,7 @@ type Props = {
   selectedId: string
   view: MapView
   regionFitKey: number
+  fitToListedSites?: boolean
   onSelect: (id: string) => void
   parks: Park[]
   parkPolygons: FeatureCollection
@@ -117,6 +118,14 @@ type Props = {
   activeRoute?: PlannedRoute | null
   activeRouteStale?: boolean
   routeFitKey?: number
+  savedKeys?: ReadonlySet<string>
+  visitedKeys?: ReadonlySet<string>
+  guidePins?: readonly { id: string; name: string; lat: number; lon: number }[]
+  onViewportChange?: (bounds: { west: number; south: number; east: number; north: number }) => void
+  selectedComponentIndex?: number | null
+  selectedOriginalComponentIndex?: number | null
+  selectedComponentPoint?: { lat: number; lon: number } | null
+  onComponentSelect?: (siteId: string, projectedIndex: number | null) => void
   /** Stage 3B offline Protomaps v4 / local data-pack style when offline */
   offlineStyleResult?: OfflineStyleBuildResult | null
 }
@@ -160,6 +169,7 @@ export function HeritageMap({
   selectedId,
   view,
   regionFitKey,
+  fitToListedSites = false,
   onSelect,
   parks,
   parkPolygons,
@@ -192,6 +202,14 @@ export function HeritageMap({
   activeRoute = null,
   activeRouteStale = false,
   routeFitKey = 0,
+  savedKeys,
+  visitedKeys,
+  guidePins = [],
+  onViewportChange,
+  selectedComponentIndex = null,
+  selectedOriginalComponentIndex = null,
+  selectedComponentPoint = null,
+  onComponentSelect,
   offlineStyleResult = null,
 }: Props) {
   const containerRef = useRef<HTMLDivElement | null>(null)
@@ -204,15 +222,6 @@ export function HeritageMap({
     offlineStyleResult.fallbackNotice !== dismissedOfflineNotice
       ? offlineStyleResult.fallbackNotice
       : '')
-
-  // Selected component tracking (preserved across return/sheet toggles for serial sites)
-  const [selectedComponent, setSelectedComponent] = useState<{
-    siteId: string
-    index: number
-  } | null>(null)
-
-  const selectedComponentIndex =
-    selectedComponent && selectedComponent.siteId === selectedId ? selectedComponent.index : null
 
   // Interactive distance measurement state (automatically inactive during area crosshair picking)
   const [measuring, setMeasuring] = useState(false)
@@ -256,6 +265,8 @@ export function HeritageMap({
   const onSelectRef = useRef(onSelect)
   const onSelectParkRef = useRef(onSelectPark)
   const onSelectArchaeologyRef = useRef(onSelectArchaeology)
+  const onViewportChangeRef = useRef(onViewportChange)
+  const onComponentSelectRef = useRef(onComponentSelect)
   const pickRef = useRef(onPick)
   const measuringRef = useRef(activeMeasuring)
   const isExpandedRef = useRef(isExpanded)
@@ -291,6 +302,9 @@ export function HeritageMap({
     verifiedGeometries: verifiedList,
     localFeatures,
     activeRouteData: routeGeoJSON,
+    savedKeys,
+    visitedKeys,
+    guidePins,
   })
   const visibilityRef = useRef({ showSites, showParks, showArchaeology, showLocalFeatures, selectedParkId })
 
@@ -300,6 +314,10 @@ export function HeritageMap({
   const fittedSelectionRef = useRef('')
   const prevSiteRef = useRef(selectedId)
   const prevComponentIndexRef = useRef<number | null>(selectedComponentIndex)
+  const prevOriginalComponentIndexRef = useRef<number | null>(selectedOriginalComponentIndex)
+  const prevComponentPointRef = useRef(
+    selectedComponentPoint ? `${selectedComponentPoint.lat},${selectedComponentPoint.lon}` : '',
+  )
   const prevParkRef = useRef(selectedParkId)
   const prevArchRef = useRef(selectedArchaeologyId)
   const prevRegionFitKeyRef = useRef(regionFitKey)
@@ -314,6 +332,8 @@ export function HeritageMap({
     onSelectRef.current = onSelect
     onSelectParkRef.current = onSelectPark
     onSelectArchaeologyRef.current = onSelectArchaeology
+    onViewportChangeRef.current = onViewportChange
+    onComponentSelectRef.current = onComponentSelect
     pickRef.current = onPick
     measuringRef.current = activeMeasuring
     isExpandedRef.current = isExpanded
@@ -349,12 +369,17 @@ export function HeritageMap({
       verifiedGeometries: verifiedList,
       localFeatures,
       activeRouteData: routeGeoJSON,
+      savedKeys,
+      visitedKeys,
+      guidePins,
     }
     visibilityRef.current = { showSites, showParks, showArchaeology, showLocalFeatures, selectedParkId }
   }, [
     onSelect,
     onSelectPark,
     onSelectArchaeology,
+    onViewportChange,
+    onComponentSelect,
     onPick,
     activeMeasuring,
     isExpanded,
@@ -365,6 +390,9 @@ export function HeritageMap({
     activeDataset,
     sites,
     sitesById,
+    savedKeys,
+    visitedKeys,
+    guidePins,
     archaeologyById,
     preview,
     fitSites,
@@ -621,6 +649,22 @@ export function HeritageMap({
       const container = map.getContainer()
       setContainerSize({ width: container.clientWidth, height: container.clientHeight })
       container.querySelector('.maplibregl-ctrl-attrib')?.classList.remove('maplibregl-compact-show')
+      const bounds = map.getBounds()
+      onViewportChangeRef.current?.({
+        west: bounds.getWest(),
+        south: bounds.getSouth(),
+        east: bounds.getEast(),
+        north: bounds.getNorth(),
+      })
+    })
+    map.on('moveend', () => {
+      const bounds = map.getBounds()
+      onViewportChangeRef.current?.({
+        west: bounds.getWest(),
+        south: bounds.getSouth(),
+        east: bounds.getEast(),
+        north: bounds.getNorth(),
+      })
     })
 
     map.on('click', async (event: MapMouseEvent) => {
@@ -664,7 +708,7 @@ export function HeritageMap({
           const hasComponentIdx =
             hit.layer.id === 'component-points' && hit.properties.componentIndex != null
           const componentIdx = hasComponentIdx ? Number(hit.properties.componentIndex) : null
-          setSelectedComponent(componentIdx != null ? { siteId, index: componentIdx } : null)
+          onComponentSelectRef.current?.(siteId, componentIdx)
 
           if (isExpandedRef.current) {
             const site = sitesByIdRef.current.get(siteId)
@@ -953,6 +997,9 @@ export function HeritageMap({
     verifiedList,
     localFeatures,
     routeGeoJSON,
+    savedKeys,
+    visitedKeys,
+    guidePins,
   ])
 
   // Zoom-band overlay visibility & component/archaeology source updates
@@ -1087,12 +1134,14 @@ export function HeritageMap({
         const target = computeSiteFraming(selectedSite, {
           verifiedGeometries: verifiedGeometriesRef.current,
           selectedComponentIndex,
+          selectedOriginalComponentIndex,
+          selectedComponentPoint,
           activeArea: area,
           view,
         })
         if (target) {
           fittedViewRef.current = view
-          fittedSelectionRef.current = `site:${selectedSite.id}:${selectedComponentIndex ?? 'all'}`
+          fittedSelectionRef.current = `site:${selectedSite.id}:${selectedComponentIndex ?? 'all'}:${selectedComponentPoint ? `${selectedComponentPoint.lat},${selectedComponentPoint.lon}` : ''}`
           cameraHoldRef.current = false
           map.fitBounds(
             [
@@ -1129,6 +1178,21 @@ export function HeritageMap({
 
       fittedSelectionRef.current = ''
       cameraHoldRef.current = false
+      const mapped = fitSitesRef.current.filter((site) => site.representative)
+      if (fitToListedSites && mapped.length) {
+        fittedViewRef.current = view
+        const lons = mapped.map((site) => site.representative!.lon)
+        const lats = mapped.map((site) => site.representative!.lat)
+        map.fitBounds(
+          [
+            [Math.min(...lons), Math.min(...lats)],
+            [Math.max(...lons), Math.max(...lats)],
+          ],
+          { padding, duration: 0 },
+        )
+        return
+      }
+
       const bounds = viewBounds(view)
       if (bounds) {
         fittedViewRef.current = view
@@ -1136,7 +1200,6 @@ export function HeritageMap({
         return
       }
 
-      const mapped = fitSitesRef.current.filter((site) => site.representative)
       if (!mapped.length) return
       fittedViewRef.current = view
       const lons = mapped.map((site) => site.representative!.lon)
@@ -1157,13 +1220,16 @@ export function HeritageMap({
       : selectedArchaeologyId
         ? `arch:${selectedArchaeologyId}`
         : selectedId
-          ? `site:${selectedId}:${selectedComponentIndex ?? 'all'}`
+          ? `site:${selectedId}:${selectedComponentIndex ?? 'all'}:${selectedComponentPoint ? `${selectedComponentPoint.lat},${selectedComponentPoint.lon}` : ''}`
           : ''
     const selectionChanged =
       prevSiteRef.current !== selectedId ||
       prevParkRef.current !== selectedParkId ||
       prevArchRef.current !== selectedArchaeologyId ||
-      prevComponentIndexRef.current !== selectedComponentIndex
+      prevComponentIndexRef.current !== selectedComponentIndex ||
+      prevOriginalComponentIndexRef.current !== selectedOriginalComponentIndex ||
+      prevComponentPointRef.current !==
+        (selectedComponentPoint ? `${selectedComponentPoint.lat},${selectedComponentPoint.lon}` : '')
     const needsDeepLinkFit = Boolean(desiredSelectionKey && fittedSelectionRef.current !== desiredSelectionKey)
     const regionFitRequested = prevRegionFitKeyRef.current !== regionFitKey
     const nextAreaSig = areaSignature(area)
@@ -1185,6 +1251,10 @@ export function HeritageMap({
 
     prevSiteRef.current = selectedId
     prevComponentIndexRef.current = selectedComponentIndex
+    prevOriginalComponentIndexRef.current = selectedOriginalComponentIndex
+    prevComponentPointRef.current = selectedComponentPoint
+      ? `${selectedComponentPoint.lat},${selectedComponentPoint.lon}`
+      : ''
     prevParkRef.current = selectedParkId
     prevArchRef.current = selectedArchaeologyId
 
@@ -1224,6 +1294,8 @@ export function HeritageMap({
     view,
     selectedId,
     selectedComponentIndex,
+    selectedOriginalComponentIndex,
+    selectedComponentPoint,
     selectedParkId,
     selectedArchaeologyId,
     fitSites,
@@ -1231,6 +1303,7 @@ export function HeritageMap({
     archaeology,
     parkFitOutlines,
     regionFitKey,
+    fitToListedSites,
     area,
     isMobile,
     hasPanel,

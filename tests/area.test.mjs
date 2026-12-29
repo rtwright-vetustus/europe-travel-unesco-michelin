@@ -305,3 +305,19 @@ test('cross-stage offline packs & SW cold-start: Protomaps v4 style validates an
   assert.match(swSource, /ignoreVary:\s*true/)
   assert.match(swSource, /url\.pathname\.startsWith\('\/api\/'\)/)
 })
+
+test('Area guide saves land on the active trip', async () => {
+  const { addStopToTrip, createEmptyPersonalState, createTrip } = await import('../src/data/trips.ts')
+  let state = createTrip(createEmptyPersonalState(), 'Loire weekend').state
+  const tripId = state.activeTripId
+  state = addStopToTrip(state, tripId, {
+    key: 'site:933',
+    name: 'The Loire Valley between Sully-sur-Loire and Chalonnes',
+    kind: 'UNESCO',
+  })
+  assert.equal(state.trips[0].stops[0].key, 'site:933')
+  assert.equal(state.savedPlaces[0].key, 'site:933')
+  const areaPlanner = readFileSync(new URL('../src/panels/AreaPlanner.tsx', import.meta.url), 'utf8')
+  assert.match(areaPlanner, /addStopToTrip/)
+  assert.doesNotMatch(areaPlanner, /wright\.travel\.stops\.v1/)
+})

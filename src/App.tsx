@@ -1,6 +1,18 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Icon } from './Icon'
-import { archaeologyInArea, parksInArea, sitesInArea, type Area } from './data/area'
+import { archaeologyInArea, parksInArea, sitesInArea, type Area, type Point } from './data/area'
+import { loadCollections, resolveCollectionSites, type HeritageCollection } from './data/collections'
+import {
+  archaeologyDistanceKm,
+  distanceMap,
+  parkDistanceKm,
+  siteDistanceKm,
+  sortByDistance,
+  sortByName,
+  type ListSort,
+} from './data/distanceSort'
+import { typedSearch, type SearchHit } from './data/typedSearch'
+import { restoreTravelFromLocation, searchFromTravelUrl } from './data/travelUrl'
 import {
   countHiddenLowerTierSites,
   filterArchaeologySites,
@@ -25,9 +37,7 @@ import {
   applyFilters,
   applyParkFilters,
   archaeologyVisible,
-  filtersFromSearch,
   parksVisible,
-  searchFromFilters,
   sitesForView,
   sitesVisible,
   summarizeSites,
@@ -40,12 +50,17 @@ import { loadSites } from './data/loadSites'
 import { loadLocalFeatures, type LocalFeature } from './data/localFeatures'
 import { createLocalFeaturesEntranceProvider, isRouteStale } from './data/routing'
 import type { Filters, Site } from './data/types'
+import { originalComponentIndex, savedKeySet, siteFamilyMarked, visitedKeySet } from './data/placeKeys'
+import { selectActiveTrip } from './data/trips'
 import { usePersonalTravel } from './data/usePersonalTravel'
 import { HeritageMap } from './map/HeritageMap'
 import { MapStyleControls } from './map/MapStyleControls'
 import { DEFAULT_BASE_STYLE, type BaseStyleId } from './map/styles'
 import { detect3DCapability, resolveEffective3DState } from './map/terrain3d'
 import { AccountPanel } from './panels/AccountPanel'
+import { CollectionsBar } from './panels/CollectionsBar'
+import { ProgrammesPanel } from './panels/ProgrammesPanel'
+import { SharedTripPanel } from './panels/SharedTripPanel'
 import { Insights } from './panels/Insights'
 import { OfflinePacksPanel } from './panels/OfflinePacksPanel'
 import { ParkDetail } from './panels/ParkDetail'
@@ -121,15 +136,22 @@ export default function App() {
   const [parksLoading, setParksLoading] = useState(true)
   const [trailsStatus, setTrailsStatus] = useState('')
   const [trailsParkId, setTrailsParkId] = useState('')
-  const [filters, setFilters] = useState<Filters>(() => filtersFromSearch(window.location.search))
+  const initialTravel = restoreTravelFromLocation(window.location.search)
+  const [filters, setFilters] = useState<Filters>(() => initialTravel.filters)
   const [regionFitKey, setRegionFitKey] = useState(0)
-  const [planning, setPlanning] = useState(false)
-  const [tripsOpen, setTripsOpen] = useState(false)
+  const [planning, setPlanning] = useState(initialTravel.planning || Boolean(initialTravel.area))
+  const [tripsOpen, setTripsOpen] = useState(Boolean(initialTravel.tripId) || Boolean(initialTravel.shareToken))
+  const [shareToken, setShareToken] = useState(initialTravel.shareToken)
+  const [collections, setCollections] = useState<HeritageCollection[]>([])
+  const [collectionId, setCollectionId] = useState('')
+  const [userLocation, setUserLocation] = useState<Point | null>(null)
+  const [locationNote, setLocationNote] = useState('')
+  const [listSort, setListSort] = useState<ListSort>('default')
   const [offlineOpen, setOfflineOpen] = useState(false)
   const [accountOpen, setAccountOpen] = useState(false)
   const [parksRefreshKey, setParksRefreshKey] = useState(0)
   const [picking, setPicking] = useState(false)
-  const [area, setArea] = useState<Area | null>(null)
+  const [area, setArea] = useState<Area | null>(initialTravel.area)
   const launch = useRef<HTMLButtonElement>(null)
   const mapWrapRef = useRef<HTMLDivElement>(null)
   const [mapExpanded, setMapExpanded] = useState(false)
@@ -141,6 +163,10 @@ export default function App() {
   const results = useRef<HTMLDivElement>(null)
   const listButton = useRef<HTMLButtonElement>(null)
   const returnTo = useRef<HTMLElement | null>(null)
+  const [selectedComponentOriginalIndex, setSelectedComponentOriginalIndex] = useState<number | null>(null)
+  const [mapBounds, setMapBounds] = useState<{ west: number; south: number; east: number; north: number } | null>(null)
+  const [guidePins, setGuidePins] = useState<{ id: string; name: string; lat: number; lon: number }[]>([])
+  const [listHeight, setListHeight] = useState<'peek' | 'half' | 'full'>('half')
   const [sheet, setSheet] = useState<'map' | 'list' | 'detail'>(() => {
     if (filters.site || filters.park || filters.arch) return 'detail'
     return smallScreen.matches && !filters.insights ? 'map' : 'list'
@@ -305,26 +331,56 @@ export default function App() {
       .finally(() => {
         if (!controller.signal.aborted) setArchaeologyLoading(false)
       })
+    loadCollections(controller.signal)
+      .then((items) => {
+        if (!controller.signal.aborted) setCollections(items)
+      })
+      .catch(() => {})
     return () => controller.abort()
   }, [])
 
   useEffect(() => {
-    const next = `${window.location.pathname}${searchFromFilters(filters)}`
+    const next = `${window.location.pathname}${searchFromTravelUrl({
+      filters,
+      planning,
+      area,
+      tripId: tripsOpen ? personal.travelState.activeTripId : '',
+      shareToken,
+    })}`
     window.history.replaceState(null, '', next)
-  }, [filters])
+  }, [filters, planning, area, tripsOpen, personal.travelState.activeTripId, shareToken])
 
   useEffect(() => {
     const onPop = () => {
-      const next = filtersFromSearch(window.location.search)
-      setPlanning(false)
+      const restored = restoreTravelFromLocation(window.location.search)
+      setPlanning(restored.planning || Boolean(restored.area))
       setPicking(false)
-      setArea(null)
-      setFilters(next)
-      setSheet(next.site || next.park || next.arch ? 'detail' : next.insights || !smallScreen.matches ? 'list' : 'map')
+      setArea(restored.area)
+      setTripsOpen(Boolean(restored.tripId))
+      setShareToken(restored.shareToken)
+      setFilters(restored.filters)
+      setSheet(
+        restored.filters.site || restored.filters.park || restored.filters.arch
+          ? 'detail'
+          : restored.filters.insights || !smallScreen.matches
+            ? 'list'
+            : 'map',
+      )
     }
     window.addEventListener('popstate', onPop)
     return () => window.removeEventListener('popstate', onPop)
   }, [])
+
+  useEffect(() => {
+    if (!initialTravel.tripId) return
+    if (!personal.travelState.trips.some((trip) => trip.id === initialTravel.tripId)) return
+    if (personal.travelState.activeTripId === initialTravel.tripId) return
+    personal.commitTravelState(
+      (current) => selectActiveTrip(current, initialTravel.tripId),
+      'select-trip',
+      'Opened trip from the address',
+    )
+  }, [initialTravel.tripId, personal])
 
   useEffect(() => {
     if (!filters.park) {
@@ -356,9 +412,25 @@ export default function App() {
   const matches = useMemo(() => area ? sitesInArea(sites, area) : [], [sites, area])
   const nearbyParks = useMemo(() => area ? parksInArea(parks, area) : [], [parks, area])
   const nearbyArchaeology = useMemo(() => area ? archaeologyInArea(archaeology, area) : [], [archaeology, area])
-  const visible = useMemo(() => area ? matches : applyFilters(sites, filters), [area, matches, sites, filters])
+  const activeCollection = collections.find((item) => item.id === collectionId) ?? null
+  const visible = useMemo(() => {
+    const base = area ? matches : applyFilters(sites, filters)
+    const scoped = activeCollection ? resolveCollectionSites(activeCollection, sites) : base
+    if (listSort === 'name') return sortByName(scoped, (site) => site.name)
+    if (listSort === 'distance' && userLocation) {
+      return sortByDistance(scoped, (site) => siteDistanceKm(site, userLocation))
+    }
+    return scoped
+  }, [area, matches, sites, filters, activeCollection, listSort, userLocation])
   const summary = useMemo(() => summarizeSites(visible), [visible])
-  const visibleParks = useMemo(() => applyParkFilters(parks, filters), [parks, filters])
+  const visibleParks = useMemo(() => {
+    const base = applyParkFilters(parks, filters)
+    if (listSort === 'name') return sortByName(base, (park) => park.nameEnglish || park.name)
+    if (listSort === 'distance' && userLocation) {
+      return sortByDistance(base, (park) => parkDistanceKm(park, userLocation))
+    }
+    return base
+  }, [parks, filters, listSort, userLocation])
   const dataset = activeDataset(filters)
   const archFilterState = useMemo(() => ({
     query: filters.archQ,
@@ -370,13 +442,44 @@ export default function App() {
     () => archaeology.filter((site) => isArchaeologyInView(site, filters.view)),
     [archaeology, filters.view],
   )
-  const visibleArchaeology = useMemo(
-    () => filterArchaeologySites(archaeology, archFilterState, filters.view),
-    [archaeology, archFilterState, filters.view],
-  )
+  const visibleArchaeology = useMemo(() => {
+    const base = filterArchaeologySites(archaeology, archFilterState, filters.view)
+    if (listSort === 'name') return sortByName(base, (site) => site.name)
+    if (listSort === 'distance' && userLocation) {
+      return sortByDistance(base, (site) => archaeologyDistanceKm(site, userLocation))
+    }
+    return base
+  }, [archaeology, archFilterState, filters.view, listSort, userLocation])
   const hiddenLowerTierCount = useMemo(
     () => countHiddenLowerTierSites(archaeology, archFilterState, filters.view),
     [archaeology, archFilterState, filters.view],
+  )
+  const searchQuery = dataset === 'parks' ? filters.parkQ : dataset === 'archaeology' ? filters.archQ : filters.q
+  const searchSuggestions = useMemo(
+    () => typedSearch(searchQuery, sites, parks, regionArchaeology),
+    [searchQuery, sites, parks, regionArchaeology],
+  )
+  const siteDistances = useMemo(
+    () => (userLocation ? distanceMap(visible, (site) => site.id, (site) => siteDistanceKm(site, userLocation)) : undefined),
+    [userLocation, visible],
+  )
+  const parkDistances = useMemo(
+    () =>
+      userLocation
+        ? distanceMap(visibleParks, (park) => park.id, (park) => parkDistanceKm(park, userLocation))
+        : undefined,
+    [userLocation, visibleParks],
+  )
+  const archaeologyDistances = useMemo(
+    () =>
+      userLocation
+        ? distanceMap(
+            visibleArchaeology,
+            (site) => site.id,
+            (site) => archaeologyDistanceKm(site, userLocation),
+          )
+        : undefined,
+    [userLocation, visibleArchaeology],
   )
   const selectedArchaeology = archaeology.find((site) => site.id === filters.arch) ?? null
   const mapArchaeology = useMemo(() => {
@@ -405,6 +508,17 @@ export default function App() {
   const visibleParkOutlines = useMemo(() => filterParkCollection(parkOutlines, mapParkIds), [parkOutlines, mapParkIds])
   const selected = sites.find((site) => site.id === filters.site) ?? null
   const selectedInView = visible.find((site) => site.id === filters.site) ?? null
+  const selectedComponentPoint =
+    selected && selectedComponentOriginalIndex != null
+      ? selected.components[selectedComponentOriginalIndex] ?? null
+      : null
+  const selectedProjectedComponentIndex =
+    selectedInView && selectedComponentPoint
+      ? selectedInView.components.findIndex(
+          (component) =>
+            component.lat === selectedComponentPoint.lat && component.lon === selectedComponentPoint.lon,
+        )
+      : -1
   const fitSites = useMemo(() => {
     if (!selected || selectedInView) return visible
     return [...visible, selected]
@@ -422,13 +536,59 @@ export default function App() {
   const showArchaeologyLayers = archaeologyVisible(filters)
 
   function update(patch: Partial<Filters>) {
+    if (patch.q !== undefined || patch.parkQ !== undefined || patch.archQ !== undefined) {
+      setCollectionId('')
+    }
     setFilters((current) => ({ ...current, ...patch }))
   }
 
   function selectSite(id: string) {
     returnTo.current = document.activeElement as HTMLElement
+    setSelectedComponentOriginalIndex(null)
     update({ site: id, park: '', arch: '', dataset: 'sites' })
     setSheet('detail')
+  }
+
+  function pickSuggestion(hit: SearchHit) {
+    if (hit.type === 'UNESCO site') {
+      selectSite(hit.id)
+      return
+    }
+    if (hit.type === 'component') {
+      const [siteId, component] = hit.id.split(':c')
+      selectSite(siteId)
+      const index = Number(component)
+      setSelectedComponentOriginalIndex(Number.isFinite(index) ? index : null)
+      return
+    }
+    if (hit.type === 'park') {
+      selectPark(hit.id)
+      return
+    }
+    if (hit.type === 'archaeology') {
+      selectArchaeology(hit.id)
+      return
+    }
+    if (hit.type === 'country') {
+      update({ country: hit.id, q: '' })
+    }
+  }
+
+  function requestNearMe() {
+    if (!navigator.geolocation) {
+      setLocationNote('Location is unavailable on this device. Search by name still works.')
+      return
+    }
+    navigator.geolocation.getCurrentPosition(
+      (position) => {
+        setUserLocation({ lat: position.coords.latitude, lon: position.coords.longitude })
+        setListSort('distance')
+        setLocationNote('')
+      },
+      () => {
+        setLocationNote('Location was denied. Search by name still works.')
+      },
+    )
   }
 
   function selectPark(id: string) {
@@ -464,7 +624,28 @@ export default function App() {
     update({ view, country, archCountry, site: '', park: '', arch: '' })
   }
 
-  const { cultural, natural, mixed, danger, unmapped, locations: locationTotal } = summary
+  const legendSites = useMemo(() => {
+    if (selected) return selectedInView ? [selectedInView] : [selected]
+    if (!mapBounds) return visible
+    return visible.filter((site) => {
+      const points = site.components.length
+        ? site.components
+        : site.representative
+          ? [site.representative]
+          : []
+      return points.some(
+        (point) =>
+          point.lon >= mapBounds.west &&
+          point.lon <= mapBounds.east &&
+          point.lat >= mapBounds.south &&
+          point.lat <= mapBounds.north,
+      )
+    })
+  }, [selected, selectedInView, mapBounds, visible])
+  const legendSummary = useMemo(() => summarizeSites(legendSites), [legendSites])
+  const { unmapped, locations: locationTotal } = summary
+  const savedVisible = legendSites.some((site) => siteFamilyMarked(savedKeySet(personal.travelState), site.id))
+  const visitedVisible = legendSites.some((site) => siteFamilyMarked(visitedKeySet(personal.travelState), site.id))
   const citation = citationFromReport(parksReport)
   const verifiedBoundaryProvider = useMemo(
     () => createBoundaryProvider(boundaryRecords),
@@ -657,6 +838,8 @@ export default function App() {
                 setPlanning(false)
                 setPicking(false)
                 openList()
+              } else if (filters.site || filters.park || filters.arch) {
+                setSheet('detail')
               }
             }}
           >
@@ -690,7 +873,7 @@ export default function App() {
         </div>
       </header>
 
-      <main className={`workspace ${showList || showDetail ? 'with-panel' : ''} ${planning ? 'planning' : ''} ${picking ? 'picking' : ''}`}
+      <main className={`workspace ${showList || showDetail ? 'with-panel' : ''} ${planning ? 'planning' : ''} ${picking ? 'picking' : ''} ${mobile && showList ? `sheet-${listHeight}` : ''}`}
         onKeyDown={(event) => { if (picking && event.key === 'Escape') openList() }}>
         <aside id="site-list" aria-label={offlineOpen ? 'Offline regions' : tripsOpen ? 'My trips' : planning ? 'Area guide' : 'Explore places'} ref={index} tabIndex={-1}
           className={planning || tripsOpen || offlineOpen ? 'panel planner' : 'panel'} hidden={!showList}>
@@ -727,6 +910,8 @@ export default function App() {
               onApplySwUpdate={offline.applySwUpdate}
               onClose={() => setOfflineOpen(false)}
             />
+          ) : shareToken ? (
+            <SharedTripPanel token={shareToken} onClose={() => { setShareToken(''); setTripsOpen(false) }} />
           ) : tripsOpen ? (
             <TripPlanner
               session={personal.session}
@@ -737,7 +922,9 @@ export default function App() {
               syncBanner={personal.syncBanner}
               syncConflict={personal.syncConflict}
               sites={sites}
+              passportSites={regionSites}
               parks={parks}
+              archaeology={archaeology}
               selectedSite={selected}
               selectedPark={selectedPark}
               entranceProvider={verifiedEntranceProvider}
@@ -750,7 +937,10 @@ export default function App() {
               onDeleteSavedRoute={personal.deleteSavedRoute}
               onShowRouteOnMap={personal.showRouteOnMap}
               onOpenAccount={() => setAccountOpen(true)}
-              onClose={() => setTripsOpen(false)}
+              onClose={() => {
+                setTripsOpen(false)
+                if (filters.site || filters.park || filters.arch) setSheet('detail')
+              }}
               onSelectSite={selectSite}
             />
           ) : planning ? <AreaPlanner active={showList} area={area} sites={sites} matches={matches} parks={nearbyParks}
@@ -775,20 +965,27 @@ export default function App() {
               setPicking(true)
               requestAnimationFrame(() => document.querySelector<HTMLElement>('.maplibregl-canvas')?.focus())
             }}
-            onClose={closePlanner} onSite={selectSite} onPark={selectPark} onArchaeology={selectArchaeology} /> : <>
+            onClose={closePlanner} onSite={selectSite} onPark={selectPark} onArchaeology={selectArchaeology}
+            travelState={personal.travelState} onCommit={personal.commitTravelState}
+            onGuidePins={personal.online ? setGuidePins : undefined} /> : <>
           <div className="dataset-switch" role="group" aria-label="Dataset">
             <button aria-pressed={isSites} onClick={() => update({ dataset: 'sites', park: '', arch: '' })}>
-              <Icon name="heritage" /> World Heritage sites
+              <Icon name="heritage" />
+              <span className="dataset-label-full">World Heritage sites</span>
+              <span className="dataset-label-short">Heritage</span>
             </button>
             {filters.view !== 'north-america' && (
               <button aria-pressed={isParks} onClick={() => update({ dataset: 'parks', site: '', arch: '' })}>
-                <Icon name="park" /> National parks
+                <Icon name="park" />
+                <span className="dataset-label-full">National parks</span>
+                <span className="dataset-label-short">Parks</span>
               </button>
             )}
             <button aria-pressed={isArch} onClick={() => update({ dataset: 'archaeology', site: '', park: '' })}>
-              <Icon name="archaeology" /> Archaeological sites
+              <Icon name="archaeology" />
+              <span className="dataset-label-full">Archaeological sites</span>
+              <span className="dataset-label-short">Archaeology</span>
             </button>
-            {mobile && <button aria-label="Hide list" onClick={hideList}><Icon name="close" /></button>}
           </div>
           <SearchFilters
             key={dataset}
@@ -797,8 +994,54 @@ export default function App() {
             countries={isSites ? countries : isParks ? parkCountries : archaeologyCountries}
             yearMin={years.min}
             yearMax={years.max}
+            suggestions={searchSuggestions}
             onChange={update}
+            onPickSuggestion={pickSuggestion}
           />
+          {mobile ? (
+            <div className="sheet-height" role="group" aria-label="List height">
+              <button type="button" aria-pressed={listHeight === 'peek'} onClick={() => setListHeight('peek')}>Peek</button>
+              <button type="button" aria-pressed={listHeight === 'half'} onClick={() => setListHeight('half')}>Half</button>
+              <button type="button" aria-pressed={listHeight === 'full'} onClick={() => setListHeight('full')}>Full</button>
+              <button type="button" onClick={hideList}>Hide list</button>
+            </div>
+          ) : null}
+          {isSites && !filters.q ? (
+            <>
+              <CollectionsBar
+                collections={collections}
+                activeId={collectionId}
+                onOpen={(collection) => {
+                  setCollectionId(collection?.id ?? '')
+                  if (!collection) {
+                    setRegionFitKey((key) => key + 1)
+                    return
+                  }
+                  const resolved = resolveCollectionSites(collection, sites)
+                  const inView = sitesForView(resolved, filters.view)
+                  if (inView.length !== resolved.length) update({ view: 'all' })
+                  setRegionFitKey((key) => key + 1)
+                }}
+              />
+              <ProgrammesPanel />
+            </>
+          ) : null}
+          <div className="list-tools">
+            <button type="button" onClick={requestNearMe}>Near me</button>
+            <label className="field">
+              <span>Sort</span>
+              <select
+                aria-label="Sort list"
+                value={listSort}
+                onChange={(event) => setListSort(event.target.value as ListSort)}
+              >
+                <option value="default">Default</option>
+                <option value="name">Name</option>
+                <option value="distance" disabled={!userLocation}>Distance</option>
+              </select>
+            </label>
+            {locationNote ? <p className="meta" role="status">{locationNote}</p> : null}
+          </div>
           {notice ?? <>
             {!(isArch && archaeologyMissing) && (
               <div className="summary" role="status">
@@ -821,13 +1064,30 @@ export default function App() {
             <div className="results" ref={results}>
               {isSites && filters.insights && total > 0 && <Insights sites={visible} />}
               {isSites ? (
-                <SiteList sites={visible} selectedId={filters.site} onSelect={selectSite} />
+                <SiteList
+                  sites={visible}
+                  selectedId={filters.site}
+                  savedKeys={savedKeySet(personal.travelState)}
+                  visitedKeys={visitedKeySet(personal.travelState)}
+                  distances={siteDistances}
+                  onSelect={selectSite}
+                />
               ) : isParks ? (
-                <ParkList parks={visibleParks} selectedId={filters.park} onSelect={selectPark} />
+                <ParkList
+                  parks={visibleParks}
+                  selectedId={filters.park}
+                  savedKeys={savedKeySet(personal.travelState)}
+                  visitedKeys={visitedKeySet(personal.travelState)}
+                  distances={parkDistances}
+                  onSelect={selectPark}
+                />
               ) : (
                 <ArchaeologyList
                   sites={visibleArchaeology}
                   selectedId={filters.arch}
+                  savedKeys={savedKeySet(personal.travelState)}
+                  visitedKeys={visitedKeySet(personal.travelState)}
+                  distances={archaeologyDistances}
                   onSelect={selectArchaeology}
                   missing={archaeologyMissing}
                   missingMessage={archaeologyMessage}
@@ -868,15 +1128,23 @@ export default function App() {
                 matchingLocations={selectedInView?.components.length}
                 boundaryRecords={boundaryRecords}
                 localFeatures={localFeatures}
+                travelState={personal.travelState}
+                onCommit={personal.commitTravelState}
+                selectedComponentIndex={selectedComponentOriginalIndex}
+                onSelectComponent={setSelectedComponentOriginalIndex}
+                onGuidePins={personal.online ? setGuidePins : undefined}
                 onClose={closeDetail}
               />
             ) : isParks ? (
               <ParkDetail key={selectedPark?.id} park={selectedPark} report={parksReport}
-                trailsStatus={visibleTrailsStatus || 'Loading trails…'} geometrySource={parkGeometrySource} onClose={closeDetail} />
+                trailsStatus={visibleTrailsStatus || 'Loading trails…'} geometrySource={parkGeometrySource}
+                travelState={personal.travelState} onCommit={personal.commitTravelState} onClose={closeDetail} />
             ) : (
               <ArchaeologyDetail
                 key={selectedArchaeology?.id}
                 site={selectedArchaeology}
+                travelState={personal.travelState}
+                onCommit={personal.commitTravelState}
                 onClose={closeDetail}
                 onSelectUnescoSite={selectSite}
               />
@@ -894,6 +1162,7 @@ export default function App() {
             selectedId={filters.site}
             view={filters.view}
             regionFitKey={regionFitKey}
+            fitToListedSites={Boolean(activeCollection)}
             onSelect={selectSite}
             parks={parks}
             parkPolygons={visibleParkPolygons}
@@ -928,6 +1197,28 @@ export default function App() {
             activeRouteStale={activeRouteStale}
             routeFitKey={personal.routeFitKey}
             offlineStyleResult={offlineStyleResult}
+            savedKeys={savedKeySet(personal.travelState)}
+            visitedKeys={visitedKeySet(personal.travelState)}
+            guidePins={personal.online ? guidePins : []}
+            selectedComponentIndex={selectedProjectedComponentIndex >= 0 ? selectedProjectedComponentIndex : null}
+            selectedOriginalComponentIndex={selectedComponentOriginalIndex}
+            selectedComponentPoint={selectedComponentPoint}
+            onViewportChange={setMapBounds}
+            onComponentSelect={(siteId, projectedIndex) => {
+              if (projectedIndex == null) {
+                setSelectedComponentOriginalIndex(null)
+                return
+              }
+              const projected = visible.find((site) => site.id === siteId)
+              const full = sites.find((site) => site.id === siteId)
+              const point = projected?.components[projectedIndex]
+              if (!full || !point) {
+                setSelectedComponentOriginalIndex(null)
+                return
+              }
+              const original = originalComponentIndex(full.components, point)
+              setSelectedComponentOriginalIndex(original >= 0 ? original : null)
+            }}
           />
           <div className="map-top-left">
             {!picking && (
@@ -990,10 +1281,12 @@ export default function App() {
           </button>
           <div className="legend" role="group" aria-label="Map legend" hidden={picking}>
             {showSiteLayers && <>
-              <span><i className="swatch cultural" />Cultural <b>{cultural}</b></span>
-              <span><i className="swatch natural" />Natural <b>{natural}</b></span>
-              <span><i className="swatch mixed" />Mixed <b>{mixed}</b></span>
-              <span><i className="swatch danger" />In danger <b>{danger}</b></span>
+              <span><i className="swatch cultural" />Cultural <b>{legendSummary.cultural}</b></span>
+              <span><i className="swatch natural" />Natural <b>{legendSummary.natural}</b></span>
+              <span><i className="swatch mixed" />Mixed <b>{legendSummary.mixed}</b></span>
+              <span><i className="swatch danger" />In danger <b>{legendSummary.danger}</b></span>
+              {savedVisible && <span>Saved</span>}
+              {visitedVisible && <span>Visited</span>}
             </>}
             {showParkLayers && !parksMissing && !parkError && <span><i className="swatch park" />National park</span>}
             {showArchaeologyLayers && !archaeologyMissing && <span><i className="swatch archaeology" />Archaeology</span>}
@@ -1003,6 +1296,9 @@ export default function App() {
             <div className="mobile-tools">
               {!showDetail && notice}
               <button ref={listButton} onClick={openList}><Icon name="list" />Show list{!notice && <span>{resultCount}</span>}</button>
+              <button onClick={() => setListHeight((current) => current === 'peek' ? 'half' : current === 'half' ? 'full' : 'peek')}>
+                {listHeight === 'full' ? 'Peek list' : listHeight === 'half' ? 'Full list' : 'Half list'}
+              </button>
               {(selected || selectedPark || selectedArchaeology) && <button onClick={() => setSheet(showDetail ? 'map' : 'detail')}>
                 {showDetail ? 'Hide details' : 'Show details'}
               </button>}
