@@ -236,7 +236,23 @@ test('garage city match accepts Lisboa and rejects a same-name hit in another to
   assert.equal(garageHitMatchesBusiness({
     display_name: 'Porsche Service Centre, Al Quoz Industrial Area 3, Dubai, United Arab Emirates',
     name: 'Porsche Service Centre',
+  }, 'Porsche Centre Dubai', 'Dubai'), false)
+  assert.equal(garageHitMatchesBusiness({
+    display_name: 'Porsche Zentrum Leipzig, An der Autobahn, Leipzig, Germany',
+    name: 'Porsche Zentrum Leipzig',
+  }, 'Porsche Leipzig', 'Leipzig'), false)
+  assert.equal(garageHitMatchesBusiness({
+    display_name: 'Porsche Leipzig, Porschestraße, Leipzig, Germany',
+    name: 'Porsche Leipzig',
+  }, 'Porsche Leipzig', 'Leipzig'), true)
+  assert.equal(garageHitMatchesBusiness({
+    display_name: 'Porsche Centre Dubai, Sheikh Zayed Road, Dubai, United Arab Emirates',
+    name: 'Porsche Centre Dubai',
   }, 'Porsche Centre Dubai', 'Dubai'), true)
+  assert.equal(garageHitMatchesBusiness({
+    display_name: 'Porsche-Werk Leipzig, Porschestraße, Leipzig, Germany',
+    name: 'Porsche-Werk Leipzig',
+  }, 'Porsche Leipzig', 'Leipzig'), true)
   assert.equal(garageHitMatchesBusiness({
     display_name: 'MAHAG Porsche-Zentrum München, Schleibingerstraße, Munich, Germany',
     name: 'MAHAG Porsche-Zentrum München',
@@ -355,6 +371,47 @@ test('garage picker prefers Porsche Zentrum München over Olympiapark', () => {
   assert.equal(pickGarageNominatimHit([olympiapark, munchenTown], expected).name, 'München')
   assert.equal(garageHitMatchesListingPlace(olympiapark, expected), false)
   assert.equal(garageHitMatchesListingPlace(mahag, expected), true)
+})
+
+test('garage picker prefers the Sheikh Zayed Road Dubai centre over the Al Quoz service centre', () => {
+  const service = {
+    display_name: 'Porsche Service Centre, Al Quoz Industrial Area 3, Dubai, United Arab Emirates',
+    name: 'Porsche Service Centre',
+    class: 'shop',
+    type: 'car_repair',
+    addresstype: 'shop',
+    importance: 0.5,
+    lat: '25.1253587',
+    lon: '55.2158061',
+    address: { country: 'United Arab Emirates', country_code: 'ae', city: 'Dubai', shop: 'Porsche Service Centre' },
+  }
+  const showroom = {
+    display_name: 'Porsche, Sheikh Zayed Road (North), Al Quoz 3, Dubai, United Arab Emirates',
+    name: 'Porsche',
+    class: 'shop',
+    type: 'car',
+    addresstype: 'shop',
+    importance: 0.1,
+    lat: '25.1543529',
+    lon: '55.2281535',
+    address: {
+      country: 'United Arab Emirates',
+      country_code: 'ae',
+      city: 'Dubai',
+      road: 'Sheikh Zayed Road (North)',
+      shop: 'Porsche',
+    },
+  }
+  const expected = {
+    countryCodes: ['ae'],
+    countryNames: ['United Arab Emirates', 'UAE'],
+    businessName: 'Porsche Centre Dubai',
+    city: 'Dubai',
+    street: 'Sheikh Zayed Road',
+    preferCountryCode: 'ae',
+  }
+  assert.equal(pickGarageNominatimHit([service, showroom], expected).lat, '25.1543529')
+  assert.equal(pickGarageNominatimHit([service], expected), null)
 })
 
 test('town fallback prefers the town locator over an unrelated business', () => {

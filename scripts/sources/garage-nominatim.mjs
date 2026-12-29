@@ -29,8 +29,9 @@ const DEALER_NAME_TOKENS = ['centre', 'center', 'zentrum', 'centro', 'studio', '
 const IGNORABLE_POI_TOKENS = new Set([
   'gmbh', 'ltd', 'limited', 'inc', 'llc', 'ag', 'sa', 'co', 'kg', 'ug', 'plc',
   'bv', 'nv', 'ohg', 'gbr', 'ek', 'corp', 'corporation', 'company',
-  'engineering', 'racing', 'specialist', 'specialists', 'service', 'services',
-  'servicezentrum', 'workshop', 'motorsport', 'motorsports', 'pre', 'owned',
+  'engineering', 'racing', 'specialist', 'specialists',
+  'workshop', 'motorsport', 'motorsports', 'pre', 'owned',
+  'werk', 'works', 'factory', 'plant',
   'show', 'room', 'showroom', 'sales', 'used', 'cars', 'car', 'auto', 'autos',
   'automobile', 'automobiles', 'garage', 'tuning', 'parts',
 ])
@@ -142,8 +143,7 @@ function leftoverNameTokens(tokens, businessName, city) {
     && token.length >= 2
     && !expectedTokens.has(token)
     && !cityTokens.has(token)
-    && !GENERIC_BUSINESS_TOKENS.has(token)
-    && !DEALER_NAME_TOKENS.includes(token)
+    && !(GENERIC_BUSINESS_TOKENS.has(token) && !DEALER_NAME_TOKENS.includes(token))
     && !IGNORABLE_POI_TOKENS.has(token)
   ))
 }
@@ -195,10 +195,25 @@ export function garageHitMatchesBusiness(hit, businessName, city = '') {
     return true
   }
 
+  const listingDealerTokens = DEALER_NAME_TOKENS.filter((token) => poiHasToken(expected, token))
+  if (!distinctive.length && !listingDealerTokens.length) {
+    const listingTokens = expected.split(' ').filter((token) => token.length >= 2)
+    return listingTokens.every((token) => poiHasToken(poi, token))
+  }
+
   const dealerLike = DEALER_NAME_TOKENS.some((token) => poiHasToken(poi, token))
   if (!poiHasToken(poi, 'porsche') || !dealerLike) return false
-  if (!distinctive.length) return true
+  if (!distinctive.length) {
+    return listingDealerTokens.some((token) => poiHasToken(poi, token))
+  }
   return distinctive.some((token) => poiHasToken(poi, token))
+}
+
+export function garageHitMatchesBarePorscheDealer(hit, businessName) {
+  const expected = normalizeText(businessName)
+  if (!expected.includes('porsche')) return false
+  if (poiNameText(hit) !== 'porsche') return false
+  return DEALER_NAME_TOKENS.some((token) => poiHasToken(expected, token))
 }
 
 function garageHitScore(hit, expected) {
@@ -227,7 +242,14 @@ export function pickGarageNominatimHit(hits, expected) {
   if (!list.length) return null
   if (expected?.businessName) {
     const businessHits = list.filter((hit) => (
-      garageHitMatchesBusiness(hit, expected.businessName, expected.city) && !isTownCentroidHit(hit)
+      (
+        garageHitMatchesBusiness(hit, expected.businessName, expected.city)
+        || (
+          (expected.street || expected.district)
+          && garageHitMatchesBarePorscheDealer(hit, expected.businessName)
+        )
+      )
+      && !isTownCentroidHit(hit)
     ))
     const listingHits = (expected.street || expected.district)
       ? businessHits.filter((hit) => garageHitMatchesListingPlace(hit, expected))
@@ -329,6 +351,7 @@ async function nominatimSearch(query, countryCodes, limit = 8) {
   url.searchParams.set('format', 'jsonv2')
   url.searchParams.set('addressdetails', '1')
   url.searchParams.set('limit', String(limit))
+  url.searchParams.set('accept-language', 'en')
   if (countryCodes.length) {
     url.searchParams.set('countrycodes', countryCodes.map((code) => String(code).toLowerCase()).join(','))
   }
@@ -400,7 +423,14 @@ function placeFromHits(hits, source, expected, query) {
   const listingMatch = garageHitMatchesListingPlace(picked, expected)
   const businessMatch = Boolean(
     expected.businessName
-    && garageHitMatchesBusiness(picked, expected.businessName, expected.city)
+    && (
+      garageHitMatchesBusiness(picked, expected.businessName, expected.city)
+      || (
+        (expected.street || expected.district)
+        && listingMatch
+        && garageHitMatchesBarePorscheDealer(picked, expected.businessName)
+      )
+    )
     && !isTownCentroidHit(picked),
   )
   return {
@@ -516,4 +546,46 @@ export async function searchGarageTown({
     city,
     preferCountryCode: countryCodes[0] || '',
   })
+}
+
+export async function searchGarageStreetAddress({
+  street,
+  housenumber = '',
+  city,
+  state = '',
+  country,
+  countryCodes = [],
+  countryNames = [],
+  cacheDir,
+  refresh = false,
+}) {
+  const place = state ? `${city}, ${state}` : city
+  const query = [`${street} ${housenumber}`.trim(), place, country].filter(Boolean).join(', ')
+  const path = cacheDir ? join(cacheDir, 'geocode-search.json') : ''
+  const cache = path && (await fileExists(path)) ? await readJson(path) : {}
+  const key = searchCacheKey(query, countryCodes)
+  if (!refresh && cache[key]?.ok && cache[key]?.streetAddress) return cache[key]
+
+  const nominatim = await nominatimSearch(query, countryCodes, 5)
+  const hits = nominatim?.hits || []
+  const expected = { countryCodes, countryNames, city, street }
+  const match = hits.find((hit) => (
+    nominatimHitMatchesCountry(hit, expected)
+    && garageHitMatchesCity(hit, city)
+    && garageHitMatchesListingPlace(hit, expected)
+  ))
+  const result = match
+    ? {
+        ok: true,
+        streetAddress: true,
+        query,
+        source: 'nominatim',
+        lat: Number(match.lat),
+        lon: Number(match.lon),
+        displayName: match.display_name || '',
+      }
+    : { ok: false, streetAddress: true, query, source: 'nominatim', reason: 'no street address hit' }
+  cache[key] = result
+  if (path) await writeJson(path, cache)
+  return result
 }

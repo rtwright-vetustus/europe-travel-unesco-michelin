@@ -2,7 +2,7 @@ import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { GARAGE_SEED } from './garages-seed.mjs'
 import { ensureDir, writeJson } from './sources/http.mjs'
-import { garageHitNearPoint, searchGaragePlace, searchGarageTown } from './sources/garage-nominatim.mjs'
+import { garageHitNearPoint, searchGaragePlace, searchGarageStreetAddress, searchGarageTown } from './sources/garage-nominatim.mjs'
 
 const ROOT_DIR = join(dirname(fileURLToPath(import.meta.url)), '..')
 const CACHE_DIR = join(ROOT_DIR, 'data', 'raw', 'garages')
@@ -48,6 +48,28 @@ async function townFallback(seed, refresh) {
   })
 }
 
+async function snapConfirmedToStreetAddress(seed, geo, refresh) {
+  if (!geo?.ok || geo.precision !== 'confirmed' || !seed.street || !seed.housenumber) return geo
+  const streetPoint = await searchGarageStreetAddress({
+    street: seed.street,
+    housenumber: seed.housenumber,
+    city: seed.city,
+    state: seed.state || '',
+    country: seed.country,
+    countryCodes: [seed.countryCode],
+    countryNames: seed.countryNames,
+    cacheDir: CACHE_DIR,
+    refresh,
+  })
+  if (!streetPoint.ok || !garageHitNearPoint(streetPoint, geo, 2)) return geo
+  return {
+    ...geo,
+    lat: streetPoint.lat,
+    lon: streetPoint.lon,
+    displayName: streetPoint.displayName || geo.displayName,
+  }
+}
+
 async function geocodeSeed(seed, refresh) {
   const query = seedQuery(seed)
   const business = await searchGaragePlace({
@@ -64,7 +86,26 @@ async function geocodeSeed(seed, refresh) {
   })
 
   if (business.ok && business.precision === 'confirmed' && business.cityMatch) {
-    return { geo: business, fallback: false, mismatch: false }
+    return { geo: await snapConfirmedToStreetAddress(seed, business, refresh), fallback: false, mismatch: false }
+  }
+
+  if (seed.street) {
+    const streetQuery = ['Porsche', seed.street, seedPlace(seed), seed.country].filter(Boolean).join(', ')
+    const streetHit = await searchGaragePlace({
+      query: streetQuery,
+      countryCodes: [seed.countryCode],
+      countryNames: seed.countryNames,
+      cacheDir: CACHE_DIR,
+      refresh,
+      businessName: seed.name,
+      city: seed.city,
+      street: seed.street || '',
+      district: seed.district || '',
+      preferCountryCode: seed.countryCode,
+    })
+    if (streetHit.ok && streetHit.precision === 'confirmed' && streetHit.cityMatch) {
+      return { geo: await snapConfirmedToStreetAddress(seed, streetHit, refresh), fallback: false, mismatch: false }
+    }
   }
 
   if (business.countryMismatch && !business.ok) {
@@ -77,7 +118,7 @@ async function geocodeSeed(seed, refresh) {
 
   const town = await townFallback(seed, refresh)
   if (business.ok && business.businessMatch && business.listingMatch !== false && town.ok && garageHitNearPoint(business, town)) {
-    return { geo: { ...business, precision: 'confirmed', cityMatch: true }, fallback: false, mismatch: false }
+    return { geo: await snapConfirmedToStreetAddress(seed, { ...business, precision: 'confirmed', cityMatch: true }, refresh), fallback: false, mismatch: false }
   }
   if (town.ok) {
     return { geo: { ...town, precision: 'city-only' }, fallback: true, mismatch: false }
