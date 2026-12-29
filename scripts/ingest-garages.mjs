@@ -2,7 +2,7 @@ import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { GARAGE_SEED } from './garages-seed.mjs'
 import { ensureDir, writeJson } from './sources/http.mjs'
-import { searchGaragePlace, searchGarageTown } from './sources/garage-nominatim.mjs'
+import { garageHitNearPoint, searchGaragePlace, searchGarageTown } from './sources/garage-nominatim.mjs'
 
 const ROOT_DIR = join(dirname(fileURLToPath(import.meta.url)), '..')
 const CACHE_DIR = join(ROOT_DIR, 'data', 'raw', 'garages')
@@ -28,8 +28,24 @@ function publicRecord(seed, geo) {
   return record
 }
 
+function seedPlace(seed) {
+  return seed.state ? `${seed.city}, ${seed.state}` : seed.city
+}
+
+async function townFallback(seed, refresh) {
+  return searchGarageTown({
+    city: seed.city,
+    state: seed.state || '',
+    country: seed.country,
+    countryCodes: [seed.countryCode],
+    countryNames: seed.countryNames,
+    cacheDir: CACHE_DIR,
+    refresh,
+  })
+}
+
 async function geocodeSeed(seed, refresh) {
-  const query = `${seed.name}, ${seed.city}, ${seed.country}`
+  const query = `${seed.name}, ${seedPlace(seed)}, ${seed.country}`
   const business = await searchGaragePlace({
     query,
     countryCodes: [seed.countryCode],
@@ -41,30 +57,36 @@ async function geocodeSeed(seed, refresh) {
     preferCountryCode: seed.countryCode,
   })
 
-  if (business.ok && business.precision === 'confirmed') {
+  if (business.ok && business.precision === 'confirmed' && business.cityMatch) {
     return { geo: business, fallback: false, mismatch: false }
   }
 
-  if (business.ok && business.precision === 'city-only') {
-    return { geo: { ...business, precision: 'city-only' }, fallback: true, mismatch: false }
-  }
-
-  if (business.countryMismatch) {
+  if (business.countryMismatch && !business.ok) {
+    const town = await townFallback(seed, refresh)
+    if (town.ok) {
+      return { geo: { ...town, precision: 'city-only' }, fallback: true, mismatch: false }
+    }
     return { geo: business, fallback: false, mismatch: true }
   }
 
-  const town = await searchGarageTown({
-    city: seed.city,
-    country: seed.country,
-    countryCodes: [seed.countryCode],
-    countryNames: seed.countryNames,
-    cacheDir: CACHE_DIR,
-    refresh,
-  })
+  const town = await townFallback(seed, refresh)
+  if (business.ok && business.precision === 'confirmed' && town.ok && garageHitNearPoint(business, town)) {
+    return { geo: { ...business, cityMatch: true }, fallback: false, mismatch: false }
+  }
   if (town.ok) {
     return { geo: { ...town, precision: 'city-only' }, fallback: true, mismatch: false }
   }
-  return { geo: town.countryMismatch ? town : business, fallback: false, mismatch: Boolean(town.countryMismatch || business.countryMismatch) }
+  if (business.countryMismatch || town.countryMismatch) {
+    return { geo: town.countryMismatch ? town : business, fallback: false, mismatch: true }
+  }
+  if (business.ok && business.cityMatch) {
+    return { geo: { ...business, precision: 'city-only' }, fallback: true, mismatch: false }
+  }
+  return {
+    geo: { ok: false, reason: town.reason || business.reason || 'no city-matched geocode' },
+    fallback: false,
+    mismatch: false,
+  }
 }
 
 async function main() {

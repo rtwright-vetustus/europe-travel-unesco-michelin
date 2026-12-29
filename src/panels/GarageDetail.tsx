@@ -62,14 +62,14 @@ export function GarageDetail({ garage, travelState, onCommit, onClose }: Props) 
       </section>
       <section>
         <h3>Map location</h3>
-        {garage.coordinatePrecision === 'city-only' ? (
+        {!garage.mapped ? (
+          <p className="meta">This garage has no map location. The list entry is kept for trip planning by name.</p>
+        ) : garage.coordinatePrecision === 'city-only' ? (
           <p className="meta">
             These points are town locator coordinates. They are not a confirmed street address.
           </p>
-        ) : garage.mapped ? (
-          <p className="meta">The pin uses a confirmed business location from OpenStreetMap.</p>
         ) : (
-          <p className="meta">This garage has no map location. The list entry is kept for trip planning by name.</p>
+          <p className="meta">The pin uses a confirmed business location from OpenStreetMap.</p>
         )}
         {point ? <p className="meta">{point.lat.toFixed(4)}°, {point.lon.toFixed(4)}°</p> : null}
       </section>

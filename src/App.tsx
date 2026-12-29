@@ -778,11 +778,17 @@ export default function App() {
     const archCountry = filters.archCountry && nextArchCountries.includes(filters.archCountry)
       ? filters.archCountry
       : ''
+    const nextGarageCountries = uniqueGarageCountries(
+      garages.filter((garage) => isGarageInView(garage, view)),
+    )
+    const garageCountry = filters.garageCountry && nextGarageCountries.includes(filters.garageCountry)
+      ? filters.garageCountry
+      : ''
     if (view === 'north-america' && (filters.dataset === 'parks' || filters.dataset === 'roads')) {
-      update({ view, country, archCountry, site: '', park: '', arch: '', road: '', garage: '', dataset: 'sites', roadLayer: false })
+      update({ view, country, archCountry, garageCountry, site: '', park: '', arch: '', road: '', garage: '', dataset: 'sites', roadLayer: false })
       return
     }
-    update({ view, country, archCountry, site: '', park: '', arch: '', road: '', garage: '' })
+    update({ view, country, archCountry, garageCountry, site: '', park: '', arch: '', road: '', garage: '' })
   }
 
   const legendSites = useMemo(() => {

@@ -196,6 +196,7 @@ export function TripPlanner({
         point: site.representative!,
         url: site.unescoUrl,
         subtitle: site.states.join(', '),
+        locationPrecision: 'confirmed' as const,
       }))
     const parkHits = parks
       .filter((park) => park.representative && normalizeSearch(`${park.nameEnglish || park.name} ${park.countries.join(' ')}`).includes(q))
@@ -207,6 +208,7 @@ export function TripPlanner({
         point: park.representative!,
         url: park.protectedPlanetUrl,
         subtitle: park.countries.join(', '),
+        locationPrecision: 'confirmed' as const,
       }))
     const archaeologyHits = archaeology
       .filter((site) => normalizeSearch(`${site.name} ${site.country}`).includes(q))
@@ -218,6 +220,7 @@ export function TripPlanner({
         point: { lat: site.lat, lon: site.lon },
         url: site.wikipediaUrl || `https://www.wikidata.org/wiki/${site.id}`,
         subtitle: site.country,
+        locationPrecision: 'confirmed' as const,
       }))
     const garageHits = garages
       .filter((garage) => normalizeSearch(`${garage.name} ${garage.city} ${garage.country}`).includes(q))
@@ -231,6 +234,7 @@ export function TripPlanner({
           : undefined,
         url: garage.website || '',
         subtitle: `${garage.city}, ${garage.country}`,
+        locationPrecision: garage.mapped ? garage.coordinatePrecision : 'city-only',
       }))
     return [...siteHits, ...parkHits, ...archaeologyHits, ...garageHits]
   }, [placeQuery, sites, parks, archaeology, garages])
@@ -607,7 +611,7 @@ export function TripPlanner({
                               point: item.point,
                               confirmedEntrance: entrance,
                               url: item.url,
-                              locationPrecision: 'confirmed',
+                              locationPrecision: item.locationPrecision,
                             }),
                           'add-stop',
                           `Added ${item.name}`,

@@ -15,6 +15,7 @@ export type Stop = {
   url: string
   city?: string
   point?: Point
+  locationPrecision?: 'confirmed' | 'city-only'
 }
 export type Listing = Stop & {
   detail: string

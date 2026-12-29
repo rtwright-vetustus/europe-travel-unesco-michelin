@@ -719,6 +719,7 @@ function Overview({
               url: garage.website || '',
               city: garage.city,
               point: garage.lat != null && garage.lon != null ? { lat: garage.lat, lon: garage.lon } : undefined,
+              locationPrecision: garage.coordinatePrecision,
             }}
           />
         </div>
@@ -796,7 +797,7 @@ export function AreaPlanner(props: Props) {
               url: added.url,
               city: added.city,
               point: added.point,
-              locationPrecision: added.point ? 'confirmed' : 'city-only',
+              locationPrecision: added.locationPrecision ?? (added.point ? 'confirmed' : 'city-only'),
             })
           }
           const active = current.trips.find((item) => item.id === current.activeTripId) ?? current.trips[0]

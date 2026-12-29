@@ -1,9 +1,9 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { pickGarageNominatimHit, garageHitMatchesBusiness, photonFeatureToHit } from '../scripts/sources/garage-nominatim.mjs'
+import { pickGarageNominatimHit, garageHitMatchesBusiness, garageHitMatchesCity, garageHitNearPoint, photonFeatureToHit } from '../scripts/sources/garage-nominatim.mjs'
 import { pickNominatimHit } from '../scripts/sources/nominatim.mjs'
 import { garagesInArea } from '../src/data/area.ts'
-import { applyGarageFilters, isGarageInView } from '../src/data/garageFilters.ts'
+import { applyGarageFilters, isGarageInView, uniqueGarageCountries } from '../src/data/garageFilters.ts'
 import {
   DEFAULT_FILTERS,
   activeDataset,
@@ -118,7 +118,7 @@ test('garage picker prefers a business-name amenity or shop hit over the town ce
   }
   const picked = pickGarageNominatimHit([drogenbosTown, brusselsBusiness], expected)
   assert.equal(picked.name, 'Porsche Centre Brussels')
-  assert.equal(garageHitMatchesBusiness(picked, 'Porsche Centre Brussels'), true)
+  assert.equal(garageHitMatchesBusiness(picked, 'Porsche Centre Brussels', 'Drogenbos'), true)
   const roadPicker = pickNominatimHit([drogenbosTown, brusselsBusiness], expected)
   assert.equal(roadPicker.name, 'Drogenbos')
 })
@@ -157,7 +157,70 @@ test('Photon features convert to picker hits and keep a shop match over a town c
   })
   assert.equal(shop.class, 'shop')
   assert.equal(picked.name, 'Porsche Centre Brussels')
-  assert.equal(garageHitMatchesBusiness(picked, 'Porsche Centre Brussels'), true)
+  assert.equal(garageHitMatchesBusiness(picked, 'Porsche Centre Brussels', 'Drogenbos'), true)
+})
+
+test('garage city match accepts Lisboa and rejects a same-name hit in another town', () => {
+  assert.equal(garageHitMatchesCity({
+    display_name: 'Porsche, Lisbon, Portugal',
+    address: { city: 'Lisbon' },
+  }, 'Lisboa'), true)
+  assert.equal(garageHitMatchesCity({
+    display_name: 'Torrence Lane, Louisiana, United States',
+    address: { city: 'Sulphur' },
+  }, 'Torrance'), false)
+  assert.equal(garageHitMatchesCity({
+    display_name: 'Porsche Center Minatomirai, 横浜市, 日本',
+    address: { city: '横浜市' },
+  }, 'Yokohama'), true)
+  assert.equal(garageHitMatchesBusiness({
+    display_name: 'Blue Sunday Bar and Grill, Race Track Road, Bowie, Maryland, United States',
+    name: 'Blue Sunday Bar and Grill',
+  }, 'Rothsport Road and Race', 'Sherwood'), false)
+  assert.equal(garageHitMatchesBusiness({
+    display_name: 'Belfast Waterfront Conference and Exhibition Centre, Belfast, United Kingdom',
+    name: 'Belfast Waterfront Conference and Exhibition Centre',
+  }, 'Porsche Centre Belfast', 'Belfast'), false)
+  assert.equal(garageHitMatchesBusiness({
+    display_name: 'Porsche Centre Willoughby, Willoughby Road, Sydney, New South Wales, Australia',
+    name: 'Porsche Centre Willoughby',
+  }, 'Porsche Centre Sydney South', 'Sydney'), false)
+  assert.equal(garageHitMatchesBusiness({
+    display_name: "Istituto Sant'Ambrogio, Milan, Italy",
+    name: "Istituto Sant'Ambrogio",
+  }, "Centro Assistenza Porsche Milano Sant'Ambrogio", 'Milan'), false)
+  assert.equal(garageHitMatchesBusiness({
+    display_name: 'Gymea Technology High School, Sydney, Australia',
+    name: 'Gymea Technology High School',
+  }, 'PR Technology', 'Sydney'), false)
+  assert.equal(garageHitMatchesBusiness({
+    display_name: 'Porsche-Zentrum, Hamburg, Germany',
+    name: 'Porsche-Zentrum',
+  }, 'Porsche Zentrum Hamburg', 'Hamburg'), true)
+  assert.equal(garageHitNearPoint({ lat: 48.8566, lon: 2.3522 }, { lat: 48.8534, lon: 2.3488 }), true)
+  assert.equal(garageHitNearPoint({ lat: 48.8566, lon: 2.3522 }, { lat: 45.764, lon: 4.8357 }), false)
+})
+
+test('garage picker does not pin Sydney South to Willoughby', () => {
+  const willoughby = {
+    display_name: 'Porsche Centre Willoughby, Willoughby Road, Sydney, New South Wales, Australia',
+    name: 'Porsche Centre Willoughby',
+    class: 'shop',
+    type: 'car',
+    addresstype: 'shop',
+    importance: 0.5,
+    lat: '-33.8100805',
+    lon: '151.1997204',
+    address: { country: 'Australia', country_code: 'au', city: 'Sydney', shop: 'Porsche Centre Willoughby' },
+  }
+  const picked = pickGarageNominatimHit([willoughby], {
+    countryCodes: ['au'],
+    countryNames: ['Australia'],
+    businessName: 'Porsche Centre Sydney South',
+    city: 'Sydney',
+    preferCountryCode: 'au',
+  })
+  assert.equal(picked, null)
 })
 
 test('garage picker drops hits whose country does not match', () => {
@@ -187,6 +250,14 @@ test('garage view filtering keeps North America and All sites, and All sites kee
     garageKind: 'specialist',
   })
   assert.deepEqual(specialists.map((row) => row.id), ['unmapped-specialist'])
+  const europeCountries = uniqueGarageCountries(sampleGarages.filter((garage) => isGarageInView(garage, 'europe')))
+  assert.equal(europeCountries.includes('United States'), false)
+  const staleCountry = applyGarageFilters(sampleGarages, {
+    ...DEFAULT_FILTERS,
+    view: 'europe',
+    garageCountry: 'United States',
+  })
+  assert.equal(staleCountry.length, 0)
 })
 
 test('garage URL round-trip keeps Garages available in North America', () => {
@@ -246,4 +317,23 @@ test('trip keys and server sanitizer keep Garage stops', () => {
     ],
   })
   assert.equal(cleaned.trips[0].stops[0].kind, 'Garage')
+  const cityOnly = sanitizeTravelState({
+    trips: [
+      {
+        id: 'trip-2',
+        name: 'City garage',
+        stops: [
+          {
+            key: 'garage:centre-porsche-paris-16',
+            name: 'Centre Porsche Paris 16',
+            kind: 'Garage',
+            url: '',
+            point: { lat: 48.86, lon: 2.27 },
+            locationPrecision: 'city-only',
+          },
+        ],
+      },
+    ],
+  })
+  assert.equal(cityOnly.trips[0].stops[0].locationPrecision, 'city-only')
 })

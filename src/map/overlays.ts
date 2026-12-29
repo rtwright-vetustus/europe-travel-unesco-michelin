@@ -1387,7 +1387,7 @@ export function syncOverlayVisibility(map: MapLibreMap, state: OverlayVisibility
   setVisible(map, 'local-feature-labels', showLocalFeatures)
   setVisible(map, 'guide-pins', true)
 
-  setVisible(map, 'selected-destination-label', showSites || showParks || showArchaeology || showRoads)
+  setVisible(map, 'selected-destination-label', showSites || showParks || showArchaeology || showRoads || showGarages)
 }
 
 export { DANGER_COLOR }
