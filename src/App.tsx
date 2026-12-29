@@ -583,8 +583,8 @@ export default function App() {
           ? garageCountries
           : countries
   const searchSuggestions = useMemo(
-    () => typedSearch(searchQuery, sites, parks, regionArchaeology, regionGarages, 12, suggestionCountries),
-    [searchQuery, sites, parks, regionArchaeology, regionGarages, suggestionCountries],
+    () => typedSearch(searchQuery, sites, parks, regionArchaeology, regionGarages, 12, suggestionCountries, roads, dataset),
+    [searchQuery, sites, parks, regionArchaeology, regionGarages, suggestionCountries, roads, dataset],
   )
   const siteDistances = useMemo(
     () => (userLocation ? distanceMap(visible, (site) => site.id, (site) => siteDistanceKm(site, userLocation)) : undefined),
@@ -726,6 +726,10 @@ export default function App() {
     }
     if (hit.type === 'garage') {
       selectGarage(hit.id)
+      return
+    }
+    if (hit.type === 'road') {
+      selectRoad(hit.id)
       return
     }
     if (hit.type === 'country') {

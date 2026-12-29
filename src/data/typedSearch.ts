@@ -1,10 +1,11 @@
 import type { ArchaeologySite } from './archaeologyTypes'
 import type { Garage } from './garageTypes'
 import type { Park } from './loadParks'
-import type { Site } from './types'
+import type { Road } from './roadTypes'
+import type { Dataset, Site } from './types'
 
 export type SearchHit = {
-  type: 'UNESCO site' | 'component' | 'park' | 'archaeology' | 'garage' | 'country'
+  type: 'UNESCO site' | 'component' | 'park' | 'archaeology' | 'garage' | 'road' | 'country'
   id: string
   label: string
   detail: string
@@ -22,6 +23,8 @@ export function typedSearch(
   garages: readonly Garage[] = [],
   limit = 12,
   countryNames?: readonly string[],
+  roads: readonly Pick<Road, 'id' | 'name' | 'country' | 'region'>[] = [],
+  dataset?: Dataset,
 ): SearchHit[] {
   const q = normal(query.trim())
   if (q.length < 1) return []
@@ -31,28 +34,32 @@ export function typedSearch(
     park: [],
     archaeology: [],
     garage: [],
+    road: [],
     country: [],
   }
   const countries = new Set<string>()
   const perType = Math.max(2, Math.ceil(limit / 3))
+  const roadsOnly = dataset === 'roads'
 
-  for (const site of sites) {
-    if (buckets['UNESCO site'].length < perType && normal(site.name).includes(q)) {
-      buckets['UNESCO site'].push({ type: 'UNESCO site', id: site.id, label: site.name, detail: site.states.join(', ') })
-    }
-    site.components.forEach((component, index) => {
-      if (buckets.component.length < perType && component.name && normal(component.name).includes(q)) {
-        buckets.component.push({
-          type: 'component',
-          id: `${site.id}:c${index}`,
-          label: component.name,
-          detail: site.name,
-        })
+  if (!roadsOnly) {
+    for (const site of sites) {
+      if (buckets['UNESCO site'].length < perType && normal(site.name).includes(q)) {
+        buckets['UNESCO site'].push({ type: 'UNESCO site', id: site.id, label: site.name, detail: site.states.join(', ') })
       }
-    })
-    if (!countryNames) {
-      for (const state of site.states) {
-        if (normal(state).includes(q)) countries.add(state)
+      site.components.forEach((component, index) => {
+        if (buckets.component.length < perType && component.name && normal(component.name).includes(q)) {
+          buckets.component.push({
+            type: 'component',
+            id: `${site.id}:c${index}`,
+            label: component.name,
+            detail: site.name,
+          })
+        }
+      })
+      if (!countryNames) {
+        for (const state of site.states) {
+          if (normal(state).includes(q)) countries.add(state)
+        }
       }
     }
   }
@@ -63,27 +70,42 @@ export function typedSearch(
     }
   }
 
-  for (const park of parks) {
-    const name = park.nameEnglish || park.name
-    if (buckets.park.length < perType && normal(`${name} ${park.countries.join(' ')}`).includes(q)) {
-      buckets.park.push({ type: 'park', id: park.id, label: name, detail: park.countries.join(', ') })
+  if (!roadsOnly) {
+    for (const park of parks) {
+      const name = park.nameEnglish || park.name
+      if (buckets.park.length < perType && normal(`${name} ${park.countries.join(' ')}`).includes(q)) {
+        buckets.park.push({ type: 'park', id: park.id, label: name, detail: park.countries.join(', ') })
+      }
+    }
+
+    for (const site of archaeology) {
+      if (buckets.archaeology.length < perType && normal(`${site.name} ${site.country}`).includes(q)) {
+        buckets.archaeology.push({ type: 'archaeology', id: site.id, label: site.name, detail: site.country })
+      }
+    }
+
+    for (const garage of garages) {
+      if (buckets.garage.length < perType && normal(`${garage.name} ${garage.city} ${garage.country}`).includes(q)) {
+        buckets.garage.push({
+          type: 'garage',
+          id: garage.id,
+          label: garage.name,
+          detail: `${garage.city}, ${garage.country}`,
+        })
+      }
     }
   }
 
-  for (const site of archaeology) {
-    if (buckets.archaeology.length < perType && normal(`${site.name} ${site.country}`).includes(q)) {
-      buckets.archaeology.push({ type: 'archaeology', id: site.id, label: site.name, detail: site.country })
-    }
-  }
-
-  for (const garage of garages) {
-    if (buckets.garage.length < perType && normal(`${garage.name} ${garage.city} ${garage.country}`).includes(q)) {
-      buckets.garage.push({
-        type: 'garage',
-        id: garage.id,
-        label: garage.name,
-        detail: `${garage.city}, ${garage.country}`,
-      })
+  if (roadsOnly) {
+    for (const road of roads) {
+      if (buckets.road.length < perType && normal(`${road.name} ${road.country} ${road.region}`).includes(q)) {
+        buckets.road.push({
+          type: 'road',
+          id: road.id,
+          label: road.name,
+          detail: [road.country, road.region].filter(Boolean).join(', '),
+        })
+      }
     }
   }
 
@@ -93,7 +115,9 @@ export function typedSearch(
     }
   }
 
-  const order: SearchHit['type'][] = ['UNESCO site', 'component', 'park', 'archaeology', 'garage', 'country']
+  const order: SearchHit['type'][] = roadsOnly
+    ? ['road', 'country']
+    : ['UNESCO site', 'component', 'park', 'archaeology', 'garage', 'country']
   const hits: SearchHit[] = []
   let added = true
   while (hits.length < limit && added) {

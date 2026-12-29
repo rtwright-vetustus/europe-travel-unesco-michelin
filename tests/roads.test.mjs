@@ -16,6 +16,7 @@ import { matchUniqueRoadName, roadDirectionsUrl } from '../src/data/roadMatch.ts
 import { parseSeasonFlag, parseStartEndRoute, splitRoadCountries } from '../src/data/roadParse.ts'
 import { mapClickPriority } from '../src/map/clickPriority.ts'
 import { computeRoadFraming } from '../src/map/framing.ts'
+import { typedSearch } from '../src/data/typedSearch.ts'
 import { roadLineCollection, roadPointCollection } from '../src/map/overlays.ts'
 import { ROAD_COLOR } from '../src/map/symbols.ts'
 
@@ -435,6 +436,36 @@ test('road overlay draws mapped lines, keeps unmapped roads as points, and uses 
   const framing = computeRoadFraming(mapped, lines)
   assert.equal(framing?.source, 'road-bounds')
   assert.ok((framing?.bounds.east ?? 0) > (framing?.bounds.west ?? 0))
+})
+
+test('roads dataset search returns road hits and not garage or UNESCO hits', () => {
+  const sites = [{
+    id: 'berlin-site',
+    name: 'Palaces and Parks of Potsdam and Berlin',
+    states: ['Germany'],
+    components: [{ name: 'Berlin component' }],
+  }]
+  const garages = [{
+    id: 'porsche-zentrum-berlin',
+    name: 'Porsche Zentrum Berlin',
+    city: 'Berlin',
+    country: 'Germany',
+  }]
+  const roads = [{
+    id: 'berlin-ring',
+    name: 'Berlin Ring Road',
+    country: 'Germany',
+    region: 'Brandenburg',
+  }]
+  const roadHits = typedSearch('Berlin', sites, [], [], garages, 12, ['Germany'], roads, 'roads')
+  assert.equal(roadHits.some((hit) => hit.type === 'road' && hit.id === 'berlin-ring'), true)
+  assert.equal(roadHits.some((hit) => hit.type === 'garage'), false)
+  assert.equal(roadHits.some((hit) => hit.type === 'UNESCO site' || hit.type === 'component'), false)
+
+  const mixedHits = typedSearch('Berlin', sites, [], [], garages, 12, ['Germany'], roads)
+  assert.equal(mixedHits.some((hit) => hit.type === 'garage' && hit.id === 'porsche-zentrum-berlin'), true)
+  assert.equal(mixedHits.some((hit) => hit.type === 'UNESCO site'), true)
+  assert.equal(mixedHits.some((hit) => hit.type === 'road'), false)
 })
 
 test('unmapped road framing skips a null start and uses a finite end or via', () => {
