@@ -4,6 +4,7 @@ import { filterVisibleArchaeologyForZoom } from '../data/archaeologyFilters.ts'
 import type { ArchaeologySite } from '../data/archaeologyTypes.ts'
 import { localFeaturesToGeoJSON, type LocalFeature } from '../data/localFeatures.ts'
 import type { FeatureCollection, Park } from '../data/loadParks'
+import type { Road, RoadFeatureCollection } from '../data/roadTypes'
 import type { Site } from '../data/types'
 import type { VerifiedPropertyGeometry } from './framing'
 import {
@@ -12,6 +13,7 @@ import {
   CLUSTER_COLOR,
   DANGER_COLOR,
   PARK_COLOR,
+  ROAD_COLOR,
   SELECTED_ACCENT_COLOR,
   classifySiteSymbol,
   symbolIconId,
@@ -32,13 +34,135 @@ export const PARK_AREA_HIT_LAYERS = [
   'park-osm-outline',
 ] as const
 export const ARCHAEOLOGY_HIT_LAYERS = ['archaeology-points', 'archaeology-clusters'] as const
+export const ROAD_HIT_LAYERS = ['road-points', 'road-lines-hit', 'road-lines', 'road-lines-selected'] as const
 
 export const INTERACTIVE_LAYERS = [
   ...SITE_HIT_LAYERS,
   ...PARK_POINT_HIT_LAYERS,
   ...PARK_AREA_HIT_LAYERS,
   ...ARCHAEOLOGY_HIT_LAYERS,
+  ...ROAD_HIT_LAYERS,
 ] as const
+
+function roadFeatureId(feature: { properties: Record<string, unknown> | null }): string {
+  return String(feature.properties?.id ?? feature.properties?.roadId ?? '')
+}
+
+function asFeatureCollection(collection: RoadFeatureCollection | FeatureCollection | null | undefined): FeatureCollection {
+  if (!collection || !Array.isArray(collection.features)) return EMPTY_COLLECTION
+  return collection as FeatureCollection
+}
+
+export function filterRoadCollection(
+  collection: RoadFeatureCollection | FeatureCollection,
+  ids: Set<string>,
+): FeatureCollection {
+  return {
+    type: 'FeatureCollection',
+    features: asFeatureCollection(collection).features.filter((feature) => ids.has(roadFeatureId(feature))),
+  }
+}
+
+export function roadLineCollection(
+  roads: readonly Road[],
+  lines: RoadFeatureCollection | FeatureCollection,
+  selectedId: string,
+): FeatureCollection {
+  const source = asFeatureCollection(lines)
+  const byId = new Map(roads.map((road) => [road.id, road]))
+  const features: FeatureCollection['features'] = []
+  const seen = new Set<string>()
+
+  for (const feature of source.features) {
+    const id = roadFeatureId(feature)
+    const road = byId.get(id)
+    if (!id || !road?.mapped) continue
+    if (feature.geometry.type !== 'LineString' && feature.geometry.type !== 'MultiLineString') continue
+    seen.add(id)
+    features.push({
+      type: 'Feature',
+      properties: {
+        ...(feature.properties ?? {}),
+        id,
+        name: road.name,
+        selected: id === selectedId ? 1 : 0,
+      },
+      geometry: feature.geometry,
+    })
+  }
+
+  for (const road of roads) {
+    if (!road.mapped || seen.has(road.id)) continue
+    const coordinates = (road.routePoints ?? [])
+      .filter((point) => Number.isFinite(point.lat) && Number.isFinite(point.lon))
+      .map((point) => [point.lon, point.lat])
+    if (coordinates.length < 2 && road.start && road.end) {
+      coordinates.push([road.start.lon, road.start.lat], [road.end.lon, road.end.lat])
+    }
+    if (coordinates.length < 2) continue
+    features.push({
+      type: 'Feature',
+      properties: { id: road.id, name: road.name, selected: road.id === selectedId ? 1 : 0 },
+      geometry: { type: 'LineString', coordinates },
+    })
+  }
+
+  return { type: 'FeatureCollection', features }
+}
+
+export function roadPointCollection(
+  roads: readonly Road[],
+  points: RoadFeatureCollection | FeatureCollection,
+  selectedId: string,
+): FeatureCollection {
+  const source = asFeatureCollection(points)
+  const byId = new Map(roads.map((road) => [road.id, road]))
+  const features: FeatureCollection['features'] = []
+  const seen = new Set<string>()
+
+  for (const feature of source.features) {
+    const id = roadFeatureId(feature)
+    const road = byId.get(id)
+    if (!id || !road || feature.geometry.type !== 'Point') continue
+    seen.add(id)
+    features.push({
+      type: 'Feature',
+      properties: {
+        ...(feature.properties ?? {}),
+        id,
+        name: road.name,
+        selected: id === selectedId ? 1 : 0,
+      },
+      geometry: feature.geometry,
+    })
+  }
+
+  for (const road of roads) {
+    if (seen.has(road.id)) continue
+    const pushPoint = (
+      point: { lat: number; lon: number; name?: string | null } | null | undefined,
+      kind: string,
+    ) => {
+      if (!point || !Number.isFinite(point.lat) || !Number.isFinite(point.lon)) return
+      features.push({
+        type: 'Feature',
+        properties: {
+          id: road.id,
+          name: road.name,
+          kind,
+          selected: road.id === selectedId ? 1 : 0,
+        },
+        geometry: { type: 'Point', coordinates: [point.lon, point.lat] },
+      })
+    }
+    pushPoint(road.start, 'start')
+    pushPoint(road.end, 'end')
+    for (const via of road.via ?? []) pushPoint(via, 'via')
+    if (!road.start && !road.end && road.representative) pushPoint(road.representative, 'representative')
+  }
+
+  return { type: 'FeatureCollection', features }
+}
 
 export function siteCollection(sites: Site[], selectedId: string): FeatureCollection {
   return {
@@ -138,6 +262,8 @@ export function selectedLabelCollection(
   selectedParkId: string,
   archaeology: readonly ArchaeologySite[] = [],
   selectedArchaeologyId = '',
+  roads: readonly Road[] = [],
+  selectedRoadId = '',
 ): FeatureCollection {
   const features: FeatureCollection['features'] = []
 
@@ -209,6 +335,18 @@ export function selectedLabelCollection(
         type: 'Feature',
         geometry: { type: 'Point', coordinates: [archSite.lon, archSite.lat] },
         properties: { label: archSite.name, kind: 'archaeology', id: archSite.id },
+      })
+    }
+  }
+
+  if (selectedRoadId) {
+    const road = roads.find((item) => item.id === selectedRoadId)
+    const point = road?.representative ?? road?.start ?? road?.end ?? null
+    if (road && point) {
+      features.push({
+        type: 'Feature',
+        geometry: { type: 'Point', coordinates: [point.lon, point.lat] },
+        properties: { label: road.name, kind: 'road', id: road.id },
       })
     }
   }
@@ -300,6 +438,8 @@ export function mountOverlays(map: MapLibreMap): void {
     clusterRadius: 42,
     clusterMaxZoom: 8.5,
   })
+  addSourceIfMissing(map, 'roads', { type: 'geojson', data: EMPTY_COLLECTION })
+  addSourceIfMissing(map, 'road-points', { type: 'geojson', data: EMPTY_COLLECTION })
   addSourceIfMissing(map, 'sites', {
     type: 'geojson',
     data: EMPTY_COLLECTION,
@@ -487,6 +627,54 @@ export function mountOverlays(map: MapLibreMap): void {
       'icon-image': PARK_ICON_BASE,
       'icon-size': ['interpolate', ['linear'], ['zoom'], 3, 0.7, 8, 0.9, 13, 1.05],
       'icon-allow-overlap': true,
+    },
+  })
+
+  // 3a. Driving roads: thin unselected lines, thicker selected line, start/end/via points
+  addLayerIfMissing(map, {
+    id: 'road-lines-hit',
+    type: 'line',
+    source: 'roads',
+    layout: { 'line-cap': 'round', 'line-join': 'round' },
+    paint: {
+      'line-color': ROAD_COLOR,
+      'line-width': ['interpolate', ['linear'], ['zoom'], 4, 10, 10, 16],
+      'line-opacity': 0,
+    },
+  })
+  addLayerIfMissing(map, {
+    id: 'road-lines',
+    type: 'line',
+    source: 'roads',
+    filter: ['!=', ['get', 'selected'], 1],
+    layout: { 'line-cap': 'round', 'line-join': 'round' },
+    paint: {
+      'line-color': ROAD_COLOR,
+      'line-width': ['interpolate', ['linear'], ['zoom'], 4, 1.4, 10, 2.4],
+      'line-opacity': 0.82,
+    },
+  })
+  addLayerIfMissing(map, {
+    id: 'road-lines-selected',
+    type: 'line',
+    source: 'roads',
+    filter: ['==', ['get', 'selected'], 1],
+    layout: { 'line-cap': 'round', 'line-join': 'round' },
+    paint: {
+      'line-color': ROAD_COLOR,
+      'line-width': ['interpolate', ['linear'], ['zoom'], 4, 3.4, 10, 5.2],
+      'line-opacity': 0.96,
+    },
+  })
+  addLayerIfMissing(map, {
+    id: 'road-points',
+    type: 'circle',
+    source: 'road-points',
+    paint: {
+      'circle-color': ROAD_COLOR,
+      'circle-radius': ['case', ['==', ['get', 'selected'], 1], 6.5, 4.2],
+      'circle-stroke-color': ['case', ['==', ['get', 'selected'], 1], SELECTED_ACCENT_COLOR, '#fffefa'],
+      'circle-stroke-width': ['case', ['==', ['get', 'selected'], 1], 2.4, 1.6],
     },
   })
 
@@ -859,6 +1047,10 @@ export type OverlayDataPayload = {
   selectedParkId: string
   archaeology: ArchaeologySite[]
   selectedArchaeologyId: string
+  roads: Road[]
+  roadLines: FeatureCollection
+  roadPoints: FeatureCollection
+  selectedRoadId: string
   showSites: boolean
   area: Area | null
   measurementData: FeatureCollection
@@ -896,8 +1088,12 @@ export function syncOverlayData(map: MapLibreMap, payload: OverlayDataPayload): 
       payload.selectedParkId,
       payload.archaeology,
       payload.selectedArchaeologyId,
+      payload.roads,
+      payload.selectedRoadId,
     ),
   )
+  setSourceData(map, 'roads', roadLineCollection(payload.roads, payload.roadLines, payload.selectedRoadId))
+  setSourceData(map, 'road-points', roadPointCollection(payload.roads, payload.roadPoints, payload.selectedRoadId))
   setSourceData(map, 'parks', payload.parkPolygons)
   setSourceData(map, 'park-points', payload.parkPoints)
   setSourceData(map, 'park-osm-outlines', payload.parkOutlines)
@@ -941,6 +1137,7 @@ export type OverlayVisibilityState = {
   showSites: boolean
   showParks: boolean
   showArchaeology: boolean
+  showRoads: boolean
   showLocalFeatures?: boolean
   selectedParkId: string
 }
@@ -952,7 +1149,7 @@ function setVisible(map: MapLibreMap, layerId: string, visible: boolean) {
 }
 
 export function syncOverlayVisibility(map: MapLibreMap, state: OverlayVisibilityState): void {
-  const { zoom, showSites, showParks, showArchaeology, showLocalFeatures = true, selectedParkId } = state
+  const { zoom, showSites, showParks, showArchaeology, showRoads, showLocalFeatures = true, selectedParkId } = state
   const showSiteOverview = showSites && zoom < 6.5
   const showSiteComponents = showSites && zoom >= 6.5
   const showParkClusters = showParks && zoom < 6
@@ -983,6 +1180,10 @@ export function syncOverlayVisibility(map: MapLibreMap, state: OverlayVisibility
   setVisible(map, 'archaeology-clusters', showArchaeology)
   setVisible(map, 'archaeology-cluster-count', showArchaeology)
   setVisible(map, 'archaeology-points', showArchaeology)
+  setVisible(map, 'road-lines-hit', showRoads)
+  setVisible(map, 'road-lines', showRoads)
+  setVisible(map, 'road-lines-selected', showRoads)
+  setVisible(map, 'road-points', showRoads)
 
   setVisible(map, 'verified-boundary-buffer-fill', showSites)
   setVisible(map, 'verified-boundary-buffer', showSites)
@@ -995,7 +1196,7 @@ export function syncOverlayVisibility(map: MapLibreMap, state: OverlayVisibility
   setVisible(map, 'local-feature-points', showLocalFeatures)
   setVisible(map, 'local-feature-labels', showLocalFeatures)
 
-  setVisible(map, 'selected-destination-label', showSites || showParks || showArchaeology)
+  setVisible(map, 'selected-destination-label', showSites || showParks || showArchaeology || showRoads)
 }
 
 export { DANGER_COLOR }
