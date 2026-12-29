@@ -520,6 +520,26 @@ test('unmapped extra with null start and end still plots the representative mark
   })
 })
 
+test('unmapped road with a finite via still frames around that via', () => {
+  const via = { name: 'Passo dello Stelvio', lat: 46.5286, lon: 10.453 }
+  const road = {
+    ...sampleRoad,
+    id: 'stelvio-pass',
+    name: 'Stelvio Pass',
+    mapped: false,
+    start: { name: 'Prato allo Stelvio', lat: null, lon: null },
+    end: { name: 'Bormio', lat: null, lon: null },
+    via: [via],
+    routePoints: [],
+    representative: null,
+  }
+  const framing = computeRoadFraming(road, { type: 'FeatureCollection', features: [] })
+  assert.ok(framing)
+  assert.equal(framing.source, 'road-fallback')
+  assert.ok(framing.bounds.west < via.lon && via.lon < framing.bounds.east)
+  assert.ok(framing.bounds.south < via.lat && via.lat < framing.bounds.north)
+})
+
 test('missing road overlay collections stay empty and do not throw', () => {
   assert.deepEqual(roadLineCollection([], { type: 'FeatureCollection', features: [] }, ''), {
     type: 'FeatureCollection',

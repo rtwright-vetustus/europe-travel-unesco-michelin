@@ -392,8 +392,14 @@ export function computeRoadFraming(
     }
   }
 
-  const fallback = road.representative ?? road.start ?? road.end ?? sampled[0] ?? null
-  if (fallback && Number.isFinite(fallback.lat) && Number.isFinite(fallback.lon)) {
+  const fallback = [
+    road.representative,
+    road.start,
+    road.end,
+    ...(road.via ?? []),
+    ...(road.routePoints ?? []),
+  ].find((point) => point && Number.isFinite(point.lat) && Number.isFinite(point.lon))
+  if (fallback) {
     return {
       bounds: boundsAroundPoint({ lat: fallback.lat as number, lon: fallback.lon as number }, 8),
       maxZoom: 12,
