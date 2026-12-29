@@ -16,7 +16,7 @@ import { matchUniqueRoadName, roadDirectionsUrl, sortRoadsByRank } from '../src/
 import { parseSeasonFlag, parseStartEndRoute, splitRoadCountries } from '../src/data/roadParse.ts'
 import { mapClickPriority } from '../src/map/clickPriority.ts'
 import { computeRoadFraming } from '../src/map/framing.ts'
-import { roadLineCollection, roadPointCollection } from '../src/map/overlays.ts'
+import { roadLineCollection, roadPointCollection, selectedLabelCollection } from '../src/map/overlays.ts'
 import { ROAD_COLOR } from '../src/map/symbols.ts'
 
 function makeReq({ method = 'GET', url = '/', headers = {}, query } = {}) {
@@ -473,6 +473,51 @@ test('road overlay draws mapped lines, keeps unmapped roads as points, and uses 
   const framing = computeRoadFraming(mapped, lines)
   assert.equal(framing?.source, 'road-bounds')
   assert.ok((framing?.bounds.east ?? 0) > (framing?.bounds.west ?? 0))
+})
+
+test('unmapped extra with null start and end still plots the representative marker', () => {
+  const extra = {
+    ...sampleRoad,
+    id: 'stelvio-pass',
+    name: 'Stelvio Pass',
+    rank: null,
+    score: null,
+    list: 'extra',
+    mapped: false,
+    start: { name: 'Prato allo Stelvio', lat: null, lon: null },
+    end: { name: 'Bormio', lat: null, lon: null },
+    via: [],
+    representative: { lat: 46.5286, lon: 10.453 },
+  }
+  const points = roadPointCollection([extra], { type: 'FeatureCollection', features: [] }, '')
+  assert.equal(points.features.length, 1)
+  assert.equal(points.features[0].properties?.id, 'stelvio-pass')
+  assert.equal(points.features[0].properties?.kind, 'representative')
+  assert.deepEqual(points.features[0].geometry, {
+    type: 'Point',
+    coordinates: [10.453, 46.5286],
+  })
+
+  const unlabeled = selectedLabelCollection(
+    [],
+    '',
+    null,
+    [],
+    '',
+    [],
+    '',
+    [{ ...extra, representative: null }],
+    'stelvio-pass',
+  )
+  assert.equal(unlabeled.features.length, 0)
+
+  const labeled = selectedLabelCollection([], '', null, [], '', [], '', [extra], 'stelvio-pass')
+  assert.equal(labeled.features.length, 1)
+  assert.equal(labeled.features[0].properties?.id, 'stelvio-pass')
+  assert.deepEqual(labeled.features[0].geometry, {
+    type: 'Point',
+    coordinates: [10.453, 46.5286],
+  })
 })
 
 test('missing road overlay collections stay empty and do not throw', () => {

@@ -168,11 +168,13 @@ export function roadPointCollection(
 
   for (const road of roads) {
     if (seen.has(road.id)) continue
+    let added = false
     const pushPoint = (
       point: { lat: number | null; lon: number | null; name?: string | null } | null | undefined,
       kind: string,
     ) => {
       if (!point || !Number.isFinite(point.lat) || !Number.isFinite(point.lon)) return
+      added = true
       features.push({
         type: 'Feature',
         properties: {
@@ -187,7 +189,7 @@ export function roadPointCollection(
     pushPoint(road.start, 'start')
     pushPoint(road.end, 'end')
     for (const via of road.via ?? []) pushPoint(via, 'via')
-    if (!road.start && !road.end && road.representative) pushPoint(road.representative, 'representative')
+    if (!added) pushPoint(road.representative, 'representative')
   }
 
   return { type: 'FeatureCollection', features }
@@ -381,11 +383,13 @@ export function selectedLabelCollection(
 
   if (selectedRoadId) {
     const road = roads.find((item) => item.id === selectedRoadId)
-    const point = road?.representative ?? road?.start ?? road?.end ?? null
+    const point = [road?.representative, road?.start, road?.end].find(
+      (item) => item && Number.isFinite(item.lat) && Number.isFinite(item.lon),
+    )
     if (road && point) {
       features.push({
         type: 'Feature',
-        geometry: { type: 'Point', coordinates: [point.lon, point.lat] },
+        geometry: { type: 'Point', coordinates: [point.lon as number, point.lat as number] },
         properties: { label: road.name, kind: 'road', id: road.id },
       })
     }
