@@ -2,6 +2,7 @@ import { anchorComponent, distance, type Area, type Point } from '../data/area.t
 import type { ArchaeologySite } from '../data/archaeologyTypes.ts'
 import { componentsForView } from '../data/geography.ts'
 import type { FeatureCollection, Park } from '../data/loadParks'
+import type { GravelFeatureCollection, GravelRoute } from '../data/gravelTypes'
 import type { Road, RoadFeatureCollection } from '../data/roadTypes'
 import type { ComponentPoint, MapView, Site } from '../data/types'
 
@@ -55,6 +56,8 @@ export type FramingSource =
   | 'archaeology-fallback'
   | 'road-bounds'
   | 'road-fallback'
+  | 'gravel-bounds'
+  | 'gravel-fallback'
 
 export type PlaceScale = 'monument' | 'estate' | 'landscape' | 'natural-park'
 
@@ -398,6 +401,33 @@ export function computeRoadFraming(
       bounds: boundsAroundPoint({ lat: fallback.lat as number, lon: fallback.lon as number }, 8),
       maxZoom: 12,
       source: 'road-fallback',
+    }
+  }
+  return null
+}
+
+export function computeGravelFraming(
+  route: Pick<GravelRoute, 'id' | 'mapped' | 'lineDrawn' | 'start' | 'end' | 'representative' | 'membersOnly'>,
+  lines: GravelFeatureCollection | FeatureCollection,
+): CameraTarget | null {
+  if (route.membersOnly) return null
+  const line = lines.features.find((feature) => String(feature.properties?.id ?? '') === route.id)
+  if (route.lineDrawn && line) {
+    const bounds = boundsFromCoordinates(line.geometry.coordinates)
+    if (isNonDegenerateBounds(bounds)) {
+      return {
+        bounds: padRoadBounds(bounds),
+        maxZoom: 13.5,
+        source: 'gravel-bounds',
+      }
+    }
+  }
+  const fallback = route.representative ?? route.start ?? route.end ?? null
+  if (fallback && Number.isFinite(fallback.lat) && Number.isFinite(fallback.lon)) {
+    return {
+      bounds: boundsAroundPoint(fallback, 8),
+      maxZoom: 12,
+      source: 'gravel-fallback',
     }
   }
   return null

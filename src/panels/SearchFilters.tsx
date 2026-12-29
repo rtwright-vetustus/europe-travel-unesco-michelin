@@ -16,6 +16,7 @@ type Props = {
   countries: string[]
   regions?: string[]
   evidenceOptions?: string[]
+  bands?: string[]
   yearMin: number
   yearMax: number
   suggestions?: SearchHit[]
@@ -31,6 +32,7 @@ export function SearchFilters({
   countries,
   regions = [],
   evidenceOptions = [],
+  bands = [],
   yearMin,
   yearMax,
   suggestions = [],
@@ -41,14 +43,17 @@ export function SearchFilters({
   const parks = dataset === 'parks'
   const archaeology = dataset === 'archaeology'
   const roads = dataset === 'roads'
+  const gravel = dataset === 'gravel'
   const country = parks
     ? filters.parkCountry
     : archaeology
       ? filters.archCountry
       : roads
         ? filters.roadCountry
-        : filters.country
-  const query = parks ? filters.parkQ : archaeology ? filters.archQ : roads ? filters.roadQ : filters.q
+        : gravel
+          ? filters.gravelCountry
+          : filters.country
+  const query = parks ? filters.parkQ : archaeology ? filters.archQ : roads ? filters.roadQ : gravel ? filters.gravelQ : filters.q
   const count = parks
     ? Number(Boolean(country))
     : archaeology
@@ -64,7 +69,9 @@ export function SearchFilters({
             filters.roadSeason !== 'all',
             filters.roadEvidence,
           ].filter(Boolean).length
-        : [country, filters.category, filters.yearFrom, filters.yearTo, filters.danger].filter(Boolean).length
+        : gravel
+          ? [country, filters.gravelBand].filter(Boolean).length
+          : [country, filters.category, filters.yearFrom, filters.yearTo, filters.danger].filter(Boolean).length
 
   return (
     <form className="filters" onSubmit={(event) => event.preventDefault()}>
@@ -80,14 +87,18 @@ export function SearchFilters({
                   ? 'Search archaeological sites'
                   : roads
                     ? 'Search driving roads'
-                    : 'Search sites'
+                    : gravel
+                      ? 'Search gravel routes'
+                      : 'Search sites'
             }
             placeholder={
               archaeology
                 ? 'Name, country, culture, or Pleiades'
-                : roads
-                  ? 'Name, country, or region'
-                  : 'Name or country'
+                  : roads
+                    ? 'Name, country, or region'
+                    : gravel
+                      ? 'Name, country, or region'
+                      : 'Name or country'
             }
             value={query}
             onChange={(event) =>
@@ -98,7 +109,9 @@ export function SearchFilters({
                     ? { archQ: event.target.value }
                     : roads
                       ? { roadQ: event.target.value }
-                      : { q: event.target.value },
+                      : gravel
+                        ? { gravelQ: event.target.value }
+                        : { q: event.target.value },
               )
             }
           />
@@ -138,7 +151,9 @@ export function SearchFilters({
                   ? { archCountry: event.target.value }
                   : roads
                     ? { roadCountry: event.target.value }
-                    : { country: event.target.value },
+                    : gravel
+                      ? { gravelCountry: event.target.value }
+                      : { country: event.target.value },
             )
           }
         >
@@ -239,7 +254,22 @@ export function SearchFilters({
           </select>
         </label>
       </>}
-      {!parks && !archaeology && !roads && <>
+      {gravel && (
+        <label className="field">
+          <span>Distance band</span>
+          <select
+            aria-label="Distance band"
+            value={filters.gravelBand}
+            onChange={(event) => onChange({ gravelBand: event.target.value })}
+          >
+            <option value="">All bands</option>
+            {bands.map((item) => (
+              <option key={item} value={item}>{item}</option>
+            ))}
+          </select>
+        </label>
+      )}
+      {!parks && !archaeology && !roads && !gravel && <>
       <label className="field">
         <span>Category</span>
         <select value={filters.category} onChange={(event) => onChange({ category: event.target.value })}>

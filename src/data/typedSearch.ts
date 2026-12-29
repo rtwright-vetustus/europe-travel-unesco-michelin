@@ -1,9 +1,10 @@
 import type { ArchaeologySite } from './archaeologyTypes'
+import type { GravelRoute } from './gravelTypes'
 import type { Park } from './loadParks'
 import type { Site } from './types'
 
 export type SearchHit = {
-  type: 'UNESCO site' | 'component' | 'park' | 'archaeology' | 'country'
+  type: 'UNESCO site' | 'component' | 'park' | 'archaeology' | 'Gravel' | 'country'
   id: string
   label: string
   detail: string
@@ -18,6 +19,7 @@ export function typedSearch(
   sites: readonly Site[],
   parks: readonly Park[],
   archaeology: readonly ArchaeologySite[],
+  gravel: readonly GravelRoute[] = [],
   limit = 12,
 ): SearchHit[] {
   const q = normal(query.trim())
@@ -27,6 +29,7 @@ export function typedSearch(
     component: [],
     park: [],
     archaeology: [],
+    Gravel: [],
     country: [],
   }
   const countries = new Set<string>()
@@ -64,13 +67,19 @@ export function typedSearch(
     }
   }
 
+  for (const route of gravel) {
+    if (buckets.Gravel.length < perType && normal(`${route.name} ${route.country} ${route.region}`).includes(q)) {
+      buckets.Gravel.push({ type: 'Gravel', id: route.id, label: route.name, detail: route.country })
+    }
+  }
+
   for (const country of countries) {
     if (buckets.country.length < perType) {
       buckets.country.push({ type: 'country', id: country, label: country, detail: 'Filter by country' })
     }
   }
 
-  const order: SearchHit['type'][] = ['UNESCO site', 'component', 'park', 'archaeology', 'country']
+  const order: SearchHit['type'][] = ['UNESCO site', 'component', 'park', 'archaeology', 'Gravel', 'country']
   const hits: SearchHit[] = []
   let added = true
   while (hits.length < limit && added) {

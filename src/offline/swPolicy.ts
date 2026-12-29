@@ -10,6 +10,7 @@ export const PRIVATE_API_PREFIXES = [
   '/api/',
   '/api/parks/',
   '/api/roads/',
+  '/api/gravel/',
   '/api/michelin/',
   '/api/auth/',
   '/api/trips/',
@@ -63,6 +64,16 @@ export function isPrivateOrForbiddenSwUrl(rawUrl: string, appOrigin = 'https://g
       /roads(\.[^/]+)?\.(json|geojson)$/i.test(url.pathname) ||
       /roads-report\.json$/i.test(url.pathname) ||
       /\/roads\//i.test(url.pathname)
+    ) {
+      return true
+    }
+    if (
+      /gravel(\.[^/]+)?\.(json|geojson)$/i.test(url.pathname) ||
+      /gravel-report\.json$/i.test(url.pathname) ||
+      /\/gravel\//i.test(url.pathname) ||
+      /(^|\/)img\.js$/i.test(url.pathname) ||
+      /\.gpx$/i.test(url.pathname) ||
+      /\.zip$/i.test(url.pathname)
     ) {
       return true
     }

@@ -378,6 +378,7 @@ test('Rights-cleared asset filtering strictly excludes Protected Planet, MICHELI
     '/api/parks/dataset',
     '/api/parks/europeana?id=101',
     '/api/roads/dataset',
+    '/api/gravel/dataset',
     '/api/michelin/cached?ids=600',
     '/api/michelin/nearby?id=600',
     '/api/auth/session',
@@ -444,6 +445,9 @@ test('Rights-cleared asset filtering strictly excludes Protected Planet, MICHELI
 
   // isClearedPublicAssetUrl checks
   assert.equal(isClearedPublicAssetUrl('/api/parks/dataset'), false)
+  assert.equal(isClearedPublicAssetUrl('/api/gravel/dataset'), false)
+  assert.equal(isClearedPublicAssetUrl('/data/gravel.core.json'), false)
+  assert.equal(isClearedPublicAssetUrl('/data/roads.core.json'), false)
   assert.equal(isClearedPublicAssetUrl('https://api.protectedplanet.net/v3/protected_areas'), false)
   assert.equal(isClearedPublicAssetUrl('https://guide.michelin.com/en/restaurant'), false)
   assert.equal(isClearedPublicAssetUrl('https://whc.unesco.org/uploads/sites/site_0083.jpg'), false)
