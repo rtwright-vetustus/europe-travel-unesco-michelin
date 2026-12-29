@@ -17,6 +17,7 @@ dist-ssr
 .vercel
 data/raw
 data/private
+data/packs
 
 # Editor directories and files
 .vscode/*

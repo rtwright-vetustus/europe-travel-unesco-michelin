@@ -33,12 +33,19 @@ import { DEFAULT_BASE_STYLE, type BaseStyleId } from './map/styles'
 import { detect3DCapability, resolveEffective3DState } from './map/terrain3d'
 import { AccountPanel } from './panels/AccountPanel'
 import { Insights } from './panels/Insights'
+import { OfflinePacksPanel } from './panels/OfflinePacksPanel'
 import { ParkDetail } from './panels/ParkDetail'
 import { ParkList } from './panels/ParkList'
 import { SearchFilters } from './panels/SearchFilters'
 import { SiteDetail } from './panels/SiteDetail'
 import { SiteList } from './panels/SiteList'
 import { TripPlanner } from './panels/TripPlanner'
+import {
+  buildOfflineProtomapsStyle,
+  type OfflineStyleBuildResult,
+} from './offline/protomapsStyle'
+import { hydrateOfflineBoot, selectPackForLocation } from './offline/regionPacks'
+import { useOfflineRegions } from './offline/useOfflineRegions'
 
 const EMPTY: FeatureCollection = { type: 'FeatureCollection', features: [] }
 const smallScreen = window.matchMedia('(max-width: 820px), (max-width: 960px) and (max-height: 560px)')
@@ -93,6 +100,7 @@ export default function App() {
   const [regionFitKey, setRegionFitKey] = useState(0)
   const [planning, setPlanning] = useState(false)
   const [tripsOpen, setTripsOpen] = useState(false)
+  const [offlineOpen, setOfflineOpen] = useState(false)
   const [accountOpen, setAccountOpen] = useState(false)
   const [parksRefreshKey, setParksRefreshKey] = useState(0)
   const [picking, setPicking] = useState(false)
@@ -139,6 +147,104 @@ export default function App() {
       setParksRefreshKey((key) => key + 1)
     },
   })
+
+  const regionalDatasets = useMemo(
+    () => ({
+      sites,
+      boundaries: boundaryRecords,
+      localFeatures,
+      parks,
+      parkPolygons,
+    }),
+    [sites, boundaryRecords, localFeatures, parks, parkPolygons],
+  )
+
+  const offline = useOfflineRegions({
+    online: personal.online,
+    userId: personal.session.authenticated ? (personal.session.user?.id ?? null) : null,
+    travelState: personal.travelState,
+    savedRoutes: personal.savedRoutes,
+    datasets: regionalDatasets,
+  })
+
+  // Cold-start offline hydration: if network loaders fail while offline, hydrate from downloaded region packs
+  useEffect(() => {
+    if (personal.online || offline.packs.length === 0) return
+    if (sites.length > 0 && boundaryRecords.length > 0 && localFeatures.length > 0) return
+    let active = true
+    hydrateOfflineBoot({
+      online: false,
+      storage: offline.storage,
+      activeArea: area,
+      userId: personal.session.authenticated ? (personal.session.user?.id ?? null) : null,
+      baseStyle,
+    })
+      .then((hydrated) => {
+        if (!active) return
+        if (sites.length === 0 && hydrated.sites.length > 0) {
+          setSites(hydrated.sites)
+          setError('')
+          setLoading(false)
+        }
+        if (boundaryRecords.length === 0 && hydrated.boundaries.length > 0) {
+          setBoundaryRecords(hydrated.boundaries)
+        }
+        if (localFeatures.length === 0 && hydrated.localFeatures.length > 0) {
+          setLocalFeatures(hydrated.localFeatures)
+        }
+        if (parks.length === 0 && hydrated.parks.length > 0) {
+          setParks(hydrated.parks)
+          setParkPolygons(hydrated.parkPolygons)
+          setParksMissing(false)
+          setParksRestricted(false)
+          setParksSourceMode('osm-open')
+          setParkError('')
+          setParksLoading(false)
+        }
+      })
+      .catch(() => {})
+    return () => {
+      active = false
+    }
+  }, [
+    personal.online,
+    offline.packs.length,
+    offline.storage,
+    sites.length,
+    boundaryRecords.length,
+    localFeatures.length,
+    parks.length,
+    area,
+    personal.session.authenticated,
+    personal.session.user?.id,
+    baseStyle,
+  ])
+
+  const activeOfflinePack = useMemo(
+    () => selectPackForLocation(offline.packs, area),
+    [offline.packs, area],
+  )
+
+  const offlineStyleResult = useMemo<OfflineStyleBuildResult | null>(() => {
+    if (personal.online) return null
+    const hasArchive =
+      activeOfflinePack?.archiveMode === 'protomaps-pmtiles' &&
+      activeOfflinePack.archiveBytes > 0
+    return buildOfflineProtomapsStyle({
+      styleId: baseStyle,
+      pmtilesUrl:
+        hasArchive && activeOfflinePack
+          ? `pmtiles://local-pack/${activeOfflinePack.id}`
+          : null,
+      regionPolygon: activeOfflinePack?.data.regionPolygon ?? null,
+    })
+  }, [personal.online, activeOfflinePack, baseStyle])
+
+  const { estimateArea } = offline
+  const areaOfflineEstimate = useMemo(
+    () => (area ? estimateArea(area) : null),
+    [area, estimateArea],
+  )
 
   useEffect(() => {
     loadParks()
@@ -289,7 +395,7 @@ export default function App() {
   const isSites = dataset === 'sites'
   const showDetail = sheet === 'detail'
   const showList = !picking && !showDetail && (!mobile || sheet === 'list')
-  const showInsights = isSites && filters.insights && showList && !planning && !tripsOpen
+  const showInsights = isSites && filters.insights && showList && !planning && !tripsOpen && !offlineOpen
   const activeRouteStale = useMemo(() => {
     if (!personal.activeRoute) return false
     const trip = personal.travelState.trips.find((item) => item.id === personal.activeRoute?.tripId)
@@ -351,6 +457,7 @@ export default function App() {
   function startPlanner() {
     previousDataset.current = filters.dataset
     setTripsOpen(false)
+    setOfflineOpen(false)
     const point = selected?.components.length === 1 ? selected.components[0] : selectedPark?.representative
     if (point) {
       setArea({ lat: point.lat, lon: point.lon, km: 50, name: selected?.name || selectedPark?.nameEnglish || selectedPark?.name || 'Map point' })
@@ -394,6 +501,33 @@ export default function App() {
         </div>
         <div className="actions">
           <button
+            className={`offline-btn ${!personal.online ? 'is-offline' : ''}`}
+            aria-pressed={offlineOpen}
+            aria-label={
+              offlineOpen
+                ? 'Close offline regions'
+                : !personal.online
+                  ? 'Offline mode — open offline regions'
+                  : 'Open offline regions'
+            }
+            onClick={() => {
+              const next = !offlineOpen
+              setOfflineOpen(next)
+              if (next) {
+                setTripsOpen(false)
+                setPlanning(false)
+                setPicking(false)
+                openList()
+              }
+            }}
+          >
+            <Icon name={personal.online ? 'download' : 'offline'} size={18} />
+            <span>{personal.online ? 'Offline' : 'Offline mode'}</span>
+            {offline.packs.length > 0 && (
+              <span className="offline-badge">{offline.packs.length}</span>
+            )}
+          </button>
+          <button
             className="personal-btn"
             aria-pressed={tripsOpen}
             aria-label={tripsOpen ? 'Close my trips' : 'Open my trips'}
@@ -401,6 +535,7 @@ export default function App() {
               const next = !tripsOpen
               setTripsOpen(next)
               if (next) {
+                setOfflineOpen(false)
                 setPlanning(false)
                 setPicking(false)
                 openList()
@@ -418,7 +553,7 @@ export default function App() {
             <Icon name="user" size={18} />
             <span>{personal.session.authenticated ? personal.session.user?.displayName : 'Sign in'}</span>
           </button>
-          {isSites && !planning && !tripsOpen && (
+          {isSites && !planning && !tripsOpen && !offlineOpen && (
             <button className="insight-toggle" aria-pressed={showInsights}
               aria-label={showInsights ? 'Hide insights' : 'Show insights'}
               onClick={() => {
@@ -439,9 +574,42 @@ export default function App() {
 
       <main className={`workspace ${showList || showDetail ? 'with-panel' : ''} ${planning ? 'planning' : ''} ${picking ? 'picking' : ''}`}
         onKeyDown={(event) => { if (picking && event.key === 'Escape') openList() }}>
-        <aside id="site-list" aria-label={tripsOpen ? 'My trips' : planning ? 'Area guide' : 'Explore places'} ref={index} tabIndex={-1}
-          className={planning || tripsOpen ? 'panel planner' : 'panel'} hidden={!showList}>
-          {tripsOpen ? (
+        <aside id="site-list" aria-label={offlineOpen ? 'Offline regions' : tripsOpen ? 'My trips' : planning ? 'Area guide' : 'Explore places'} ref={index} tabIndex={-1}
+          className={planning || tripsOpen || offlineOpen ? 'panel planner' : 'panel'} hidden={!showList}>
+          {offlineOpen ? (
+            <OfflinePacksPanel
+              online={personal.online}
+              session={personal.session}
+              pwa={offline.pwa}
+              packs={offline.packs}
+              userSnapshots={offline.userSnapshots}
+              catalog={offline.catalog}
+              quota={offline.quota}
+              totalStoredBytes={offline.totalStoredBytes}
+              downloadingAreaName={offline.downloadingAreaName}
+              progress={offline.progress}
+              error={offline.error}
+              statusMessage={offline.statusMessage}
+              updates={offline.updates}
+              onDownloadArea={offline.startDownload}
+              onCancelDownload={offline.cancelDownload}
+              onRemovePack={offline.removePack}
+              onCheckUpdates={offline.checkUpdates}
+              onFocusPack={(pack) => {
+                setArea(pack.area)
+                setOfflineOpen(false)
+                setPlanning(true)
+                if (mobile) setSheet('map')
+              }}
+              onOpenAreaPicker={() => {
+                setOfflineOpen(false)
+                startPlanner()
+              }}
+              onPromptInstall={offline.promptInstall}
+              onApplySwUpdate={offline.applySwUpdate}
+              onClose={() => setOfflineOpen(false)}
+            />
+          ) : tripsOpen ? (
             <TripPlanner
               session={personal.session}
               online={personal.online}
@@ -471,6 +639,18 @@ export default function App() {
             localFeatures={localFeatures}
             siteStatus={loading ? 'Loading sites…' : error}
             parkStatus={parksLoading ? 'Loading parks…' : parkError || (parksMissing ? (parksRestricted ? 'European national parks require private access.' : 'European park records are unavailable.') : '')}
+            online={personal.online}
+            offlinePacks={offline.packs}
+            offlineEstimate={areaOfflineEstimate}
+            offlineDownloadingName={offline.downloadingAreaName}
+            offlineProgress={offline.progress}
+            offlineError={offline.error}
+            onDownloadArea={offline.startDownload}
+            onCancelOfflineDownload={offline.cancelDownload}
+            onOpenOfflinePacks={() => {
+              setPlanning(false)
+              setOfflineOpen(true)
+            }}
             onArea={chooseArea} onPick={() => {
               setPicking(true)
               requestAnimationFrame(() => document.querySelector<HTMLElement>('.maplibregl-canvas')?.focus())
@@ -568,6 +748,7 @@ export default function App() {
             activeRoute={personal.activeRoute}
             activeRouteStale={activeRouteStale}
             routeFitKey={personal.routeFitKey}
+            offlineStyleResult={offlineStyleResult}
           />
           {!picking && (
             <MapStyleControls
@@ -674,7 +855,7 @@ export default function App() {
         Nearby restaurants and hotels from the MICHELIN Guide, for personal use.
         </p>
         {citation && <p>{citation}</p>}
-        <p>Map data © <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a> (ODbL 1.0), © OpenMapTiles, OpenFreeMap.</p>
+        <p>Map data © <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a> (ODbL 1.0), © OpenMapTiles, OpenFreeMap. Offline regional vector packs use <a href="https://docs.protomaps.com/basemaps/downloads">Protomaps Basemaps v4</a> (ODbL 1.0 Produced Work).</p>
         <p>Satellite basemap: <a href="https://s2maps.eu">Sentinel-2 cloudless</a> by <a href="https://eox.at">EOX IT Services GmbH</a> (Contains modified Copernicus Sentinel data 2016 &amp; 2017, CC BY 4.0). Elevation &amp; terrain relief: <a href="https://mapterhorn.com/attribution">© Mapterhorn</a>.</p>
       </dialog>
     </div>

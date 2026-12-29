@@ -10,6 +10,7 @@
     "ingest:open-parks": "node scripts/ingest-open-parks.mjs",
     "ingest:boundaries": "node scripts/ingest-boundaries.mjs",
     "ingest:local-features": "node scripts/ingest-local-features.mjs",
+    "pack:region": "node scripts/build-region-pack.mjs",
     "build": "tsc -b && vite build",
     "lint": "oxlint",
     "preview": "vite preview"

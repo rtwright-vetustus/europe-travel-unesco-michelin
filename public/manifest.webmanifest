@@ -1,0 +1,33 @@
+{
+  "id": "/",
+  "name": "Wright Travel Guide",
+  "short_name": "Wright Guide",
+  "description": "Progressive UNESCO World Heritage and national parks atlas with synced trips and downloadable offline regions.",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "any",
+  "theme_color": "#112e43",
+  "background_color": "#fffefa",
+  "categories": ["travel", "navigation"],
+  "icons": [
+    {
+      "src": "/atlas.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any"
+    },
+    {
+      "src": "/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
+  ]
+}
