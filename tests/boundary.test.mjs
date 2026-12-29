@@ -350,8 +350,8 @@ test('parks API handler and Vercel endpoint enforce fail-closed auth, private he
 
 test('michelin API handler and Vercel endpoint allow public live lookups, validate IDs, and redact secrets', async () => {
   const store = createMemoryPrivateStore({
-    'michelin/600.json': { siteId: '600', restaurants: [], hotels: [], tourism: [] },
-    'michelin/83.json': { siteId: '83', restaurants: [], hotels: [] },
+    'michelin/600.json': { siteId: '600', restaurants: [], hotels: [], tourism: [], lookupVersion: 2 },
+    'michelin/83.json': { siteId: '83', restaurants: [], hotels: [], tourism: [] },
   })
   const env = { ANAKIN_API_KEY: 'anakin-secret-888' }
   const handler = createMichelinHandler({

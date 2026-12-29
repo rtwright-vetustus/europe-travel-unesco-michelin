@@ -1,7 +1,7 @@
 import { readFile } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { loadNearbyMichelin } from '../scripts/sources/michelin.mjs'
+import { isCompleteGuideCache, loadNearbyMichelin } from '../scripts/sources/michelin.mjs'
 import {
   readServerEnv,
   sanitizeErrorMessage,
@@ -72,7 +72,7 @@ export function createMichelinHandler(options = {}) {
       }
       try {
         const guides = await Promise.all(ids.map((id) => store.getJson(`michelin/${id}.json`)))
-        sendJson(res, 200, guides.filter((guide) => guide && Array.isArray(guide.tourism)))
+        sendJson(res, 200, guides.filter((guide) => isCompleteGuideCache(guide)))
       } catch (error) {
         const message = sanitizeErrorMessage(error, 'Could not read the private Guide listings.', secrets)
         sendJson(res, 500, { error: message })

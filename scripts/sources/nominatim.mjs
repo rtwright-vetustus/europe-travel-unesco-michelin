@@ -1,8 +1,33 @@
 import { join } from 'node:path'
 import { WIKI_UA, fetchWithRetry, fileExists, readJson, sleep, writeJson } from './http.mjs'
 
+const REVERSE_ZOOM = '16'
+
 function cacheKey(lat, lon) {
-  return `${lat.toFixed(3)},${lon.toFixed(3)}`
+  return `${lat.toFixed(3)},${lon.toFixed(3)}:z${REVERSE_ZOOM}`
+}
+
+export function settlementName(address = {}) {
+  return (
+    address.city ||
+    address.town ||
+    address.village ||
+    address.municipality ||
+    address.hamlet ||
+    address.suburb ||
+    ''
+  )
+}
+
+export function placeFromAddress(address = {}, displayName = '') {
+  return {
+    city: settlementName(address),
+    county: address.county || address.state_district || '',
+    region: address.state || address.region || '',
+    country: address.country || '',
+    countryCode: String(address.country_code || '').toLowerCase(),
+    displayName,
+  }
 }
 
 export async function reverseGeocode({ lat, lon, cacheDir, store = null, language = '' }) {
@@ -20,7 +45,7 @@ export async function reverseGeocode({ lat, lon, cacheDir, store = null, languag
   url.searchParams.set('lat', String(lat))
   url.searchParams.set('lon', String(lon))
   url.searchParams.set('format', 'jsonv2')
-  url.searchParams.set('zoom', '10')
+  url.searchParams.set('zoom', REVERSE_ZOOM)
   url.searchParams.set('addressdetails', '1')
   if (language) url.searchParams.set('accept-language', language)
 
@@ -29,19 +54,7 @@ export async function reverseGeocode({ lat, lon, cacheDir, store = null, languag
     throw new Error(`Nominatim reverse lookup failed with HTTP ${response.status}`)
   }
   const body = await response.json()
-  const address = body.address ?? {}
-  const place = {
-    city:
-      address.city ||
-      address.town ||
-      address.village ||
-      address.municipality ||
-      address.county ||
-      '',
-    country: address.country || '',
-    countryCode: String(address.country_code || '').toLowerCase(),
-    displayName: body.display_name || '',
-  }
+  const place = placeFromAddress(body.address ?? {}, body.display_name || '')
   cache[key] = place
   try {
     if (store) await store.putJson(storeKey, cache)

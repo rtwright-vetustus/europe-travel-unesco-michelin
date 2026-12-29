@@ -1,6 +1,19 @@
 import { sleep } from './http.mjs'
 
 const BASE = 'https://api.anakin.io/v1'
+const MAX_RATE_LIMIT_RETRIES = 3
+
+function isRateLimited(status, message) {
+  return status === 429 || /too many requests/i.test(message || '')
+}
+
+async function waitForRetry(response, attempt) {
+  const retryAfter = Number(response?.headers?.get?.('retry-after'))
+  const waitMs = Number.isFinite(retryAfter) && retryAfter >= 0
+    ? retryAfter * 1000
+    : 1500 * (attempt + 1)
+  await sleep(waitMs)
+}
 
 function headers(apiKey) {
   const next = { 'Content-Type': 'application/json' }
@@ -41,8 +54,13 @@ async function pollJob(jobId, apiKey) {
       headers: apiKey ? { 'X-API-Key': apiKey } : {},
     })
     const body = await readBody(response)
+    const message = errorMessage(body, `Anakin job poll failed with HTTP ${response.status}`)
     if (!response.ok) {
-      throw new Error(errorMessage(body, `Anakin job poll failed with HTTP ${response.status}`))
+      if (isRateLimited(response.status, message)) {
+        await waitForRetry(response, 0)
+        continue
+      }
+      throw new Error(message)
     }
     if (body.status === 'completed') return unwrapWireData(body.data ?? body)
     if (body.status === 'failed') {
@@ -53,39 +71,49 @@ async function pollJob(jobId, apiKey) {
   throw new Error('Anakin job timed out')
 }
 
-export async function runWireAction({ actionId, params, apiKey }) {
-  if (apiKey) {
-    const response = await fetch(`${BASE}/wire/task`, {
+async function postWire(url, apiKey, payload) {
+  let lastError = new Error('Anakin request failed')
+  for (let attempt = 0; attempt <= MAX_RATE_LIMIT_RETRIES; attempt += 1) {
+    const response = await fetch(url, {
       method: 'POST',
       headers: headers(apiKey),
-      body: JSON.stringify({ action_id: actionId, params }),
+      body: JSON.stringify(payload),
     })
     const body = await readBody(response)
-    if (!response.ok) {
-      throw new Error(errorMessage(body, `Anakin task failed with HTTP ${response.status}`))
+    const message = errorMessage(body, `Anakin request failed with HTTP ${response.status}`)
+    if (response.ok) return { response, body }
+    lastError = new Error(message)
+    lastError.status = response.status
+    if (isRateLimited(response.status, message) && attempt < MAX_RATE_LIMIT_RETRIES) {
+      await waitForRetry(response, attempt)
+      continue
     }
+    throw lastError
+  }
+  throw lastError
+}
+
+export async function runWireAction({ actionId, params, apiKey }) {
+  if (apiKey) {
+    const { body } = await postWire(`${BASE}/wire/task`, apiKey, { action_id: actionId, params })
     if (body.job_id) return pollJob(body.job_id, apiKey)
     if (body.status === 'completed') return unwrapWireData(body.data ?? body)
     if (body.data) return unwrapWireData(body.data)
     return unwrapWireData(body)
   }
 
-  const response = await fetch(`${BASE}/wire-run`, {
-    method: 'POST',
-    headers: headers(''),
-    body: JSON.stringify({ action_id: actionId, params }),
-  })
-  const body = await readBody(response)
-  if (response.status === 402) {
-    throw new Error(
-      'Anakin needs an API key for this request. Set ANAKIN_API_KEY in .env, then restart the app.',
-    )
+  try {
+    const { body } = await postWire(`${BASE}/wire-run`, '', { action_id: actionId, params })
+    if (body.status === 'failed') {
+      throw new Error(errorMessage(body, 'Anakin wire-run failed'))
+    }
+    return unwrapWireData(body.data ?? body)
+  } catch (error) {
+    if (error?.status === 402) {
+      throw new Error(
+        'Anakin needs an API key for this request. Set ANAKIN_API_KEY in .env, then restart the app.',
+      )
+    }
+    throw error
   }
-  if (!response.ok) {
-    throw new Error(errorMessage(body, `Anakin wire-run failed with HTTP ${response.status}`))
-  }
-  if (body.status === 'failed') {
-    throw new Error(errorMessage(body, 'Anakin wire-run failed'))
-  }
-  return unwrapWireData(body.data ?? body)
 }

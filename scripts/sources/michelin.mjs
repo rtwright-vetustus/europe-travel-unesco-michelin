@@ -4,6 +4,15 @@ import { fileExists, readJson, writeJson } from './http.mjs'
 import { reverseGeocode } from './nominatim.mjs'
 
 const CACHE_MS = 14 * 24 * 60 * 60 * 1000
+export const MICHELIN_LOOKUP_VERSION = 2
+
+export function isCompleteGuideCache(guide) {
+  return Boolean(
+    guide &&
+    Array.isArray(guide.tourism) &&
+    guide.lookupVersion === MICHELIN_LOOKUP_VERSION,
+  )
+}
 const HOTEL_COUNTRY = {
   us: 'usa',
   gb: 'uk',
@@ -222,6 +231,63 @@ function hotelCity(city) {
   return slug
 }
 
+async function searchRestaurants({ city, county, country, apiKey }) {
+  const attempts = []
+  if (city) attempts.push({ city, country, hits_per_page: 20, page: 0 })
+  if (county && slugify(county) !== slugify(city)) {
+    attempts.push({ region: county, country, hits_per_page: 20, page: 0 })
+    attempts.push({ query: county, country, hits_per_page: 20, page: 0 })
+  }
+  if (city) attempts.push({ query: city, country, hits_per_page: 20, page: 0 })
+
+  let lastError = null
+  let sawSuccess = false
+  for (const params of attempts) {
+    try {
+      const data = await runWireAction({
+        actionId: 'act_guide_michelin_com_restaurant_search',
+        apiKey,
+        params,
+      })
+      sawSuccess = true
+      const restaurants = asArray(data)
+      if (restaurants.length) return { data, restaurants, area: params.region || params.query || city }
+    } catch (error) {
+      lastError = error
+    }
+  }
+  if (lastError && !sawSuccess) throw lastError
+  return { data: { restaurants: [] }, restaurants: [], area: city || county || '' }
+}
+
+async function searchHotels({ city, county, country, apiKey }) {
+  const attempts = []
+  if (city) attempts.push({ city: hotelCity(city), country, hits_per_page: 10, page: 0 })
+  if (county && slugify(county) !== slugify(city)) {
+    attempts.push({ query: county, country, hits_per_page: 10, page: 0 })
+  }
+  if (city) attempts.push({ query: city, country, hits_per_page: 10, page: 0 })
+
+  let lastError = null
+  let sawSuccess = false
+  for (const params of attempts) {
+    try {
+      const data = await runWireAction({
+        actionId: 'act_guide_michelin_com_hotel_list',
+        apiKey,
+        params,
+      })
+      sawSuccess = true
+      const hotels = asArray(data)
+      if (hotels.length) return { data, hotels, area: params.query || city }
+    } catch (error) {
+      lastError = error
+    }
+  }
+  if (lastError && !sawSuccess) throw lastError
+  return { data: { hotels: [] }, hotels: [], area: city || county || '' }
+}
+
 function hotelCountry(countryCode, countryName) {
   return HOTEL_COUNTRY[countryCode] || slugify(countryName) || countryCode
 }
@@ -267,7 +333,7 @@ export async function loadNearbyMichelin({
   if (
     cached &&
     Date.now() - Date.parse(cached.retrievedAt) < CACHE_MS &&
-    Array.isArray(cached.tourism)
+    isCompleteGuideCache(cached)
   ) {
     return cached
   }
@@ -285,7 +351,8 @@ export async function loadNearbyMichelin({
   })
   const countryCode = place.countryCode || component?.iso2 || site.isoCodes?.[0] || ''
   const city = place.city
-  if (!city && !countryCode) {
+  const county = place.county || ''
+  if (!city && !county && !countryCode) {
     throw new Error('Could not resolve a city for this site.')
   }
 
@@ -297,28 +364,20 @@ export async function loadNearbyMichelin({
     language: 'en',
   })
 
-  const restaurantData = await runWireAction({
-    actionId: 'act_guide_michelin_com_restaurant_search',
+  const restaurantSearch = await searchRestaurants({
+    city: city || '',
+    county: hotelPlace.county || county,
+    country: countryCode || place.country,
     apiKey,
-    params: {
-      city: city || '',
-      country: countryCode || place.country,
-      hits_per_page: 20,
-      page: 0,
-    },
   })
-  const hotelData = await runWireAction({
-    actionId: 'act_guide_michelin_com_hotel_list',
+  const hotelSearch = await searchHotels({
+    city: hotelPlace.city || city,
+    county: hotelPlace.county || county,
+    country: hotelCountry(countryCode, hotelPlace.country || place.country),
     apiKey,
-    params: {
-      city: hotelCity(hotelPlace.city || city),
-      country: hotelCountry(countryCode, hotelPlace.country || place.country),
-      hits_per_page: 10,
-      page: 0,
-    },
   })
 
-  let restaurants = asArray(restaurantData)
+  let restaurants = restaurantSearch.restaurants
     .map((item) => normalizeRestaurant(item, origin))
     .filter(Boolean)
   const withDistance = restaurants.filter((item) => item.distanceKm != null)
@@ -332,22 +391,30 @@ export async function loadNearbyMichelin({
     )
   }
 
-  const hotels = asArray(hotelData).map(normalizeHotel).filter(Boolean)
+  const hotels = hotelSearch.hotels.map(normalizeHotel).filter(Boolean)
+  const guideArea =
+    (restaurantSearch.restaurants.length ? restaurantSearch.area : '') ||
+    (hotelSearch.hotels.length ? hotelSearch.area : '') ||
+    hotelPlace.city ||
+    city ||
+    hotelPlace.county ||
+    county
   const tourism = await loadTourism({
-    city: hotelPlace.city || city,
+    city: guideArea,
     country: hotelPlace.country || place.country,
     apiKey,
   })
   const result = {
     siteId: site.id,
     place: {
-      city,
+      city: guideArea,
       country: place.country,
       countryCode,
     },
     restaurants: restaurants.slice(0, 8),
     hotels: hotels.slice(0, 5),
     tourism,
+    lookupVersion: MICHELIN_LOOKUP_VERSION,
     retrievedAt: new Date().toISOString(),
     source: 'anakin-michelin',
     license: 'MICHELIN Guide material is for personal, non-commercial use. Link to the official Guide page.',
