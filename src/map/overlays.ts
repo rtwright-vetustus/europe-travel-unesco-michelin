@@ -263,6 +263,7 @@ export function mountOverlays(map: MapLibreMap): void {
   })
   addSourceIfMissing(map, 'components', { type: 'geojson', data: EMPTY_COLLECTION })
   addSourceIfMissing(map, 'selected-labels', { type: 'geojson', data: EMPTY_COLLECTION })
+  addSourceIfMissing(map, 'active-route', { type: 'geojson', data: EMPTY_COLLECTION })
   addSourceIfMissing(map, 'measurement', { type: 'geojson', data: EMPTY_COLLECTION })
 
   // 1. Search area overlay
@@ -617,6 +618,78 @@ export function mountOverlays(map: MapLibreMap): void {
     },
   })
 
+  // 7b. Active walking / driving route overlay (Stage 3A)
+  addLayerIfMissing(map, {
+    id: 'route-line-casing',
+    type: 'line',
+    source: 'active-route',
+    filter: ['==', ['get', 'kind'], 'route-line'],
+    layout: { 'line-cap': 'round', 'line-join': 'round' },
+    paint: {
+      'line-color': '#fffefa',
+      'line-width': ['interpolate', ['linear'], ['zoom'], 4, 5.5, 12, 8],
+      'line-opacity': 0.94,
+    },
+  })
+  addLayerIfMissing(map, {
+    id: 'route-line-solid',
+    type: 'line',
+    source: 'active-route',
+    filter: [
+      'all',
+      ['==', ['get', 'kind'], 'route-line'],
+      ['==', ['get', 'mode'], 'driving'],
+      ['==', ['get', 'stale'], 0],
+    ],
+    layout: { 'line-cap': 'round', 'line-join': 'round' },
+    paint: {
+      'line-color': '#1e5879',
+      'line-width': ['interpolate', ['linear'], ['zoom'], 4, 3, 12, 4.8],
+      'line-opacity': 0.95,
+    },
+  })
+  addLayerIfMissing(map, {
+    id: 'route-line-dashed',
+    type: 'line',
+    source: 'active-route',
+    filter: [
+      'all',
+      ['==', ['get', 'kind'], 'route-line'],
+      ['any', ['==', ['get', 'mode'], 'walking'], ['==', ['get', 'stale'], 1]],
+    ],
+    layout: { 'line-cap': 'round', 'line-join': 'round' },
+    paint: {
+      'line-color': ['case', ['==', ['get', 'stale'], 1], '#c46632', '#268361'],
+      'line-width': ['interpolate', ['linear'], ['zoom'], 4, 3, 12, 4.5],
+      'line-dasharray': [2.2, 1.4],
+      'line-opacity': 0.95,
+    },
+  })
+  addLayerIfMissing(map, {
+    id: 'route-stop-markers',
+    type: 'circle',
+    source: 'active-route',
+    filter: ['==', ['get', 'kind'], 'route-stop'],
+    paint: {
+      'circle-color': ['case', ['==', ['get', 'stale'], 1], '#c46632', '#112e43'],
+      'circle-radius': 10,
+      'circle-stroke-color': '#fffefa',
+      'circle-stroke-width': 2.2,
+    },
+  })
+  addLayerIfMissing(map, {
+    id: 'route-stop-numbers',
+    type: 'symbol',
+    source: 'active-route',
+    filter: ['==', ['get', 'kind'], 'route-stop'],
+    layout: {
+      'text-field': ['get', 'order'],
+      'text-font': ['Noto Sans Bold'],
+      'text-size': 11,
+      'text-allow-overlap': true,
+    },
+    paint: { 'text-color': '#fffefa' },
+  })
   // 8. Distance measurement overlay
   addLayerIfMissing(map, {
     id: 'measure-line-casing',
@@ -680,6 +753,7 @@ export type OverlayDataPayload = {
   measurementData: FeatureCollection
   verifiedGeometries: VerifiedPropertyGeometry[]
   localFeatures?: LocalFeature[]
+  activeRouteData?: FeatureCollection
   zoom: number
 }
 
@@ -716,6 +790,7 @@ export function syncOverlayData(map: MapLibreMap, payload: OverlayDataPayload): 
   setSourceData(map, 'park-osm-outlines', payload.parkOutlines)
   setSourceData(map, 'park-trails', payload.selectedParkId ? payload.parkTrails : EMPTY_COLLECTION)
   setSourceData(map, 'search-area', areaCollection(payload.area))
+  setSourceData(map, 'active-route', payload.activeRouteData ?? EMPTY_COLLECTION)
   setSourceData(map, 'measurement', payload.measurementData)
   setSourceData(
     map,

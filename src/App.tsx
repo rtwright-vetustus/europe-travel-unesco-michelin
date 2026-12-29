@@ -24,17 +24,21 @@ import {
 import { citationFromReport, loadParkTrails, loadParks, type FeatureCollection, type Park, type ParksReport } from './data/loadParks'
 import { loadSites } from './data/loadSites'
 import { loadLocalFeatures, type LocalFeature } from './data/localFeatures'
+import { createLocalFeaturesEntranceProvider, isRouteStale } from './data/routing'
 import type { Filters, Site } from './data/types'
+import { usePersonalTravel } from './data/usePersonalTravel'
 import { HeritageMap } from './map/HeritageMap'
 import { MapStyleControls } from './map/MapStyleControls'
 import { DEFAULT_BASE_STYLE, type BaseStyleId } from './map/styles'
 import { detect3DCapability, resolveEffective3DState } from './map/terrain3d'
+import { AccountPanel } from './panels/AccountPanel'
 import { Insights } from './panels/Insights'
 import { ParkDetail } from './panels/ParkDetail'
 import { ParkList } from './panels/ParkList'
 import { SearchFilters } from './panels/SearchFilters'
 import { SiteDetail } from './panels/SiteDetail'
 import { SiteList } from './panels/SiteList'
+import { TripPlanner } from './panels/TripPlanner'
 
 const EMPTY: FeatureCollection = { type: 'FeatureCollection', features: [] }
 const smallScreen = window.matchMedia('(max-width: 820px), (max-width: 960px) and (max-height: 560px)')
@@ -88,6 +92,9 @@ export default function App() {
   const [filters, setFilters] = useState<Filters>(() => filtersFromSearch(window.location.search))
   const [regionFitKey, setRegionFitKey] = useState(0)
   const [planning, setPlanning] = useState(false)
+  const [tripsOpen, setTripsOpen] = useState(false)
+  const [accountOpen, setAccountOpen] = useState(false)
+  const [parksRefreshKey, setParksRefreshKey] = useState(0)
   const [picking, setPicking] = useState(false)
   const [area, setArea] = useState<Area | null>(null)
   const launch = useRef<HTMLButtonElement>(null)
@@ -119,6 +126,20 @@ export default function App() {
       .finally(() => setLoading(false))
   }, [])
 
+  const verifiedEntranceProvider = useMemo(
+    () => createLocalFeaturesEntranceProvider(localFeatures, sites),
+    [localFeatures, sites],
+  )
+
+  const personal = usePersonalTravel({
+    entranceProvider: verifiedEntranceProvider,
+    onAuthChange: () => {
+      setParksLoading(true)
+      setParkError('')
+      setParksRefreshKey((key) => key + 1)
+    },
+  })
+
   useEffect(() => {
     loadParks()
       .then((data) => {
@@ -133,7 +154,7 @@ export default function App() {
       })
       .catch((err: Error) => setParkError(err.message))
       .finally(() => setParksLoading(false))
-  }, [])
+  }, [parksRefreshKey])
 
   useEffect(() => {
     const controller = new AbortController()
@@ -268,7 +289,15 @@ export default function App() {
   const isSites = dataset === 'sites'
   const showDetail = sheet === 'detail'
   const showList = !picking && !showDetail && (!mobile || sheet === 'list')
-  const showInsights = isSites && filters.insights && showList && !planning
+  const showInsights = isSites && filters.insights && showList && !planning && !tripsOpen
+  const activeRouteStale = useMemo(() => {
+    if (!personal.activeRoute) return false
+    const trip = personal.travelState.trips.find((item) => item.id === personal.activeRoute?.tripId)
+    if (!trip) return true
+    return isRouteStale(personal.activeRoute, trip.stops, {
+      entranceProvider: verifiedEntranceProvider,
+    }).stale
+  }, [personal.activeRoute, personal.travelState.trips, verifiedEntranceProvider])
   const busy = isSites ? loading : parksLoading
   const parkUnavailableMessage = parksRestricted
     ? 'National park records require private access and are excluded from the public atlas.'
@@ -321,6 +350,7 @@ export default function App() {
 
   function startPlanner() {
     previousDataset.current = filters.dataset
+    setTripsOpen(false)
     const point = selected?.components.length === 1 ? selected.components[0] : selectedPark?.representative
     if (point) {
       setArea({ lat: point.lat, lon: point.lon, km: 50, name: selected?.name || selectedPark?.nameEnglish || selectedPark?.name || 'Map point' })
@@ -363,7 +393,32 @@ export default function App() {
           ))}
         </div>
         <div className="actions">
-          {isSites && !planning && (
+          <button
+            className="personal-btn"
+            aria-pressed={tripsOpen}
+            aria-label={tripsOpen ? 'Close my trips' : 'Open my trips'}
+            onClick={() => {
+              const next = !tripsOpen
+              setTripsOpen(next)
+              if (next) {
+                setPlanning(false)
+                setPicking(false)
+                openList()
+              }
+            }}
+          >
+            <Icon name="route" size={18} />
+            <span>My trips</span>
+          </button>
+          <button
+            className={`personal-btn ${personal.session.authenticated ? 'signed-in' : ''}`}
+            aria-label={personal.session.authenticated ? 'Personal account' : 'Sign in'}
+            onClick={() => setAccountOpen(true)}
+          >
+            <Icon name="user" size={18} />
+            <span>{personal.session.authenticated ? personal.session.user?.displayName : 'Sign in'}</span>
+          </button>
+          {isSites && !planning && !tripsOpen && (
             <button className="insight-toggle" aria-pressed={showInsights}
               aria-label={showInsights ? 'Hide insights' : 'Show insights'}
               onClick={() => {
@@ -384,9 +439,35 @@ export default function App() {
 
       <main className={`workspace ${showList || showDetail ? 'with-panel' : ''} ${planning ? 'planning' : ''} ${picking ? 'picking' : ''}`}
         onKeyDown={(event) => { if (picking && event.key === 'Escape') openList() }}>
-        <aside id="site-list" aria-label={planning ? 'Area guide' : 'Explore places'} ref={index} tabIndex={-1}
-          className={planning ? 'panel planner' : 'panel'} hidden={!showList}>
-          {planning ? <AreaPlanner active={showList} area={area} sites={sites} matches={matches} parks={nearbyParks}
+        <aside id="site-list" aria-label={tripsOpen ? 'My trips' : planning ? 'Area guide' : 'Explore places'} ref={index} tabIndex={-1}
+          className={planning || tripsOpen ? 'panel planner' : 'panel'} hidden={!showList}>
+          {tripsOpen ? (
+            <TripPlanner
+              session={personal.session}
+              online={personal.online}
+              travelState={personal.travelState}
+              savedRoutes={personal.savedRoutes}
+              activeRoute={personal.activeRoute}
+              syncBanner={personal.syncBanner}
+              syncConflict={personal.syncConflict}
+              sites={sites}
+              parks={parks}
+              selectedSite={selected}
+              selectedPark={selectedPark}
+              entranceProvider={verifiedEntranceProvider}
+              onCommit={personal.commitTravelState}
+              onSyncNow={personal.syncNow}
+              onResolveConflict={personal.resolveConflict}
+              onImportLegacy={personal.importLegacyBookmarks}
+              onCalculateRoute={personal.calculateRoute}
+              onSaveRoute={personal.saveRoute}
+              onDeleteSavedRoute={personal.deleteSavedRoute}
+              onShowRouteOnMap={personal.showRouteOnMap}
+              onOpenAccount={() => setAccountOpen(true)}
+              onClose={() => setTripsOpen(false)}
+              onSelectSite={selectSite}
+            />
+          ) : planning ? <AreaPlanner active={showList} area={area} sites={sites} matches={matches} parks={nearbyParks}
             localFeatures={localFeatures}
             siteStatus={loading ? 'Loading sites…' : error}
             parkStatus={parksLoading ? 'Loading parks…' : parkError || (parksMissing ? (parksRestricted ? 'European national parks require private access.' : 'European park records are unavailable.') : '')}
@@ -484,6 +565,9 @@ export default function App() {
               setTerrain3d(false)
               setBuildings3d(false)
             }}
+            activeRoute={personal.activeRoute}
+            activeRouteStale={activeRouteStale}
+            routeFitKey={personal.routeFitKey}
           />
           {!picking && (
             <MapStyleControls
@@ -560,6 +644,16 @@ export default function App() {
           )}
         </div>
       </main>
+      <AccountPanel
+        open={accountOpen}
+        session={personal.session}
+        syncBanner={personal.syncBanner}
+        onClose={() => setAccountOpen(false)}
+        onSignIn={personal.signIn}
+        onRegister={personal.register}
+        onSignOut={personal.signOut}
+        onSyncNow={personal.syncNow}
+      />
       <dialog ref={credits} aria-labelledby="credits-title">
         <header>
           <h2 id="credits-title">Wright Travel Guide</h2>

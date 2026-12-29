@@ -9,6 +9,7 @@ import type { LocalFeature } from '../data/localFeatures'
 import type { MapView, Site } from '../data/types'
 import { viewBounds } from '../data/filters'
 import { circle, type Area, type Point } from '../data/area'
+import { computeRouteBounds, routeToGeoJSON, type PlannedRoute } from '../data/routing'
 import { Icon } from '../Icon'
 import {
   computeMapPadding,
@@ -95,6 +96,10 @@ type Props = {
   showLocalFeatures?: boolean
   effective3D?: Effective3DState
   on3DRuntimeFallback?: (reason: string) => void
+  /** Stage 3A personal itinerary route overlay */
+  activeRoute?: PlannedRoute | null
+  activeRouteStale?: boolean
+  routeFitKey?: number
 }
 
 function areaSignature(area: Area | null): string {
@@ -160,6 +165,9 @@ export function HeritageMap({
   showLocalFeatures = true,
   effective3D = DEFAULT_3D_STATE,
   on3DRuntimeFallback,
+  activeRoute = null,
+  activeRouteStale = false,
+  routeFitKey = 0,
 }: Props) {
   const containerRef = useRef<HTMLDivElement | null>(null)
   const mapRef = useRef<MapLibreMap | null>(null)
@@ -201,6 +209,10 @@ export function HeritageMap({
     () => resolveVerifiedList(verifiedGeometries, sites),
     [verifiedGeometries, sites],
   )
+  const routeGeoJSON = useMemo(
+    () => routeToGeoJSON(activeRoute, { stale: activeRouteStale }),
+    [activeRoute, activeRouteStale],
+  )
 
   const sitesById = useMemo(() => new Map(sites.map((site) => [site.id, site])), [sites])
 
@@ -233,6 +245,7 @@ export function HeritageMap({
     measurementData: measurementGeoJSON,
     verifiedGeometries: verifiedList,
     localFeatures,
+    activeRouteData: routeGeoJSON,
   })
   const visibilityRef = useRef({ showSites, showParks, showLocalFeatures, selectedParkId })
 
@@ -276,6 +289,7 @@ export function HeritageMap({
       measurementData: measurementGeoJSON,
       verifiedGeometries: verifiedList,
       localFeatures,
+      activeRouteData: routeGeoJSON,
     }
     visibilityRef.current = { showSites, showParks, showLocalFeatures, selectedParkId }
   }, [
@@ -306,6 +320,7 @@ export function HeritageMap({
     localFeatures,
     effective3D,
     on3DRuntimeFallback,
+    routeGeoJSON,
   ])
 
   // Notify parent when expanded fallback changes
@@ -765,6 +780,7 @@ export function HeritageMap({
     measurementGeoJSON,
     verifiedList,
     localFeatures,
+    routeGeoJSON,
   ])
 
   // Zoom-band overlay visibility & component source updates
@@ -801,6 +817,31 @@ export function HeritageMap({
       map.off('zoomend', update)
     }
   }, [sites, selectedId, selectedComponentIndex, selectedParkId, showSites, showParks, showLocalFeatures])
+
+  // Fit active planned/saved route when explicitly requested
+  const prevRouteFitKeyRef = useRef(routeFitKey)
+  useEffect(() => {
+    if (prevRouteFitKeyRef.current === routeFitKey) return
+    prevRouteFitKeyRef.current = routeFitKey
+    const map = mapRef.current
+    const bounds = computeRouteBounds(activeRoute)
+    if (!map || !bounds) return
+    const { clientWidth, clientHeight } = map.getContainer()
+    if (!clientWidth || !clientHeight) return
+    const padding = computeMapPadding({
+      width: clientWidth,
+      height: clientHeight,
+      isMobile,
+      hasPanel,
+      isFullscreen: isExpanded,
+    })
+    cameraHoldRef.current = true
+    map.fitBounds(bounds, {
+      padding,
+      maxZoom: 15,
+      duration: prefersReducedMotion() ? 0 : 320,
+    })
+  }, [routeFitKey, activeRoute, isMobile, hasPanel, isExpanded])
 
   // Destination framing & responsive padding
   useEffect(() => {
