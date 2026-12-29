@@ -1226,7 +1226,7 @@ export default function App() {
         <p>
         Pictures from Wikimedia Commons. Extracts and article links from{' '}
         <a href="https://en.wikipedia.org">Wikipedia</a> (<a href="https://creativecommons.org/licenses/by-sa/4.0/">CC BY-SA 4.0</a>).
-        Nearby restaurants and hotels from the MICHELIN Guide, for personal use.
+        Nearby restaurants, accommodations, and tourism from the MICHELIN Guide.
         </p>
         {citation && <p>{citation}</p>}
         <p>

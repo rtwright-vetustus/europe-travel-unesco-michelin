@@ -11,7 +11,7 @@ import {
 import { createPrivateStoreFromEnv } from './private-storage.mjs'
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..')
-const VALID_KINDS = new Set(['UNESCO', 'Park', 'Archaeology', 'Road', 'Restaurant', 'Hotel', 'Custom'])
+const VALID_KINDS = new Set(['UNESCO', 'Park', 'Archaeology', 'Road', 'Restaurant', 'Hotel', 'Tourism', 'Custom'])
 
 function isFinitePoint(point) {
   return (

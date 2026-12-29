@@ -897,11 +897,6 @@ test('Two-account isolation on sign-out and anonymous access blocked on private 
       req: makeReq({ url: '/dataset', query: { route: 'dataset' } }),
     },
     {
-      name: '/api/michelin/cached',
-      fn: createVercelMichelinEndpoint({ env, store }),
-      req: makeReq({ url: '/cached?ids=600', query: { route: 'cached' } }),
-    },
-    {
       name: '/api/trips/state',
       fn: createVercelTripsEndpoint({ env, store }),
       req: makeReq({ url: '/state', query: { route: 'state' } }),
@@ -919,6 +914,14 @@ test('Two-account isolation on sign-out and anonymous access blocked on private 
     assert.equal(res.statusCode, 401, `Anonymous access to ${ep.name} must return 401`)
     assert.equal(res.getHeader('cache-control'), 'private, no-store, max-age=0')
   }
+
+  const publicMichelin = makeRes()
+  await createVercelMichelinEndpoint({ env, store })(
+    makeReq({ url: '/cached?ids=600', query: { route: 'cached' } }),
+    publicMichelin,
+  )
+  assert.equal(publicMichelin.statusCode, 200)
+  assert.equal(publicMichelin.getHeader('cache-control'), 'private, no-store, max-age=0')
 })
 
 test('build-region-pack.mjs generates cleared regional manifests outside public/ and refuses writing into public/ or dist/', async () => {

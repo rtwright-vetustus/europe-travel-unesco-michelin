@@ -14,6 +14,7 @@ const paths = {
   check: 'm4 12 5 5L20 6',
   food: 'M4 3v6a3 3 0 0 0 6 0V3M7 3v18M19 3c-3 2-4 6-4 10h4m0-10v18',
   bed: 'M2 5v15m20-8v8M2 16h20M11 16V8h7a4 4 0 0 1 4 4M9 11a2 2 0 1 1-4 0 2 2 0 1 1 4 0Z',
+  tourism: 'M4 19V9l8-5 8 5v10M9 19v-6h6v6M3 19h18',
   up: 'M12 21V3m-7 7 7-7 7 7',
   down: 'm6 9 6 6 6-6',
   next: 'm9 6 6 6-6 6',

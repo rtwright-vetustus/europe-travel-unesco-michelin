@@ -12,6 +12,7 @@
     "ingest:local-features": "node scripts/ingest-local-features.mjs",
     "pack:region": "node scripts/build-region-pack.mjs",
     "ingest:archaeology": "node scripts/ingest-archaeology.mjs",
+    "ingest:roads": "node scripts/ingest-roads.mjs",
     "build": "tsc -b && vite build",
     "lint": "oxlint",
     "preview": "vite preview"
@@ -28,6 +29,7 @@
     "@types/react": "^19.3.4",
     "@types/react-dom": "^19.3.0",
     "@vitejs/plugin-react": "^6.3.1",
+    "exceljs": "^4.4.0",
     "fast-xml-parser": "^5.12.2",
     "oxlint": "^1.98.0",
     "typescript": "~7.1.2",

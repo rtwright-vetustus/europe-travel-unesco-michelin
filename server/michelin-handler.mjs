@@ -3,7 +3,6 @@ import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { loadNearbyMichelin } from '../scripts/sources/michelin.mjs'
 import {
-  authorizePrivateRequest,
   readServerEnv,
   sanitizeErrorMessage,
   sendJson,
@@ -23,8 +22,6 @@ export function createMichelinHandler(options = {}) {
     env = process.env,
     apiKey,
     store: providedStore = null,
-    allowLocalDev = false,
-    verifySession = null,
     readSites = defaultReadSites,
     loadNearbyMichelinImpl = loadNearbyMichelin,
   } = options
@@ -54,12 +51,6 @@ export function createMichelinHandler(options = {}) {
       return true
     }
 
-    const auth = await authorizePrivateRequest(req, { env, allowLocalDev, verifySession })
-    if (!auth.ok) {
-      sendJson(res, auth.status, { error: auth.error, code: auth.code })
-      return true
-    }
-
     if (store.driver === 'unconfigured') {
       sendJson(res, 503, {
         error: 'Private storage is not configured on this deployment.',
@@ -81,7 +72,7 @@ export function createMichelinHandler(options = {}) {
       }
       try {
         const guides = await Promise.all(ids.map((id) => store.getJson(`michelin/${id}.json`)))
-        sendJson(res, 200, guides.filter(Boolean))
+        sendJson(res, 200, guides.filter((guide) => guide && Array.isArray(guide.tourism)))
       } catch (error) {
         const message = sanitizeErrorMessage(error, 'Could not read the private Guide listings.', secrets)
         sendJson(res, 500, { error: message })
