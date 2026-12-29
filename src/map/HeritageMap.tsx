@@ -13,6 +13,7 @@ import './map.css'
 import type { ArchaeologySite } from '../data/archaeologyTypes'
 import type { FeatureCollection, Park } from '../data/loadParks'
 import type { LocalFeature } from '../data/localFeatures'
+import { EMPTY_ROAD_COLLECTION, type Road, type RoadFeatureCollection } from '../data/roadTypes'
 import type { Dataset, MapView, Site } from '../data/types'
 import { viewBounds } from '../data/filters'
 import { circle, type Area, type Point } from '../data/area'
@@ -24,6 +25,7 @@ import {
   computeArchaeologyFraming,
   computeMapPadding,
   computeParkFraming,
+  computeRoadFraming,
   computeSiteFraming,
   type VerifiedGeometryInput,
   type VerifiedPropertyGeometry,
@@ -36,6 +38,7 @@ import {
 } from './fullscreen'
 import { measurementToGeoJSON, summarizeMeasurement, type MeasurementPoint } from './measurement'
 import { resolveExpandedArchaeologyHit } from './archaeologyHit'
+import { mapClickPriority } from './clickPriority'
 import {
   ClusterTooltipPill,
   MapPreviewCard,
@@ -46,6 +49,7 @@ import {
   ARCHAEOLOGY_HIT_LAYERS,
   PARK_AREA_HIT_LAYERS,
   PARK_POINT_HIT_LAYERS,
+  ROAD_HIT_LAYERS,
   SITE_HIT_LAYERS,
   mountOverlays,
   syncOverlayData,
@@ -93,12 +97,18 @@ type Props = {
   selectedParkId: string
   archaeology: ArchaeologySite[]
   selectedArchaeologyId: string
+  roads?: Road[]
+  roadLines?: RoadFeatureCollection | FeatureCollection
+  roadPoints?: RoadFeatureCollection | FeatureCollection
+  selectedRoadId?: string
   activeDataset: Dataset
   showSites: boolean
   showParks: boolean
   showArchaeology: boolean
+  showRoads?: boolean
   onSelectPark: (id: string) => void
   onSelectArchaeology: (id: string) => void
+  onSelectRoad?: (id: string) => void
   area: Area | null
   onPick?: (point: Point) => void
   cancelPick: () => void
@@ -180,12 +190,18 @@ export function HeritageMap({
   selectedParkId,
   archaeology,
   selectedArchaeologyId,
+  roads = [],
+  roadLines = EMPTY_ROAD_COLLECTION,
+  roadPoints = EMPTY_ROAD_COLLECTION,
+  selectedRoadId = '',
   activeDataset,
   showSites,
   showParks,
   showArchaeology,
+  showRoads = false,
   onSelectPark,
   onSelectArchaeology,
+  onSelectRoad,
   area,
   onPick,
   cancelPick,
@@ -267,12 +283,14 @@ export function HeritageMap({
   const onSelectArchaeologyRef = useRef(onSelectArchaeology)
   const onViewportChangeRef = useRef(onViewportChange)
   const onComponentSelectRef = useRef(onComponentSelect)
+  const onSelectRoadRef = useRef(onSelectRoad)
   const pickRef = useRef(onPick)
   const measuringRef = useRef(activeMeasuring)
   const isExpandedRef = useRef(isExpanded)
   const showParksRef = useRef(showParks)
   const showSitesRef = useRef(showSites)
   const showArchaeologyRef = useRef(showArchaeology)
+  const showRoadsRef = useRef(showRoads)
   const activeDatasetRef = useRef<Dataset>(activeDataset)
   const sitesByIdRef = useRef(sitesById)
   const archaeologyByIdRef = useRef(archaeologyById)
@@ -280,6 +298,8 @@ export function HeritageMap({
   const fitSitesRef = useRef(fitSites)
   const parksRef = useRef(parks)
   const archaeologyRef = useRef(archaeology)
+  const roadsRef = useRef(roads)
+  const roadLinesRef = useRef(roadLines)
   const parkFitOutlinesRef = useRef(parkFitOutlines)
   const verifiedGeometriesRef = useRef(verifiedGeometries)
   const effective3DRef = useRef(effective3D)
@@ -296,6 +316,10 @@ export function HeritageMap({
     selectedParkId,
     archaeology,
     selectedArchaeologyId,
+    roads,
+    roadLines,
+    roadPoints,
+    selectedRoadId,
     showSites,
     area,
     measurementData: measurementGeoJSON,
@@ -306,7 +330,14 @@ export function HeritageMap({
     visitedKeys,
     guidePins,
   })
-  const visibilityRef = useRef({ showSites, showParks, showArchaeology, showLocalFeatures, selectedParkId })
+  const visibilityRef = useRef({
+    showSites,
+    showParks,
+    showArchaeology,
+    showRoads,
+    showLocalFeatures,
+    selectedParkId,
+  })
 
   // Camera lifecycle refs
   const cameraHoldRef = useRef(false)
@@ -320,6 +351,7 @@ export function HeritageMap({
   )
   const prevParkRef = useRef(selectedParkId)
   const prevArchRef = useRef(selectedArchaeologyId)
+  const prevRoadRef = useRef(selectedRoadId)
   const prevRegionFitKeyRef = useRef(regionFitKey)
   const prevAreaSigRef = useRef(areaSignature(area))
   const currentStyleRef = useRef<BaseStyleId>(baseStyle)
@@ -334,12 +366,14 @@ export function HeritageMap({
     onSelectArchaeologyRef.current = onSelectArchaeology
     onViewportChangeRef.current = onViewportChange
     onComponentSelectRef.current = onComponentSelect
+    onSelectRoadRef.current = onSelectRoad
     pickRef.current = onPick
     measuringRef.current = activeMeasuring
     isExpandedRef.current = isExpanded
     showParksRef.current = showParks
     showSitesRef.current = showSites
     showArchaeologyRef.current = showArchaeology
+    showRoadsRef.current = showRoads
     activeDatasetRef.current = activeDataset
     sitesByIdRef.current = sitesById
     archaeologyByIdRef.current = archaeologyById
@@ -347,6 +381,8 @@ export function HeritageMap({
     fitSitesRef.current = fitSites
     parksRef.current = parks
     archaeologyRef.current = archaeology
+    roadsRef.current = roads
+    roadLinesRef.current = roadLines
     parkFitOutlinesRef.current = parkFitOutlines
     verifiedGeometriesRef.current = verifiedGeometries
     effective3DRef.current = effective3D
@@ -363,6 +399,10 @@ export function HeritageMap({
       selectedParkId,
       archaeology,
       selectedArchaeologyId,
+      roads,
+      roadLines,
+      roadPoints,
+      selectedRoadId,
       showSites,
       area,
       measurementData: measurementGeoJSON,
@@ -373,19 +413,28 @@ export function HeritageMap({
       visitedKeys,
       guidePins,
     }
-    visibilityRef.current = { showSites, showParks, showArchaeology, showLocalFeatures, selectedParkId }
+    visibilityRef.current = {
+      showSites,
+      showParks,
+      showArchaeology,
+      showRoads,
+      showLocalFeatures,
+      selectedParkId,
+    }
   }, [
     onSelect,
     onSelectPark,
     onSelectArchaeology,
     onViewportChange,
     onComponentSelect,
+    onSelectRoad,
     onPick,
     activeMeasuring,
     isExpanded,
     showParks,
     showSites,
     showArchaeology,
+    showRoads,
     showLocalFeatures,
     activeDataset,
     sites,
@@ -407,6 +456,10 @@ export function HeritageMap({
     selectedComponentIndex,
     selectedParkId,
     selectedArchaeologyId,
+    roads,
+    roadLines,
+    roadPoints,
+    selectedRoadId,
     area,
     measurementGeoJSON,
     verifiedList,
@@ -685,6 +738,7 @@ export function HeritageMap({
       const parkPointLayers = PARK_POINT_HIT_LAYERS.filter((id) => map.getLayer(id))
       const parkAreaLayers = PARK_AREA_HIT_LAYERS.filter((id) => map.getLayer(id))
       const archLayers = ARCHAEOLOGY_HIT_LAYERS.filter((id) => map.getLayer(id))
+      const roadLayers = ROAD_HIT_LAYERS.filter((id) => map.getLayer(id))
 
       const tryHitSites = async (): Promise<boolean> => {
         if (!showSitesRef.current || !siteLayers.length) return false
@@ -819,14 +873,24 @@ export function HeritageMap({
         return false
       }
 
-      const order: Dataset[] = [
-        activeDatasetRef.current,
-        ...(['sites', 'archaeology', 'parks'] as const).filter((item) => item !== activeDatasetRef.current),
-      ]
+      const tryHitRoads = async (): Promise<boolean> => {
+        if (!showRoadsRef.current || !roadLayers.length) return false
+        const roadHits = map.queryRenderedFeatures(event.point, { layers: roadLayers })
+        const roadId = roadHits.find((feature) => feature.properties?.id)?.properties?.id
+        if (roadId) {
+          setPreview(null)
+          onSelectRoadRef.current?.(String(roadId))
+          return true
+        }
+        return false
+      }
+
+      const order = mapClickPriority(activeDatasetRef.current)
       for (const datasetKey of order) {
         if (datasetKey === 'sites' && (await tryHitSites())) return
         if (datasetKey === 'archaeology' && (await tryHitArchaeology())) return
         if (datasetKey === 'parks' && (await tryHitParks())) return
+        if (datasetKey === 'roads' && (await tryHitRoads())) return
       }
 
       setPreview(null)
@@ -894,6 +958,7 @@ export function HeritageMap({
       if (showSitesRef.current) visibleInteractive.push(...SITE_HIT_LAYERS)
       if (showParksRef.current) visibleInteractive.push(...PARK_POINT_HIT_LAYERS, ...PARK_AREA_HIT_LAYERS)
       if (showArchaeologyRef.current) visibleInteractive.push(...ARCHAEOLOGY_HIT_LAYERS)
+      if (showRoadsRef.current) visibleInteractive.push(...ROAD_HIT_LAYERS)
       const interactive = visibleInteractive.filter((id) => map.getLayer(id))
       const anyHit = interactive.length
         ? map.queryRenderedFeatures(event.point, { layers: interactive }).length > 0
@@ -989,9 +1054,14 @@ export function HeritageMap({
     selectedParkId,
     archaeology,
     selectedArchaeologyId,
+    roads,
+    roadLines,
+    roadPoints,
+    selectedRoadId,
     showSites,
     showParks,
     showArchaeology,
+    showRoads,
     area,
     measurementGeoJSON,
     verifiedList,
@@ -1015,7 +1085,7 @@ export function HeritageMap({
       if (band === currentBand) return
       currentBand = band
       syncOverlayData(map, { ...overlayPayloadRef.current, zoom })
-      syncOverlayVisibility(map, { zoom, showSites, showParks, showArchaeology, showLocalFeatures, selectedParkId })
+      syncOverlayVisibility(map, { zoom, showSites, showParks, showArchaeology, showRoads, showLocalFeatures, selectedParkId })
     }
 
     if (map.getSource('sites')) {
@@ -1024,6 +1094,7 @@ export function HeritageMap({
         showSites,
         showParks,
         showArchaeology,
+        showRoads,
         showLocalFeatures,
         selectedParkId,
       })
@@ -1046,6 +1117,7 @@ export function HeritageMap({
     showSites,
     showParks,
     showArchaeology,
+    showRoads,
     showLocalFeatures,
   ])
 
@@ -1092,6 +1164,24 @@ export function HeritageMap({
         hasPanel,
         isFullscreen: isExpanded,
       })
+
+      const selectedRoad = roadsRef.current.find((road) => road.id === selectedRoadId)
+      if (selectedRoad) {
+        const target = computeRoadFraming(selectedRoad, roadLinesRef.current)
+        if (target) {
+          fittedViewRef.current = view
+          fittedSelectionRef.current = `road:${selectedRoad.id}`
+          cameraHoldRef.current = false
+          map.fitBounds(
+            [
+              [target.bounds.west, target.bounds.south],
+              [target.bounds.east, target.bounds.north],
+            ],
+            { padding, maxZoom: target.maxZoom, duration },
+          )
+          return
+        }
+      }
 
       const selectedPark = parksRef.current.find((park) => park.id === selectedParkId)
       if (selectedPark) {
@@ -1213,19 +1303,24 @@ export function HeritageMap({
       )
     }
 
-    const hadSelection = Boolean(prevSiteRef.current || prevParkRef.current || prevArchRef.current)
-    const hasSelection = Boolean(selectedId || selectedParkId || selectedArchaeologyId)
-    const desiredSelectionKey = selectedParkId
-      ? `park:${selectedParkId}`
-      : selectedArchaeologyId
-        ? `arch:${selectedArchaeologyId}`
-        : selectedId
-          ? `site:${selectedId}:${selectedComponentIndex ?? 'all'}:${selectedComponentPoint ? `${selectedComponentPoint.lat},${selectedComponentPoint.lon}` : ''}`
-          : ''
+    const hadSelection = Boolean(
+      prevSiteRef.current || prevParkRef.current || prevArchRef.current || prevRoadRef.current,
+    )
+    const hasSelection = Boolean(selectedId || selectedParkId || selectedArchaeologyId || selectedRoadId)
+    const desiredSelectionKey = selectedRoadId
+      ? `road:${selectedRoadId}`
+      : selectedParkId
+        ? `park:${selectedParkId}`
+        : selectedArchaeologyId
+          ? `arch:${selectedArchaeologyId}`
+          : selectedId
+            ? `site:${selectedId}:${selectedComponentIndex ?? 'all'}:${selectedComponentPoint ? `${selectedComponentPoint.lat},${selectedComponentPoint.lon}` : ''}`
+            : ''
     const selectionChanged =
       prevSiteRef.current !== selectedId ||
       prevParkRef.current !== selectedParkId ||
       prevArchRef.current !== selectedArchaeologyId ||
+      prevRoadRef.current !== selectedRoadId ||
       prevComponentIndexRef.current !== selectedComponentIndex ||
       prevOriginalComponentIndexRef.current !== selectedOriginalComponentIndex ||
       prevComponentPointRef.current !==
@@ -1242,7 +1337,7 @@ export function HeritageMap({
     if (regionFitRequested || areaChanged || viewChanged || needsDeepLinkFit) {
       cameraHoldRef.current = false
     } else if (hadSelection && !hasSelection) {
-      // Returning from site/park/archaeology detail preserves current camera and active area
+      // Returning from site/park/archaeology/road detail preserves current camera and active area
       cameraHoldRef.current = true
       fittedSelectionRef.current = ''
     } else if (hasSelection && selectionChanged) {
@@ -1257,6 +1352,7 @@ export function HeritageMap({
       : ''
     prevParkRef.current = selectedParkId
     prevArchRef.current = selectedArchaeologyId
+    prevRoadRef.current = selectedRoadId
 
     const duration = prefersReducedMotion() ? 0 : 320
     const shouldFit =
@@ -1298,9 +1394,12 @@ export function HeritageMap({
     selectedComponentPoint,
     selectedParkId,
     selectedArchaeologyId,
+    selectedRoadId,
     fitSites,
     parks,
     archaeology,
+    roads,
+    roadLines,
     parkFitOutlines,
     regionFitKey,
     fitToListedSites,
@@ -1316,7 +1415,7 @@ export function HeritageMap({
         ref={containerRef}
         className="map-canvas"
         role="application"
-        aria-label="Heritage and national parks atlas map"
+        aria-label="Atlas map of heritage sites, archaeological sites, national parks, and driving roads"
       />
 
       {effectiveProviderNotice && !onPick && (
