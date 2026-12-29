@@ -449,7 +449,7 @@ export default function App() {
       setShareToken(restored.shareToken)
       setFilters(restored.filters)
       setSheet(
-        restored.filters.site || restored.filters.park || restored.filters.arch || restored.filters.road
+        restored.filters.site || restored.filters.park || restored.filters.arch || restored.filters.road || restored.filters.garage
           ? 'detail'
           : restored.filters.insights || !smallScreen.matches
             ? 'list'
