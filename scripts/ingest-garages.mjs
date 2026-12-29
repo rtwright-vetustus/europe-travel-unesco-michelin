@@ -32,6 +32,10 @@ function seedPlace(seed) {
   return seed.state ? `${seed.city}, ${seed.state}` : seed.city
 }
 
+function seedQuery(seed) {
+  return [seed.name, seed.street, seed.district, seedPlace(seed), seed.country].filter(Boolean).join(', ')
+}
+
 async function townFallback(seed, refresh) {
   return searchGarageTown({
     city: seed.city,
@@ -45,7 +49,7 @@ async function townFallback(seed, refresh) {
 }
 
 async function geocodeSeed(seed, refresh) {
-  const query = `${seed.name}, ${seedPlace(seed)}, ${seed.country}`
+  const query = seedQuery(seed)
   const business = await searchGaragePlace({
     query,
     countryCodes: [seed.countryCode],
@@ -54,6 +58,8 @@ async function geocodeSeed(seed, refresh) {
     refresh,
     businessName: seed.name,
     city: seed.city,
+    street: seed.street || '',
+    district: seed.district || '',
     preferCountryCode: seed.countryCode,
   })
 
@@ -70,7 +76,7 @@ async function geocodeSeed(seed, refresh) {
   }
 
   const town = await townFallback(seed, refresh)
-  if (business.ok && business.businessMatch && town.ok && garageHitNearPoint(business, town)) {
+  if (business.ok && business.businessMatch && business.listingMatch !== false && town.ok && garageHitNearPoint(business, town)) {
     return { geo: { ...business, precision: 'confirmed', cityMatch: true }, fallback: false, mismatch: false }
   }
   if (town.ok) {

@@ -26,6 +26,14 @@ const CITY_NATIVE_ALIASES = {
   koshigaya: ['越谷', '越谷市'],
 }
 const DEALER_NAME_TOKENS = ['centre', 'center', 'zentrum', 'centro', 'studio', 'experience']
+const IGNORABLE_POI_TOKENS = new Set([
+  'gmbh', 'ltd', 'limited', 'inc', 'llc', 'ag', 'sa', 'co', 'kg', 'ug', 'plc',
+  'bv', 'nv', 'ohg', 'gbr', 'ek', 'corp', 'corporation', 'company',
+  'engineering', 'racing', 'specialist', 'specialists', 'service', 'services',
+  'servicezentrum', 'workshop', 'motorsport', 'motorsports', 'pre', 'owned',
+  'show', 'room', 'showroom', 'sales', 'used', 'cars', 'car', 'auto', 'autos',
+  'automobile', 'automobiles', 'garage', 'tuning', 'parts',
+])
 const CITY_MATCH_KM = 25
 
 function normalizeText(value) {
@@ -49,13 +57,14 @@ function businessTokens(name) {
 }
 
 function poiNameText(hit) {
-  return normalizeText([
+  const parts = [
     hit?.name,
     hit?.address?.shop,
     hit?.address?.amenity,
     hit?.address?.craft,
     hit?.address?.office,
-  ].filter(Boolean).join(' '))
+  ].filter(Boolean)
+  return normalizeText([...new Set(parts)].join(' '))
 }
 
 function cityTokenSet(city) {
@@ -125,11 +134,56 @@ export function garageHitNearPoint(hit, point, maxKm = CITY_MATCH_KM) {
   return haversineKm({ lat, lon }, point) <= maxKm
 }
 
+function leftoverNameTokens(tokens, businessName, city) {
+  const expectedTokens = new Set(normalizeText(businessName).split(' ').filter(Boolean))
+  const cityTokens = cityTokenSet(city)
+  return tokens.filter((token) => (
+    token
+    && token.length >= 2
+    && !expectedTokens.has(token)
+    && !cityTokens.has(token)
+    && !GENERIC_BUSINESS_TOKENS.has(token)
+    && !DEALER_NAME_TOKENS.includes(token)
+    && !IGNORABLE_POI_TOKENS.has(token)
+  ))
+}
+
+function extraBranchTokens(poi, businessName, city) {
+  const expected = normalizeText(businessName)
+  const index = poi.indexOf(expected)
+  if (index >= 0) {
+    const after = poi.slice(index + expected.length).trim()
+    return after ? leftoverNameTokens(after.split(' '), businessName, city) : []
+  }
+  return leftoverNameTokens(poi.split(' '), businessName, city)
+}
+
+export function garageHitMatchesListingPlace(hit, expected = {}) {
+  const street = normalizeText(expected.street)
+  const district = normalizeText(expected.district)
+  if (!street && !district) return true
+  const hay = normalizeText([
+    hit?.display_name,
+    hit?.name,
+    hit?.address?.road,
+    hit?.address?.street,
+    hit?.address?.suburb,
+    hit?.address?.city_district,
+    hit?.address?.quarter,
+    hit?.address?.neighbourhood,
+    hit?.address?.borough,
+  ].filter(Boolean).join(' '))
+  if (street && hay.includes(street)) return true
+  if (district && hay.includes(district)) return true
+  return false
+}
+
 export function garageHitMatchesBusiness(hit, businessName, city = '') {
   const expected = normalizeText(businessName)
   if (!expected) return false
   const poi = poiNameText(hit)
   if (!poi) return false
+  if (extraBranchTokens(poi, businessName, city).length) return false
   if (poi.includes(expected)) return true
   if (expected.includes('porsche') && !poi.includes('porsche')) return false
 
@@ -161,6 +215,10 @@ function garageHitScore(hit, expected) {
   if (prefer && code === prefer) score += 5
   if (expected?.city && garageHitMatchesCity(hit, expected.city)) score += 8
   else if (expected?.city) score -= 6
+  if (expected?.street || expected?.district) {
+    if (garageHitMatchesListingPlace(hit, expected)) score += 10
+    else score -= 8
+  }
   return score
 }
 
@@ -171,8 +229,11 @@ export function pickGarageNominatimHit(hits, expected) {
     const businessHits = list.filter((hit) => (
       garageHitMatchesBusiness(hit, expected.businessName, expected.city) && !isTownCentroidHit(hit)
     ))
-    if (businessHits.length) {
-      return [...businessHits].sort((a, b) => garageHitScore(b, expected) - garageHitScore(a, expected))[0]
+    const listingHits = (expected.street || expected.district)
+      ? businessHits.filter((hit) => garageHitMatchesListingPlace(hit, expected))
+      : businessHits
+    if (listingHits.length) {
+      return [...listingHits].sort((a, b) => garageHitScore(b, expected) - garageHitScore(a, expected))[0]
     }
     const townHits = list.filter((hit) => isTownCentroidHit(hit))
     if (townHits.length) {
@@ -180,7 +241,15 @@ export function pickGarageNominatimHit(hits, expected) {
     }
     return null
   }
-  return [...list].sort((a, b) => garageHitScore(b, expected) - garageHitScore(a, expected))[0]
+  const townHits = list.filter((hit) => isTownCentroidHit(hit) && (!expected?.city || garageHitMatchesCity(hit, expected.city)))
+  if (townHits.length) {
+    return [...townHits].sort((a, b) => garageHitScore(b, expected) - garageHitScore(a, expected))[0]
+  }
+  const cityTownHits = list.filter((hit) => isTownCentroidHit(hit))
+  if (cityTownHits.length) {
+    return [...cityTownHits].sort((a, b) => garageHitScore(b, expected) - garageHitScore(a, expected))[0]
+  }
+  return null
 }
 
 export function isTownCentroidHit(hit) {
@@ -218,6 +287,9 @@ export function photonFeatureToHit(feature) {
       country,
       country_code: countryCode,
       city,
+      street: props.street || '',
+      road: props.street || '',
+      suburb: props.district || props.locality || '',
       shop: osmKey === 'shop' ? name : undefined,
       amenity: osmKey === 'amenity' ? name : undefined,
       craft: osmKey === 'craft' ? name : undefined,
@@ -325,6 +397,7 @@ function placeFromHits(hits, source, expected, query) {
     }
   }
   const cityMatch = garageHitMatchesCity(picked, expected.city)
+  const listingMatch = garageHitMatchesListingPlace(picked, expected)
   const businessMatch = Boolean(
     expected.businessName
     && garageHitMatchesBusiness(picked, expected.businessName, expected.city)
@@ -341,9 +414,10 @@ function placeFromHits(hits, source, expected, query) {
     countryCode: String(picked.address?.country_code || '').toLowerCase(),
     osmType: picked.osm_type || '',
     osmId: picked.osm_id ?? null,
-    precision: businessMatch && cityMatch ? 'confirmed' : 'city-only',
+    precision: businessMatch && cityMatch && listingMatch ? 'confirmed' : 'city-only',
     businessMatch: Boolean(businessMatch),
     cityMatch: Boolean(cityMatch),
+    listingMatch: Boolean(listingMatch),
   }
 }
 
@@ -360,6 +434,8 @@ export async function searchGaragePlace({
   limit = 8,
   businessName = '',
   city = '',
+  street = '',
+  district = '',
   preferCountryCode = '',
 }) {
   const trimmed = String(query || '').trim()
@@ -374,7 +450,7 @@ export async function searchGaragePlace({
   const key = searchCacheKey(trimmed, countryCodes)
   if (!refresh && cache[key]) return cache[key]
 
-  const expected = { countryCodes, countryNames, businessName, city, preferCountryCode }
+  const expected = { countryCodes, countryNames, businessName, city, street, district, preferCountryCode }
   const nominatim = await nominatimSearch(trimmed, countryCodes, limit)
   const nominatimPlace = nominatim ? placeFromHits(nominatim.hits, nominatim.source, expected, trimmed) : null
   const nominatimReady = businessName
@@ -389,8 +465,29 @@ export async function searchGaragePlace({
   if (nominatim) {
     process.stderr.write(`Nominatim had no confirmed garage hit for ${trimmed}; falling back to Photon.\n`)
   }
-  const photon = await photonSearch(trimmed, countryCodes, limit)
-  const photonPlace = placeFromHits(photon.hits, photon.source, expected, trimmed)
+  let photonPlace = null
+  try {
+    const photon = await photonSearch(trimmed, countryCodes, limit)
+    photonPlace = placeFromHits(photon.hits, photon.source, expected, trimmed)
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error)
+    process.stderr.write(`Photon unavailable (${message}); keeping the Nominatim result for ${trimmed}.\n`)
+    if (nominatimPlace) {
+      cache[key] = nominatimPlace
+      if (path) await writeJson(path, cache)
+      return nominatimPlace
+    }
+    const miss = {
+      ok: false,
+      query: trimmed,
+      source: 'photon',
+      reason: message,
+      countryMismatch: false,
+    }
+    cache[key] = miss
+    if (path) await writeJson(path, cache)
+    return miss
+  }
   const place = isConfirmedPlace(photonPlace)
     ? photonPlace
     : (photonPlace.ok ? photonPlace : (nominatimPlace?.ok ? nominatimPlace : (photonPlace || nominatimPlace)))

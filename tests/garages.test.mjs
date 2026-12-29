@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { pickGarageNominatimHit, garageHitMatchesBusiness, garageHitMatchesCity, garageHitNearPoint, photonFeatureToHit } from '../scripts/sources/garage-nominatim.mjs'
+import { pickGarageNominatimHit, garageHitMatchesBusiness, garageHitMatchesCity, garageHitMatchesListingPlace, garageHitNearPoint, photonFeatureToHit } from '../scripts/sources/garage-nominatim.mjs'
 import { pickNominatimHit } from '../scripts/sources/nominatim.mjs'
 import { garagesInArea } from '../src/data/area.ts'
 import { applyGarageFilters, isGarageInView, uniqueGarageCountries } from '../src/data/garageFilters.ts'
@@ -209,9 +209,185 @@ test('garage city match accepts Lisboa and rejects a same-name hit in another to
     display_name: 'Centre Porsche Genève, Impasse Colombelle, Le Grand-Saconnex, Switzerland',
     name: 'Centre Porsche Genève',
   }, 'Centre Porsche Genève and Porsche Classic Centre', 'Le Grand-Saconnex'), true)
+  assert.equal(garageHitMatchesBusiness({
+    display_name: 'Porsche Zentrum Berlin-Adlershof, Eisenhutweg, Berlin, Germany',
+    name: 'Porsche Zentrum Berlin-Adlershof',
+  }, 'Porsche Zentrum Berlin', 'Berlin'), false)
+  assert.equal(garageHitMatchesBusiness({
+    display_name: '9FF engineering GmbH, Rüdigerstraße, Dortmund, Germany',
+    name: '9FF engineering GmbH',
+  }, '9FF', 'Dortmund'), true)
+  assert.equal(garageHitMatchesBusiness({
+    display_name: 'EARLY 911S e. K., Wuppertal, Germany',
+    name: 'EARLY 911S e. K.',
+  }, 'Early 911s', 'Wuppertal'), true)
+  assert.equal(garageHitMatchesBusiness({
+    display_name: 'Manthey Racing, Gottlieb-Daimler-Straße, Meuspath, Germany',
+    name: 'Manthey Racing',
+  }, 'Manthey', 'Meuspath'), true)
+  assert.equal(garageHitMatchesBusiness({
+    display_name: 'Ninemeister Porsche Specialists, Chesford Grange, Warrington, United Kingdom',
+    name: 'Ninemeister Porsche Specialists',
+  }, 'Ninemeister', 'Warrington'), true)
+  assert.equal(garageHitMatchesBusiness({
+    display_name: 'Porsche Beverly Hills Pre-Owned Show Room, Santa Monica Boulevard, Los Angeles, United States',
+    name: 'Porsche Beverly Hills Pre-Owned Show Room',
+  }, 'Porsche Beverly Hills', 'Los Angeles'), true)
+  assert.equal(garageHitMatchesBusiness({
+    display_name: 'Porsche Service Centre, Al Quoz Industrial Area 3, Dubai, United Arab Emirates',
+    name: 'Porsche Service Centre',
+  }, 'Porsche Centre Dubai', 'Dubai'), true)
+  assert.equal(garageHitMatchesBusiness({
+    display_name: 'MAHAG Porsche-Zentrum München, Schleibingerstraße, Munich, Germany',
+    name: 'MAHAG Porsche-Zentrum München',
+  }, 'Porsche Zentrum München', 'München'), true)
+  assert.equal(garageHitMatchesBusiness({
+    display_name: 'Porsche Zentrum München Süd, Drygalski-Allee, Munich, Germany',
+    name: 'Porsche Zentrum München Süd',
+  }, 'Porsche Zentrum München', 'München'), false)
+  assert.equal(garageHitMatchesBusiness({
+    display_name: 'Porsche Zentrum Olympiapark, Triebstraße, Munich, Germany',
+    name: 'Porsche Zentrum Olympiapark',
+  }, 'Porsche Zentrum München', 'München'), false)
+  assert.equal(garageHitMatchesListingPlace({
+    display_name: 'Porsche Zentrum Berlin, Eisenhutweg, Johannisthal, Berlin, Germany',
+    address: { road: 'Eisenhutweg', suburb: 'Johannisthal', city: 'Berlin' },
+  }, { street: 'Franklinstraße', district: 'Charlottenburg' }), false)
+  assert.equal(garageHitMatchesListingPlace({
+    display_name: 'Porsche Zentrum Berlin, Franklinstraße, Charlottenburg, Berlin, Germany',
+    address: { road: 'Franklinstraße', suburb: 'Charlottenburg', city: 'Berlin' },
+  }, { street: 'Franklinstraße', district: 'Charlottenburg' }), true)
   assert.equal(garageHitNearPoint({ lat: 48.8566, lon: 2.3522 }, { lat: 48.8534, lon: 2.3488 }), true)
   assert.equal(garageHitNearPoint({ lat: 48.8566, lon: 2.3522 }, { lat: 45.764, lon: 4.8357 }), false)
   assert.equal(garageHitNearPoint({ lat: 51.81, lon: -0.70 }, { lat: 53.9544241, lon: -1.2365961 }), false)
+})
+
+test('garage picker prefers Franklinstraße over the Adlershof Berlin branch', () => {
+  const adlershof = {
+    display_name: 'Porsche Zentrum Berlin, Eisenhutweg, Johannisthal, Berlin, Germany',
+    name: 'Porsche Zentrum Berlin',
+    class: 'shop',
+    type: 'car',
+    addresstype: 'shop',
+    importance: 0.6,
+    lat: '52.4278502',
+    lon: '13.5188795',
+    address: { country: 'Germany', country_code: 'de', city: 'Berlin', road: 'Eisenhutweg', suburb: 'Johannisthal', shop: 'Porsche Zentrum Berlin' },
+  }
+  const charlottenburg = {
+    display_name: 'Porsche Zentrum Berlin, Franklinstraße, Charlottenburg, Berlin, Germany',
+    name: 'Porsche Zentrum Berlin',
+    class: 'shop',
+    type: 'car',
+    addresstype: 'shop',
+    importance: 0.4,
+    lat: '52.5167',
+    lon: '13.3230',
+    address: { country: 'Germany', country_code: 'de', city: 'Berlin', road: 'Franklinstraße', suburb: 'Charlottenburg', shop: 'Porsche Zentrum Berlin' },
+  }
+  const berlinTown = {
+    display_name: 'Berlin, Germany',
+    name: 'Berlin',
+    class: 'place',
+    type: 'city',
+    addresstype: 'city',
+    importance: 0.8,
+    lat: '52.517',
+    lon: '13.389',
+    address: { country: 'Germany', country_code: 'de', city: 'Berlin' },
+  }
+  const expected = {
+    countryCodes: ['de'],
+    countryNames: ['Germany', 'Deutschland'],
+    businessName: 'Porsche Zentrum Berlin',
+    city: 'Berlin',
+    street: 'Franklinstraße',
+    district: 'Charlottenburg',
+    preferCountryCode: 'de',
+  }
+  assert.equal(pickGarageNominatimHit([adlershof, charlottenburg], expected).address.road, 'Franklinstraße')
+  assert.equal(pickGarageNominatimHit([adlershof, berlinTown], expected).name, 'Berlin')
+})
+
+test('garage picker prefers Porsche Zentrum München over Olympiapark', () => {
+  const olympiapark = {
+    display_name: 'Porsche Zentrum Olympiapark, Triebstraße, Munich, Germany',
+    name: 'Porsche Zentrum Olympiapark',
+    class: 'shop',
+    type: 'car',
+    addresstype: 'shop',
+    importance: 0.7,
+    lat: '48.1875439',
+    lon: '11.5357867',
+    address: { country: 'Germany', country_code: 'de', city: 'Munich', shop: 'Porsche Zentrum Olympiapark' },
+  }
+  const mahag = {
+    display_name: 'MAHAG Porsche-Zentrum München, Schleibingerstraße, Munich, Germany',
+    name: 'MAHAG Porsche-Zentrum München',
+    class: 'shop',
+    type: 'car',
+    addresstype: 'shop',
+    importance: 0.4,
+    lat: '48.129325',
+    lon: '11.591236',
+    address: { country: 'Germany', country_code: 'de', city: 'Munich', shop: 'MAHAG Porsche-Zentrum München' },
+  }
+  const munchenTown = {
+    display_name: 'München, Germany',
+    name: 'München',
+    class: 'place',
+    type: 'city',
+    addresstype: 'city',
+    importance: 0.8,
+    lat: '48.137',
+    lon: '11.575',
+    address: { country: 'Germany', country_code: 'de', city: 'München' },
+  }
+  const expected = {
+    countryCodes: ['de'],
+    countryNames: ['Germany', 'Deutschland'],
+    businessName: 'Porsche Zentrum München',
+    city: 'München',
+    street: 'Schleibingerstraße',
+    preferCountryCode: 'de',
+  }
+  assert.equal(pickGarageNominatimHit([olympiapark, mahag], expected).name, 'MAHAG Porsche-Zentrum München')
+  assert.equal(pickGarageNominatimHit([olympiapark, munchenTown], expected).name, 'München')
+  assert.equal(garageHitMatchesListingPlace(olympiapark, expected), false)
+  assert.equal(garageHitMatchesListingPlace(mahag, expected), true)
+})
+
+test('town fallback prefers the town locator over an unrelated business', () => {
+  const shop = {
+    display_name: 'Corner Shop, Long Marston, Hertfordshire, United Kingdom',
+    name: 'Corner Shop',
+    class: 'shop',
+    type: 'convenience',
+    addresstype: 'shop',
+    importance: 0.7,
+    lat: '51.830',
+    lon: '-0.700',
+    address: { country: 'United Kingdom', country_code: 'gb', village: 'Long Marston', shop: 'Corner Shop' },
+  }
+  const town = {
+    display_name: 'Long Marston, Hertfordshire, United Kingdom',
+    name: 'Long Marston',
+    class: 'place',
+    type: 'village',
+    addresstype: 'village',
+    importance: 0.4,
+    lat: '51.8320612',
+    lon: '-0.6979292',
+    address: { country: 'United Kingdom', country_code: 'gb', village: 'Long Marston' },
+  }
+  const picked = pickGarageNominatimHit([shop, town], {
+    countryCodes: ['gb'],
+    countryNames: ['United Kingdom', 'UK'],
+    businessName: '',
+    city: 'Long Marston',
+    preferCountryCode: 'gb',
+  })
+  assert.equal(picked.name, 'Long Marston')
 })
 
 test('garage picker does not pin Sydney South to Willoughby', () => {
