@@ -29,16 +29,32 @@ async function readFirstJson(store, keys) {
   return null
 }
 
-async function loadRoadSources(store) {
-  const [rawRoads, lines, points, report, notes, navigation] = await Promise.all([
+async function loadCoreRoadSources(store) {
+  const [rawRoads, lines, points, report, notes] = await Promise.all([
     readFirstJson(store, ['roads/core.json', 'roads.core.json']),
     readFirstJson(store, ['roads/lines.geojson', 'roads.geojson']),
     readFirstJson(store, ['roads/points.geojson', 'roads.points.geojson']),
     readFirstJson(store, ['roads/report.json', 'roads-report.json']),
     readFirstJson(store, ['roads/notes.json', 'roads.notes.json']),
-    readFirstJson(store, ['roads/navigation.json']),
   ])
-  return { rawRoads, lines, points, report, notes, navigation }
+  return { rawRoads, lines, points, report, notes }
+}
+
+async function loadStoredNavigation(store) {
+  try {
+    return await readFirstJson(store, ['roads/navigation.json'])
+  } catch {
+    // A truncated or hand-broken navigation file must not take down the road list.
+    return null
+  }
+}
+
+async function loadRoadSources(store) {
+  const [core, navigation] = await Promise.all([
+    loadCoreRoadSources(store),
+    loadStoredNavigation(store),
+  ])
+  return { ...core, navigation }
 }
 
 function mapsUrlHasVia(url, point) {
@@ -49,14 +65,6 @@ function mapsUrlHasVia(url, point) {
   } catch {
     return false
   }
-}
-
-function gpxHasPoint(gpx, point) {
-  if (typeof gpx !== 'string' || !point) return false
-  const lat = String(point.lat)
-  const lon = String(point.lon)
-  const tags = gpx.match(/<(?:trkpt|rtept|wpt)\b[^>]*>/g) || []
-  return tags.some((tag) => tag.includes(`lat="${lat}"`) && tag.includes(`lon="${lon}"`))
 }
 
 function mapsUrlWaypoints(url) {
@@ -78,6 +86,41 @@ function mapsUrlHasExtraVia(url, via) {
   return mapsUrlWaypoints(url).some((waypoint) => !allowed.has(waypoint))
 }
 
+function mapsUrlParam(url, name) {
+  if (!url) return ''
+  try {
+    return new URL(url).searchParams.get(name) || ''
+  } catch {
+    return ''
+  }
+}
+
+function coordKey(point) {
+  return point ? `${point.lat},${point.lon}` : ''
+}
+
+function mapsUrlMatchesEnds(url, start, end) {
+  if (!start || !end) return !url
+  return mapsUrlParam(url, 'origin') === coordKey(start)
+    && mapsUrlParam(url, 'destination') === coordKey(end)
+}
+
+function gpxPointKeys(gpx) {
+  if (typeof gpx !== 'string') return []
+  const tags = gpx.match(/<(?:trkpt|rtept|wpt)\b[^>]*>/g) || []
+  return tags.map((tag) => {
+    const lat = /\blat="([^"]+)"/.exec(tag)?.[1]
+    const lon = /\blon="([^"]+)"/.exec(tag)?.[1]
+    return lat && lon ? `${lat},${lon}` : ''
+  }).filter(Boolean)
+}
+
+function unmappedGpxMatchesWaypoints(gpx, start, via, end) {
+  const required = [start, ...(via || []), end].filter(Boolean).map(coordKey)
+  const points = gpxPointKeys(gpx)
+  return points.length === required.length && required.every((point, index) => points[index] === point)
+}
+
 function lineGeometryById(lines) {
   const geometryById = new Map()
   for (const feature of lines?.features || []) {
@@ -97,14 +140,15 @@ function storedNavigationIsStale(stored, rawRoads, lines) {
     if (!nav) return true
     if (typeof nav.gpx !== 'string' || !nav.gpx.trim()) return true
     const { start, via, end } = roadWaypoints(road)
+    if (!mapsUrlMatchesEnds(nav.mapsUrl, start, end)) return true
+    if (!mapsUrlMatchesEnds(nav.mapsUrlMobile, start, end)) return true
     if (via.some((point) => !mapsUrlHasVia(nav.mapsUrl, point))) return true
     if (mapsUrlHasExtraVia(nav.mapsUrl, via)) return true
-    if (mobileSafeVias(via).some((point) => !mapsUrlHasVia(nav.mapsUrlMobile, point))) return true
+    const mobileVia = mobileSafeVias(via)
+    if (mobileVia.some((point) => !mapsUrlHasVia(nav.mapsUrlMobile, point))) return true
+    if (mapsUrlHasExtraVia(nav.mapsUrlMobile, mobileVia)) return true
     if (mapsUrlWaypointCount(nav.mapsUrlMobile) > MAPS_MOBILE_WAYPOINT_MAX) return true
-    if (!road?.mapped) {
-      const required = [start, ...via, end].filter(Boolean)
-      if (required.some((point) => !gpxHasPoint(nav.gpx, point))) return true
-    }
+    if (!road?.mapped && !unmappedGpxMatchesWaypoints(nav.gpx, start, via, end)) return true
     if (road?.mapped) {
       const expected = buildRoadGpx(road, geometryById.get(String(road?.id || '')))
       if (!expected || nav.gpx !== expected.gpx) return true
@@ -211,7 +255,7 @@ export function createRoadsHandler(options = {}) {
 
     try {
       if (url.pathname === '/api/roads/dataset') {
-        const sources = await loadRoadSources(store)
+        const sources = await loadCoreRoadSources(store)
         if (!Array.isArray(sources.rawRoads)) {
           sendJson(res, 200, {
             roads: [],

@@ -6,8 +6,8 @@ export type RoadListKind = 'top100' | 'justMissed'
 
 export type RoadPoint = {
   name: string | null
-  lat: number
-  lon: number
+  lat: number | null
+  lon: number | null
 }
 
 export type RoadSeasons = Record<RoadSeason, RoadSeasonFlag | null>

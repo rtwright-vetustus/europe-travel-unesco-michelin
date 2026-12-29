@@ -117,8 +117,16 @@ export function roadLineCollection(
     const coordinates = (road.routePoints ?? [])
       .filter((point) => Number.isFinite(point.lat) && Number.isFinite(point.lon))
       .map((point) => [point.lon, point.lat])
-    if (coordinates.length < 2 && road.start && road.end) {
-      coordinates.push([road.start.lon, road.start.lat], [road.end.lon, road.end.lat])
+    if (
+      coordinates.length < 2 &&
+      road.start &&
+      road.end &&
+      Number.isFinite(road.start.lat) &&
+      Number.isFinite(road.start.lon) &&
+      Number.isFinite(road.end.lat) &&
+      Number.isFinite(road.end.lon)
+    ) {
+      coordinates.push([road.start.lon as number, road.start.lat as number], [road.end.lon as number, road.end.lat as number])
     }
     if (coordinates.length < 2) continue
     features.push({
@@ -161,7 +169,7 @@ export function roadPointCollection(
   for (const road of roads) {
     if (seen.has(road.id)) continue
     const pushPoint = (
-      point: { lat: number; lon: number; name?: string | null } | null | undefined,
+      point: { lat: number | null; lon: number | null; name?: string | null } | null | undefined,
       kind: string,
     ) => {
       if (!point || !Number.isFinite(point.lat) || !Number.isFinite(point.lon)) return
@@ -173,7 +181,7 @@ export function roadPointCollection(
           kind,
           selected: road.id === selectedId ? 1 : 0,
         },
-        geometry: { type: 'Point', coordinates: [point.lon, point.lat] },
+        geometry: { type: 'Point', coordinates: [point.lon as number, point.lat as number] },
       })
     }
     pushPoint(road.start, 'start')

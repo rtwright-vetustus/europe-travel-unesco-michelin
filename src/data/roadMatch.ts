@@ -49,10 +49,10 @@ export function roadDirectionsUrl(
   road: Pick<Road, 'start' | 'end' | 'via' | 'startName' | 'endName' | 'country'>,
   { mobile = false }: { mobile?: boolean } = {},
 ): string | null {
-  const origin = road.start
+  const origin = road.start && Number.isFinite(road.start.lat) && Number.isFinite(road.start.lon)
     ? `${road.start.lat},${road.start.lon}`
     : [road.startName, road.country].filter(Boolean).join(', ')
-  const destination = road.end
+  const destination = road.end && Number.isFinite(road.end.lat) && Number.isFinite(road.end.lon)
     ? `${road.end.lat},${road.end.lon}`
     : [road.endName, road.country].filter(Boolean).join(', ')
   if (!origin || !destination) return null

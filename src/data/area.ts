@@ -127,9 +127,9 @@ export function parksInArea(parks: Park[], area: Area) {
 
 export function roadMatchPoints(road: Pick<Road, 'start' | 'end' | 'via' | 'routePoints'>): Point[] {
   const points: Point[] = []
-  const push = (point: { lat: number; lon: number } | null | undefined) => {
+  const push = (point: { lat: number | null; lon: number | null } | null | undefined) => {
     if (!point || !Number.isFinite(point.lat) || !Number.isFinite(point.lon)) return
-    points.push({ lat: point.lat, lon: point.lon })
+    points.push({ lat: point.lat as number, lon: point.lon as number })
   }
   push(road.start)
   push(road.end)

@@ -857,10 +857,10 @@ export default function App() {
               : selectedRoad?.start
                 ? selectedRoad.start
                 : null
-    if (point) {
+    if (point && Number.isFinite(point.lat) && Number.isFinite(point.lon)) {
       setArea({
-        lat: point.lat,
-        lon: point.lon,
+        lat: point.lat as number,
+        lon: point.lon as number,
         km: 50,
         name:
           selected?.name ||
@@ -1297,6 +1297,9 @@ export default function App() {
                       ? roadUnavailableMessage
                       : `This ${isParks ? 'park' : isRoads ? 'road' : 'site'} is unavailable.`}
                 </p>
+              )}
+              {isRoads && gpxDownloadFailed && !busy && !roadsRestricted && (
+                <p className="notice" role="status">Could not download the GPX file.</p>
               )}
             </> : isSites ? (
               <SiteDetail

@@ -239,12 +239,8 @@ const sections = [
 
 
 function roadTripPoint(road: Road) {
-  return road.representative
-    ?? road.start
-    ?? road.end
-    ?? road.via?.[0]
-    ?? road.routePoints?.[0]
-    ?? undefined
+  const candidates = [road.representative, road.start, road.end, ...(road.via ?? []), ...(road.routePoints ?? [])]
+  return candidates.find((point) => point && Number.isFinite(point.lat) && Number.isFinite(point.lon)) ?? undefined
 }
 
 function roadTripStop(
@@ -264,7 +260,9 @@ function roadTripStop(
     name: road.name,
     kind: 'Road',
     url: roadTripMapsUrl(road, { mobile, navigation: served }) || '',
-    ...(point ? { point: { lat: point.lat, lon: point.lon } } : {}),
+    ...(point && Number.isFinite(point.lat) && Number.isFinite(point.lon)
+      ? { point: { lat: point.lat as number, lon: point.lon as number } }
+      : {}),
   }
 }
 

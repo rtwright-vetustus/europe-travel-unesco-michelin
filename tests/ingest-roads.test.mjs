@@ -1,5 +1,11 @@
 import assert from 'node:assert/strict'
+import { mkdtemp, writeFile } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import test from 'node:test'
+import { ingestRoad } from '../scripts/ingest-roads.mjs'
+import { buildNavigationAsset, buildRoadGpx } from '../scripts/roads-navigation.mjs'
+import { roadDirectionsUrl } from '../src/data/roadMatch.ts'
 import {
   countrySearchSpec,
   kmMismatch,
@@ -10,7 +16,7 @@ import {
   slugifyRoadName,
   splitCountries,
 } from '../scripts/roads-parse.mjs'
-import { namedPassVia, routePlanForRoad } from '../scripts/roads-route-config.mjs'
+import { namedPassVia, placeQueryOverride, routePlanForRoad } from '../scripts/roads-route-config.mjs'
 import { toAppNotes, toAppRoad, toAppRoads } from '../scripts/roads-app-shape.mjs'
 import { pickNominatimHit } from '../scripts/sources/nominatim.mjs'
 
@@ -187,4 +193,176 @@ test('ingest records convert to the app road and notes shape', () => {
     type: 'FeatureCollection',
     features: [{ properties: { id: 'susten-pass' }, geometry: { type: 'LineString', coordinates: [[8.2, 46.7], [8.6, 46.7]] } }],
   })[0].routePoints.length, 2)
+})
+
+function searchCacheKey(query, countryCodes) {
+  const codes = [...countryCodes].map((code) => String(code).toLowerCase()).sort().join(',')
+  return `${query.trim().toLowerCase()}|${codes}`
+}
+
+function geocodeQueriesForStop(place, road, role) {
+  const spec = road.searchCountries
+  const countryNames = [...spec.queryNames]
+  if (role === 'end' && countryNames.length > 1) countryNames.reverse()
+  const queries = []
+  for (const countryName of countryNames) {
+    const override = placeQueryOverride(place, countryName)
+    if (override) queries.push(override)
+    queries.push([place, road.region, countryName].map((part) => String(part || '').trim()).filter(Boolean).join(', '))
+    queries.push([place, countryName].map((part) => String(part || '').trim()).filter(Boolean).join(', '))
+  }
+  return [...new Set(queries)]
+}
+
+async function writeGeocodeCache(cacheDir, road, results) {
+  const cache = {}
+  const names = [road.startName, ...(road.viaNames || []), road.endName].filter(Boolean)
+  for (const [index, place] of names.entries()) {
+    const role = index === 0 ? 'start' : index === names.length - 1 ? 'end' : 'via'
+    const result = results[place]
+    for (const query of geocodeQueriesForStop(place, road, role)) {
+      cache[searchCacheKey(query, road.searchCountries.iso2)] = result.ok
+        ? { ...result, query }
+        : { ok: false, query, reason: 'no Nominatim hits', candidates: [] }
+    }
+  }
+  await writeFile(join(cacheDir, 'nominatim-search.json'), JSON.stringify(cache))
+}
+
+test('a failed stop geocode keeps the named start, via, and end', async () => {
+  const road = {
+    id: 'susten-pass',
+    rank: 1,
+    name: 'Susten Pass',
+    country: 'Switzerland',
+    countries: ['Switzerland'],
+    searchCountries: countrySearchSpec('Switzerland'),
+    region: 'Alps (central)',
+    startEnd: 'Innertkirchen → Wassen',
+    startName: 'Innertkirchen',
+    endName: 'Wassen',
+    viaNames: ['Susten Pass'],
+    loop: false,
+    km: 46,
+  }
+  const cacheDir = await mkdtemp(join(tmpdir(), 'roads-geocode-'))
+  await writeGeocodeCache(cacheDir, road, {
+    Innertkirchen: {
+      ok: true,
+      lat: 46.7053798,
+      lon: 8.2286304,
+      displayName: 'Innertkirchen, Switzerland',
+      country: 'Switzerland',
+      countryCode: 'ch',
+    },
+    'Susten Pass': { ok: false },
+    Wassen: {
+      ok: true,
+      lat: 46.7068488,
+      lon: 8.5995804,
+      displayName: 'Wassen, Switzerland',
+      country: 'Switzerland',
+      countryCode: 'ch',
+    },
+  })
+
+  const viaMiss = await ingestRoad(road, cacheDir)
+  assert.equal(viaMiss.record.start.name, 'Innertkirchen')
+  assert.equal(viaMiss.record.start.lat, 46.7053798)
+  assert.equal(viaMiss.record.vias.length, 1)
+  assert.equal(viaMiss.record.vias[0].name, 'Susten Pass')
+  assert.equal(viaMiss.record.vias[0].lat, null)
+  assert.equal(viaMiss.record.end.name, 'Wassen')
+  assert.equal(viaMiss.record.end.lat, 46.7068488)
+  assert.equal(viaMiss.record.mapped, false)
+  assert.deepEqual(viaMiss.record.stops.map((stop) => stop.name), ['Innertkirchen', 'Susten Pass', 'Wassen'])
+
+  await writeGeocodeCache(cacheDir, road, {
+    Innertkirchen: {
+      ok: true,
+      lat: 46.7053798,
+      lon: 8.2286304,
+      displayName: 'Innertkirchen, Switzerland',
+      country: 'Switzerland',
+      countryCode: 'ch',
+    },
+    'Susten Pass': {
+      ok: true,
+      lat: 46.7291199,
+      lon: 8.4465197,
+      displayName: 'Susten Pass, Switzerland',
+      country: 'Switzerland',
+      countryCode: 'ch',
+    },
+    Wassen: { ok: false },
+  })
+  const endMiss = await ingestRoad(road, cacheDir)
+  assert.equal(endMiss.record.start.name, 'Innertkirchen')
+  assert.equal(endMiss.record.vias[0].name, 'Susten Pass')
+  assert.equal(endMiss.record.vias[0].lat, 46.7291199)
+  assert.equal(endMiss.record.end.name, 'Wassen')
+  assert.equal(endMiss.record.end.lat, null)
+  assert.notEqual(endMiss.record.end.name, 'Susten Pass')
+
+  const viaMissApp = toAppRoad(viaMiss.record)
+  assert.equal(viaMissApp.startName, 'Innertkirchen')
+  assert.equal(viaMissApp.endName, 'Wassen')
+  assert.deepEqual(viaMissApp.viaNames, ['Susten Pass'])
+  assert.equal(viaMissApp.start.lat, 46.7053798)
+  assert.equal(viaMissApp.via[0].name, 'Susten Pass')
+  assert.equal(viaMissApp.via[0].lat, null)
+  assert.equal(viaMissApp.via[0].lon, null)
+  assert.notEqual(viaMissApp.via[0].lat, 0)
+  assert.notEqual(viaMissApp.via[0].lon, 0)
+  assert.equal(viaMissApp.end.lat, 46.7068488)
+  const viaMissNav = buildNavigationAsset([viaMissApp], { type: 'FeatureCollection', features: [] })
+  assert.doesNotMatch(JSON.stringify(viaMissNav), /(?:^|[^\d.])0,0(?:[^\d.]|$)/)
+  assert.doesNotMatch(viaMissNav.roads[0].mapsUrl || '', /origin=0(?:%2C|,)0/)
+  assert.doesNotMatch(viaMissNav.roads[0].gpx || '', /lat="0" lon="0"/)
+  assert.doesNotMatch(roadDirectionsUrl(viaMissApp) || '', /(?:^|[^\d.])0,0(?:[^\d.]|$)/)
+
+  const endMissApp = toAppRoad(endMiss.record)
+  assert.equal(endMissApp.end.name, 'Wassen')
+  assert.equal(endMissApp.end.lat, null)
+  assert.equal(endMissApp.end.lon, null)
+  assert.notEqual(endMissApp.end.lat, 0)
+  assert.equal(endMissApp.via[0].name, 'Susten Pass')
+  assert.equal(endMissApp.via[0].lat, 46.7291199)
+  const endMissNav = buildNavigationAsset([endMissApp], { type: 'FeatureCollection', features: [] })
+  assert.equal(endMissNav.roads[0].mapsUrl, null)
+  assert.doesNotMatch(endMissNav.roads[0].gpx || '', /lat="0" lon="0"/)
+  assert.match(roadDirectionsUrl(endMissApp) || '', /Wassen/)
+  assert.doesNotMatch(roadDirectionsUrl(endMissApp) || '', /(?:^|[^\d.])0(?:%2C|,)0(?:[^\d.]|$)/)
+
+  await writeGeocodeCache(cacheDir, road, {
+    Innertkirchen: { ok: false },
+    'Susten Pass': {
+      ok: true,
+      lat: 46.7291199,
+      lon: 8.4465197,
+      displayName: 'Susten Pass, Switzerland',
+      country: 'Switzerland',
+      countryCode: 'ch',
+    },
+    Wassen: {
+      ok: true,
+      lat: 46.7068488,
+      lon: 8.5995804,
+      displayName: 'Wassen, Switzerland',
+      country: 'Switzerland',
+      countryCode: 'ch',
+    },
+  })
+  const startMiss = await ingestRoad(road, cacheDir)
+  const startMissApp = toAppRoad(startMiss.record)
+  assert.equal(startMissApp.start.name, 'Innertkirchen')
+  assert.equal(startMissApp.start.lat, null)
+  assert.equal(startMissApp.start.lon, null)
+  assert.notEqual(startMissApp.start.lat, 0)
+  assert.equal(startMissApp.via[0].name, 'Susten Pass')
+  assert.equal(startMissApp.end.name, 'Wassen')
+  const startMissNav = buildNavigationAsset([startMissApp], { type: 'FeatureCollection', features: [] })
+  assert.equal(startMissNav.roads[0].mapsUrl, null)
+  assert.doesNotMatch(startMissNav.roads[0].gpx || '', /lat="0" lon="0"/)
+  assert.equal(buildRoadGpx(startMissApp, null)?.gpx.includes('lat="0"'), false)
 })
