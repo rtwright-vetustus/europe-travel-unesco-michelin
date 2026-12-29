@@ -14,6 +14,7 @@ import {
 } from './roads-parse.mjs'
 import { placeQueryOverride, routePlanForRoad } from './roads-route-config.mjs'
 import { toAppNotes, toAppRoads } from './roads-app-shape.mjs'
+import { buildNavigationAsset } from './roads-navigation.mjs'
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..')
 const refresh = process.argv.includes('--refresh')
@@ -28,6 +29,7 @@ const PRIVATE_FILES = Object.freeze({
   points: 'roads/points.geojson',
   report: 'roads/report.json',
   notes: 'roads/notes.json',
+  navigation: 'roads/navigation.json',
 })
 
 async function fileExists(path) {
@@ -370,6 +372,7 @@ export async function runRoadsIngest() {
   await privateStore.putJson(PRIVATE_FILES.points, { type: 'FeatureCollection', features: pointFeatures })
   await privateStore.putJson(PRIVATE_FILES.report, report)
   await privateStore.putJson(PRIVATE_FILES.notes, notes)
+  await privateStore.putJson(PRIVATE_FILES.navigation, buildNavigationAsset(appRecords, lines))
 
   if (drawnMismatches.length) {
     throw new Error('Ingest wrote a drawn line that still has an unresolved km mismatch.')

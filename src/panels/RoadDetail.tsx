@@ -1,3 +1,4 @@
+import { useEffect, useState } from 'react'
 import { Icon } from '../Icon'
 import {
   formatOpinionScore,
@@ -5,13 +6,23 @@ import {
   roadDirectionsUrl,
   roadSeasonFlagLabel,
 } from '../data/roadMatch'
-import { ROAD_SEASONS, type Road } from '../data/roadTypes'
+import { ROAD_SEASONS, type Road, type RoadNavigation } from '../data/roadTypes'
 
 type Props = {
   road: Road | null
   roads: readonly Road[]
+  navigation?: RoadNavigation | null
+  navigationFailed?: boolean
+  gpxDownloadFailed?: boolean
+  mobile?: boolean
   onClose: () => void
   onSelectRoad: (id: string) => void
+}
+
+function gpxResponseIsFile(response: Response): boolean {
+  if (!response.ok || response.redirected) return false
+  const type = response.headers.get('content-type') || ''
+  return /(?:gpx|xml)/i.test(type)
 }
 
 function listed(value: string | number | null | undefined): string {
@@ -39,7 +50,38 @@ function AdviceText({
   )
 }
 
-export function RoadDetail({ road, roads, onClose, onSelectRoad }: Props) {
+export function RoadDetail({
+  road,
+  roads,
+  navigation = null,
+  navigationFailed = false,
+  gpxDownloadFailed = false,
+  mobile = false,
+  onClose,
+  onSelectRoad,
+}: Props) {
+  const [downloadError, setDownloadError] = useState(
+    gpxDownloadFailed ? 'Could not download the GPX file.' : '',
+  )
+  const [gpxReady, setGpxReady] = useState(false)
+  const gpxHref = road ? `/api/roads/gpx?id=${encodeURIComponent(road.id)}` : ''
+  const gpxKind = navigation?.gpxKind ?? null
+
+  useEffect(() => {
+    if (!road || navigationFailed || !gpxKind) return
+    const controller = new AbortController()
+    fetch(gpxHref, { credentials: 'same-origin', redirect: 'manual', signal: controller.signal })
+      .then((response) => {
+        if (!gpxResponseIsFile(response)) throw new Error('Could not download the GPX file.')
+        setGpxReady(true)
+      })
+      .catch((error: Error) => {
+        if (error.name === 'AbortError') return
+        setDownloadError('Could not download the GPX file.')
+      })
+    return () => controller.abort()
+  }, [road, navigationFailed, gpxKind, gpxHref])
+
   if (!road) {
     return (
       <div className="detail-body">
@@ -48,7 +90,11 @@ export function RoadDetail({ road, roads, onClose, onSelectRoad }: Props) {
     )
   }
 
-  const directions = roadDirectionsUrl(road)
+  const mapsUrl = (mobile ? navigation?.mapsUrlMobile : navigation?.mapsUrl)
+    || roadDirectionsUrl(road, { mobile })
+  const fullMapsUrl = navigation?.mapsUrl || roadDirectionsUrl(road)
+  const mobileMapsUrl = navigation?.mapsUrlMobile || roadDirectionsUrl(road, { mobile: true })
+  const showBothMaps = Boolean(navigation?.mobileSafe || (fullMapsUrl && mobileMapsUrl && fullMapsUrl !== mobileMapsUrl))
   const route = [road.startName, ...(road.viaNames ?? []), road.endName].filter(Boolean).join(' → ')
 
   return (
@@ -82,13 +128,51 @@ export function RoadDetail({ road, roads, onClose, onSelectRoad }: Props) {
           {road.lengthEstimated ? ' (estimate)' : ''}
         </p>
         {road.loop && <p className="meta">This is a loop.</p>}
-        {directions && (
+      </section>
+
+      <section>
+        <h3>Navigation</h3>
+        {mapsUrl ? (
           <p>
-            <a href={directions} target="_blank" rel="noreferrer">
-              Google Maps directions from start to end
+            <a href={mapsUrl} target="_blank" rel="noreferrer">
+              Send to Google Maps
             </a>
           </p>
+        ) : (
+          <p>Google Maps directions are not available for this road.</p>
         )}
+        {showBothMaps && fullMapsUrl && mobileMapsUrl && (
+          <>
+            <p>
+              <a href={fullMapsUrl} target="_blank" rel="noreferrer">
+                Google Maps with every via
+              </a>
+            </p>
+            <p>
+              <a href={mobileMapsUrl} target="_blank" rel="noreferrer">
+                Google Maps for a mobile browser
+              </a>
+            </p>
+            <p className="meta">A mobile browser keeps at most 3 vias. The fuller link keeps every via.</p>
+          </>
+        )}
+        {navigationFailed ? (
+          <p className="notice" role="status">Could not load navigation for this road.</p>
+        ) : gpxKind && gpxReady ? (
+          <p>
+            <a href={gpxHref}>
+              {gpxKind === 'track' ? 'Download GPX track' : 'Download GPX route'}
+            </a>
+          </p>
+        ) : gpxKind && !downloadError ? (
+          <p className="meta">Checking the GPX file…</p>
+        ) : gpxKind ? null : (
+          <p className="meta">No GPX file is stored for this road.</p>
+        )}
+        {gpxKind === 'route' && !navigationFailed && (
+          <p className="meta">This GPX is a sparse route of the named points, not the road line.</p>
+        )}
+        {downloadError && <p className="notice" role="status">{downloadError}</p>}
       </section>
 
       <section>

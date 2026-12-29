@@ -21,8 +21,8 @@ import {
 } from '../data/localFeatures'
 import type { Site } from '../data/types'
 import type { Park } from '../data/loadParks'
-import { roadDirectionsUrl } from '../data/roadMatch'
-import type { Road } from '../data/roadTypes'
+import { roadTripHref, roadTripMapsUrl } from '../data/roadMatch'
+import type { Road, RoadNavigation } from '../data/roadTypes'
 import {
   addStopToTrip,
   removeStopFromTrip,
@@ -48,6 +48,9 @@ type Props = {
   parks: (Park & { distance: number })[]
   archaeology: (ArchaeologySite & { distance: number })[]
   roads: (Road & { distance: number })[]
+  tripRoads?: readonly Road[]
+  navigation?: readonly RoadNavigation[]
+  mobile?: boolean
   localFeatures?: readonly LocalFeature[]
   parkStatus: string
   siteStatus: string
@@ -175,9 +178,23 @@ function Save({ stop, trip }: { stop: Stop; trip: Trip }) {
   </button>
 }
 
-function TripList({ trip }: { trip: Trip }) {
+function TripList({
+  trip,
+  roads = [],
+  navigation = [],
+  mobile = false,
+}: {
+  trip: Trip
+  roads?: readonly Road[]
+  navigation?: readonly RoadNavigation[]
+  mobile?: boolean
+}) {
   const [copy, setCopy] = useState('')
-  const text = trip.stops.map((stop, i) => `${i + 1}. ${stop.name}${stop.city ? `, ${stop.city}` : ''}\n${mapLink(stop)}`).join('\n\n')
+  const hrefFor = (stop: Stop) => {
+    if (stop.kind !== 'Road') return tripMapHref(stop)
+    return roadTripHref(stop, { roads, navigation, mobile }) || tripMapHref(stop)
+  }
+  const text = trip.stops.map((stop, i) => `${i + 1}. ${stop.name}${stop.city ? `, ${stop.city}` : ''}\n${hrefFor(stop)}`).join('\n\n')
   async function copyPlan() {
     try {
       await navigator.clipboard.writeText(text)
@@ -194,7 +211,7 @@ function TripList({ trip }: { trip: Trip }) {
         <div className="stop-copy">
           <small>{index + 1} · {stop.kind}{stop.city && ` · ${stop.city}`}</small>
           <strong>{stop.name}</strong>
-          <a href={mapLink(stop)} target="_blank" rel="noreferrer">Open in Maps</a>
+          <a href={hrefFor(stop)} target="_blank" rel="noreferrer">Open in Maps</a>
         </div>
         {index > 0 && <button aria-label={`Move ${stop.name} up`} onClick={() => {
           const next = [...trip.stops]
@@ -230,15 +247,29 @@ function roadTripPoint(road: Road) {
     ?? undefined
 }
 
-function roadTripStop(road: Road): Stop {
+function roadTripStop(
+  road: Road,
+  {
+    mobile = false,
+    navigation = [],
+  }: {
+    mobile?: boolean
+    navigation?: readonly RoadNavigation[]
+  } = {},
+): Stop {
   const point = roadTripPoint(road)
+  const served = navigation.find((item) => item.id === road.id) ?? null
   return {
     key: `road:${road.id}`,
     name: road.name,
     kind: 'Road',
-    url: road.sourceUrl || roadDirectionsUrl(road) || '',
+    url: roadTripMapsUrl(road, { mobile, navigation: served }) || '',
     ...(point ? { point: { lat: point.lat, lon: point.lon } } : {}),
   }
+}
+
+function tripMapHref(stop: Stop): string {
+  return mapLink(stop)
 }
 
 function localFeatureCategoryLabel(kind: LocalFeature['kind']): string {
@@ -257,6 +288,8 @@ function Overview({
   parks,
   archaeology,
   roads,
+  navigation = [],
+  mobile = false,
   localFeatures = [],
   parkStatus,
   siteStatus,
@@ -663,7 +696,7 @@ function Overview({
         ? `${roads.length} driving ${roads.length === 1 ? 'road' : 'roads'} within ${area.km} km. Distances are to the nearest start, end, via, or sampled route point.`
         : 'No mapped driving roads within this radius. Coverage is limited to Europe. Unmapped roads stay out of this list.')}</p>
       {roads.map((road) => {
-        const stop = roadTripStop(road)
+        const stop = roadTripStop(road, { mobile, navigation })
         return <div className="stop-row" key={road.id}>
           <button className="stop-copy" onClick={() => onRoad(road.id)}>
             <span>{road.name}<small>{formatKm(road.distance)} · {road.country}{road.region && ` · ${road.region}`}{road.score != null && ` · Opinion score ${road.score}`}</small></span>
@@ -765,7 +798,7 @@ export function AreaPlanner(props: Props) {
       </button>
       <button aria-label="Close area guide" onClick={props.onClose}><Icon name="close" /></button>
     </div>
-    {saved && <TripList key={stops.map((s) => s.key).join('|')} trip={trip} />}
+    {saved && <TripList key={stops.map((s) => s.key).join('|')} trip={trip} roads={props.tripRoads ?? props.roads} navigation={props.navigation} mobile={props.mobile} />}
     <div hidden={saved}>
       {props.area
         ? <Overview {...props} area={props.area} key={`${props.area.lat},${props.area.lon}`} trip={trip} />

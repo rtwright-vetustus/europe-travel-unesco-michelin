@@ -45,7 +45,10 @@ export function formatOpinionScore(score: number | null | undefined): string {
   return `Opinion score ${score}`
 }
 
-export function roadDirectionsUrl(road: Pick<Road, 'start' | 'end' | 'startName' | 'endName' | 'country'>): string | null {
+export function roadDirectionsUrl(
+  road: Pick<Road, 'start' | 'end' | 'via' | 'startName' | 'endName' | 'country'>,
+  { mobile = false }: { mobile?: boolean } = {},
+): string | null {
   const origin = road.start
     ? `${road.start.lat},${road.start.lon}`
     : [road.startName, road.country].filter(Boolean).join(', ')
@@ -53,7 +56,57 @@ export function roadDirectionsUrl(road: Pick<Road, 'start' | 'end' | 'startName'
     ? `${road.end.lat},${road.end.lon}`
     : [road.endName, road.country].filter(Boolean).join(', ')
   if (!origin || !destination) return null
-  return `https://www.google.com/maps/dir/?api=1&origin=${encodeURIComponent(origin)}&destination=${encodeURIComponent(destination)}`
+  const vias = (road.via ?? [])
+    .filter((point) => Number.isFinite(point.lat) && Number.isFinite(point.lon))
+    .map((point) => `${point.lat},${point.lon}`)
+  const waypoints = mobile && vias.length > 3
+    ? [vias[0], vias[Math.round((vias.length - 1) / 2)], vias[vias.length - 1]]
+    : vias.slice(0, 9)
+  const params = new URLSearchParams({
+    api: '1',
+    origin,
+    destination,
+    travelmode: 'driving',
+    dir_action: 'navigate',
+  })
+  if (waypoints.length) params.set('waypoints', waypoints.join('|'))
+  const url = `https://www.google.com/maps/dir/?${params.toString()}`
+  return url.length <= 2048 ? url : null
+}
+
+export function roadTripMapsUrl(
+  road: Pick<Road, 'start' | 'end' | 'via' | 'startName' | 'endName' | 'country'>,
+  {
+    mobile = false,
+    navigation = null,
+  }: {
+    mobile?: boolean
+    navigation?: { mapsUrl?: string | null; mapsUrlMobile?: string | null } | null
+  } = {},
+): string | null {
+  const served = mobile ? navigation?.mapsUrlMobile : navigation?.mapsUrl
+  return served || roadDirectionsUrl(road, { mobile })
+}
+
+export function roadTripHref(
+  stop: { key: string; kind: string; url: string },
+  {
+    roads = [],
+    navigation = [],
+    mobile = false,
+  }: {
+    roads?: readonly Pick<Road, 'id' | 'start' | 'end' | 'via' | 'startName' | 'endName' | 'country'>[]
+    navigation?: readonly { id: string; mapsUrl?: string | null; mapsUrlMobile?: string | null }[]
+    mobile?: boolean
+  } = {},
+): string {
+  if (stop.kind !== 'Road') return stop.url
+  const id = stop.key.startsWith('road:') ? stop.key.slice(5) : ''
+  const road = roads.find((item) => item.id === id)
+  const served = navigation.find((item) => item.id === id) ?? null
+  if (road) return roadTripMapsUrl(road, { mobile, navigation: served }) || stop.url
+  if (mobile && served?.mapsUrlMobile) return served.mapsUrlMobile
+  return stop.url
 }
 
 export function sortRoadsByRank(roads: readonly Road[]): Road[] {

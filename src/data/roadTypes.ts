@@ -74,12 +74,25 @@ export type RoadFeatureCollection = {
   }>
 }
 
+export type RoadNavigation = {
+  id: string
+  name: string
+  mapped: boolean
+  loop: boolean
+  mapsUrl: string | null
+  mapsUrlMobile: string | null
+  mobileSafe: boolean
+  gpxKind: 'track' | 'route' | null
+}
+
 export type RoadsData = {
   roads: Road[]
   lines: RoadFeatureCollection
   points: RoadFeatureCollection
   report: RoadsReport | null
   notes: RoadsNotes | null
+  navigation: RoadNavigation[]
+  navigationFailed?: boolean
   missing: boolean
   restricted?: boolean
 }

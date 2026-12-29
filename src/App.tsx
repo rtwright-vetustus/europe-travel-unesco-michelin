@@ -60,7 +60,7 @@ import {
   ROAD_SEASON_MONTHS,
   sortRoadsByRank,
 } from './data/roadMatch'
-import { EMPTY_ROAD_COLLECTION, type Road, type RoadFeatureCollection, type RoadsNotes } from './data/roadTypes'
+import { EMPTY_ROAD_COLLECTION, type Road, type RoadFeatureCollection, type RoadNavigation, type RoadsNotes } from './data/roadTypes'
 import { citationFromReport, loadParkTrails, loadParks, type FeatureCollection, type Park, type ParksReport } from './data/loadParks'
 import { loadSites } from './data/loadSites'
 import { loadLocalFeatures, type LocalFeature } from './data/localFeatures'
@@ -161,6 +161,8 @@ export default function App() {
   const [roadLines, setRoadLines] = useState<RoadFeatureCollection>(EMPTY_ROAD_COLLECTION)
   const [roadPoints, setRoadPoints] = useState<RoadFeatureCollection>(EMPTY_ROAD_COLLECTION)
   const [roadsNotes, setRoadsNotes] = useState<RoadsNotes | null>(null)
+  const [roadNavigation, setRoadNavigation] = useState<RoadNavigation[]>([])
+  const [roadNavigationFailed, setRoadNavigationFailed] = useState(false)
   const [roadsMissing, setRoadsMissing] = useState(false)
   const [roadsRestricted, setRoadsRestricted] = useState(false)
   const [roadsLoading, setRoadsLoading] = useState(true)
@@ -173,6 +175,10 @@ export default function App() {
   const [trailsParkId, setTrailsParkId] = useState('')
   const initialTravel = restoreTravelFromLocation(window.location.search)
   const [filters, setFilters] = useState<Filters>(() => initialTravel.filters)
+  const [gpxDownloadFailed, setGpxDownloadFailed] = useState(() => {
+    const params = new URLSearchParams(window.location.search)
+    return params.get('gpxError') === '1' && Boolean(params.get('road'))
+  })
   const [regionFitKey, setRegionFitKey] = useState(0)
   const [planning, setPlanning] = useState(initialTravel.planning || Boolean(initialTravel.area))
   const [tripsOpen, setTripsOpen] = useState(Boolean(initialTravel.tripId) || Boolean(initialTravel.shareToken))
@@ -373,6 +379,8 @@ export default function App() {
         setRoadLines(data.lines)
         setRoadPoints(data.points)
         setRoadsNotes(data.notes)
+        setRoadNavigation(data.navigation)
+        setRoadNavigationFailed(Boolean(data.navigationFailed))
         setRoadsMissing(data.missing)
         setRoadsRestricted(Boolean(data.restricted))
         setRoadError('')
@@ -383,6 +391,8 @@ export default function App() {
         setRoadLines(EMPTY_ROAD_COLLECTION)
         setRoadPoints(EMPTY_ROAD_COLLECTION)
         setRoadsNotes(null)
+        setRoadNavigation([])
+        setRoadNavigationFailed(false)
         setRoadsMissing(true)
         setRoadError(err.message)
       })
@@ -680,6 +690,7 @@ export default function App() {
 
   function selectRoad(id: string) {
     returnTo.current = document.activeElement as HTMLElement
+    setGpxDownloadFailed(false)
     update({ road: id, site: '', park: '', arch: '', dataset: 'roads', roadLayer: true })
     setSheet('detail')
   }
@@ -811,6 +822,7 @@ export default function App() {
 
   function closeDetail() {
     const fromList = returnTo.current && index.current?.contains(returnTo.current)
+    setGpxDownloadFailed(false)
     update({ site: '', park: '', arch: '', road: '' })
     setSheet(mobile && !fromList && !planning ? 'map' : 'list')
     requestAnimationFrame(() => {
@@ -1048,6 +1060,9 @@ export default function App() {
           ) : planning ? <AreaPlanner active={showList} area={area} sites={sites} matches={matches} parks={nearbyParks}
             archaeology={nearbyArchaeology}
             roads={nearbyRoads}
+            tripRoads={roads}
+            navigation={roadNavigation}
+            mobile={mobile}
             localFeatures={localFeatures}
             siteStatus={loading ? 'Loading sites…' : error}
             parkStatus={parksLoading ? 'Loading parks…' : parkError || (parksMissing ? (parksRestricted ? 'European national parks require private access.' : 'European park records are unavailable.') : '')}
@@ -1307,6 +1322,10 @@ export default function App() {
                 key={selectedRoad?.id}
                 road={selectedRoad}
                 roads={roads}
+                navigation={roadNavigation.find((item) => item.id === selectedRoad?.id) ?? null}
+                navigationFailed={roadNavigationFailed}
+                gpxDownloadFailed={gpxDownloadFailed}
+                mobile={mobile}
                 onClose={closeDetail}
                 onSelectRoad={selectRoad}
               />
