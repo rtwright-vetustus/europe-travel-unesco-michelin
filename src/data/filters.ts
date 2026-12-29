@@ -102,7 +102,9 @@ export function filtersFromSearch(search: string): Filters {
     whLayer: params.get('whLayer') !== '0',
     parkLayer: params.get('parkLayer') !== '0',
     archLayer: params.get('archLayer') === '1',
-    roadLayer: params.get('roadLayer') === '1',
+    roadLayer:
+      params.get('roadLayer') === '1' ||
+      (dataset === 'roads' && params.get('roadLayer') !== '0'),
   }
 }
 
@@ -135,7 +137,11 @@ export function searchFromFilters(filters: Filters): string {
   if (!filters.whLayer) params.set('whLayer', '0')
   if (!filters.parkLayer) params.set('parkLayer', '0')
   if (filters.archLayer) params.set('archLayer', '1')
-  if (filters.roadLayer) params.set('roadLayer', '1')
+  if (filters.dataset === 'roads') {
+    if (!filters.roadLayer) params.set('roadLayer', '0')
+  } else if (filters.roadLayer) {
+    params.set('roadLayer', '1')
+  }
   const text = params.toString()
   return text ? `?${text}` : ''
 }
@@ -260,7 +266,7 @@ export function archaeologyVisible(filters: Filters) {
 }
 
 export function roadsVisible(filters: Filters) {
-  return filters.view !== 'north-america' && (filters.roadLayer || filters.dataset === 'roads')
+  return filters.view !== 'north-america' && filters.roadLayer
 }
 
 export function activeDataset(filters: Filters): Dataset {

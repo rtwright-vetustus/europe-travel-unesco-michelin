@@ -2,6 +2,7 @@ import { anchorComponent, distance, type Area, type Point } from '../data/area.t
 import type { ArchaeologySite } from '../data/archaeologyTypes.ts'
 import { componentsForView } from '../data/geography.ts'
 import type { FeatureCollection, Park } from '../data/loadParks'
+import type { Road, RoadFeatureCollection } from '../data/roadTypes'
 import type { ComponentPoint, MapView, Site } from '../data/types'
 
 export type LngLatBoundsBox = {
@@ -52,6 +53,8 @@ export type FramingSource =
   | 'park-bounds'
   | 'park-fallback'
   | 'archaeology-fallback'
+  | 'road-bounds'
+  | 'road-fallback'
 
 export type PlaceScale = 'monument' | 'estate' | 'landscape' | 'natural-park'
 
@@ -340,6 +343,61 @@ export function computeParkFraming(park: Park, outlines: FeatureCollection): Cam
       bounds: boundsAroundPoint(park.representative, 8),
       maxZoom: 12.5,
       source: 'park-fallback',
+    }
+  }
+  return null
+}
+
+function padRoadBounds(bounds: LngLatBoundsBox): LngLatBoundsBox {
+  const lonPad = Math.max(0.02, (bounds.east - bounds.west) * 0.12)
+  const latPad = Math.max(0.015, (bounds.north - bounds.south) * 0.12)
+  return {
+    west: bounds.west - lonPad,
+    south: bounds.south - latPad,
+    east: bounds.east + lonPad,
+    north: bounds.north + latPad,
+  }
+}
+
+export function computeRoadFraming(
+  road: Pick<Road, 'id' | 'mapped' | 'start' | 'end' | 'via' | 'routePoints' | 'representative'>,
+  lines: RoadFeatureCollection | FeatureCollection,
+): CameraTarget | null {
+  const line = lines.features.find((feature) => String(feature.properties?.id ?? '') === road.id)
+  if (road.mapped && line) {
+    const bounds = boundsFromCoordinates(line.geometry.coordinates)
+    if (isNonDegenerateBounds(bounds)) {
+      return {
+        bounds: padRoadBounds(bounds),
+        maxZoom: 13.5,
+        source: 'road-bounds',
+      }
+    }
+  }
+
+  const sampled = [
+    ...(road.routePoints ?? []),
+    road.start,
+    road.end,
+    ...(road.via ?? []),
+  ].filter((point): point is { lat: number; lon: number } =>
+    Boolean(point && Number.isFinite(point.lat) && Number.isFinite(point.lon)),
+  )
+  const sampledBounds = boundsFromPoints(sampled)
+  if (road.mapped && isNonDegenerateBounds(sampledBounds)) {
+    return {
+      bounds: padRoadBounds(sampledBounds),
+      maxZoom: 13.5,
+      source: 'road-bounds',
+    }
+  }
+
+  const fallback = road.representative ?? road.start ?? road.end ?? sampled[0] ?? null
+  if (fallback && Number.isFinite(fallback.lat) && Number.isFinite(fallback.lon)) {
+    return {
+      bounds: boundsAroundPoint(fallback, 8),
+      maxZoom: 12,
+      source: 'road-fallback',
     }
   }
   return null

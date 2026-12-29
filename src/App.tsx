@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Icon } from './Icon'
-import { archaeologyInArea, parksInArea, sitesInArea, type Area, type Point } from './data/area'
+import { archaeologyInArea, parksInArea, roadsInArea, sitesInArea, type Area, type Point } from './data/area'
 import { loadCollections, resolveCollectionSites, type HeritageCollection } from './data/collections'
 import {
   archaeologyDistanceKm,
@@ -38,6 +38,7 @@ import {
   applyParkFilters,
   archaeologyVisible,
   parksVisible,
+  roadsVisible,
   sitesForView,
   sitesVisible,
   summarizeSites,
@@ -59,7 +60,7 @@ import {
   ROAD_SEASON_MONTHS,
   sortRoadsByRank,
 } from './data/roadMatch'
-import type { Road, RoadsNotes } from './data/roadTypes'
+import { EMPTY_ROAD_COLLECTION, type Road, type RoadFeatureCollection, type RoadsNotes } from './data/roadTypes'
 import { citationFromReport, loadParkTrails, loadParks, type FeatureCollection, type Park, type ParksReport } from './data/loadParks'
 import { loadSites } from './data/loadSites'
 import { loadLocalFeatures, type LocalFeature } from './data/localFeatures'
@@ -108,6 +109,15 @@ function filterParkCollection(collection: FeatureCollection, ids: Set<string>): 
   }
 }
 
+function filterRoadCollection(collection: RoadFeatureCollection, ids: Set<string>): RoadFeatureCollection {
+  return {
+    type: 'FeatureCollection',
+    features: collection.features.filter((feature) =>
+      ids.has(String(feature.properties?.id ?? feature.properties?.roadId ?? '')),
+    ),
+  }
+}
+
 export default function App() {
   const [sites, setSites] = useState<Site[]>([])
   const [parks, setParks] = useState<Park[]>([])
@@ -148,6 +158,8 @@ export default function App() {
   const [archaeologyMessage, setArchaeologyMessage] = useState<string | null>(null)
   const [archaeologyLoading, setArchaeologyLoading] = useState(true)
   const [roads, setRoads] = useState<Road[]>([])
+  const [roadLines, setRoadLines] = useState<RoadFeatureCollection>(EMPTY_ROAD_COLLECTION)
+  const [roadPoints, setRoadPoints] = useState<RoadFeatureCollection>(EMPTY_ROAD_COLLECTION)
   const [roadsNotes, setRoadsNotes] = useState<RoadsNotes | null>(null)
   const [roadsMissing, setRoadsMissing] = useState(false)
   const [roadsRestricted, setRoadsRestricted] = useState(false)
@@ -358,6 +370,8 @@ export default function App() {
       .then((data) => {
         if (controller.signal.aborted) return
         setRoads(data.roads)
+        setRoadLines(data.lines)
+        setRoadPoints(data.points)
         setRoadsNotes(data.notes)
         setRoadsMissing(data.missing)
         setRoadsRestricted(Boolean(data.restricted))
@@ -366,6 +380,8 @@ export default function App() {
       .catch((err: Error) => {
         if (controller.signal.aborted || err.name === 'AbortError') return
         setRoads([])
+        setRoadLines(EMPTY_ROAD_COLLECTION)
+        setRoadPoints(EMPTY_ROAD_COLLECTION)
         setRoadsNotes(null)
         setRoadsMissing(true)
         setRoadError(err.message)
@@ -454,6 +470,7 @@ export default function App() {
   const matches = useMemo(() => area ? sitesInArea(sites, area) : [], [sites, area])
   const nearbyParks = useMemo(() => area ? parksInArea(parks, area) : [], [parks, area])
   const nearbyArchaeology = useMemo(() => area ? archaeologyInArea(archaeology, area) : [], [archaeology, area])
+  const nearbyRoads = useMemo(() => area ? roadsInArea(roads, area) : [], [roads, area])
   const activeCollection = collections.find((item) => item.id === collectionId) ?? null
   const visible = useMemo(() => {
     const base = area ? matches : applyFilters(sites, filters)
@@ -581,6 +598,17 @@ export default function App() {
   const showParkLayers = parksVisible(filters)
   const showSiteLayers = sitesVisible(filters)
   const showArchaeologyLayers = archaeologyVisible(filters)
+  const showRoadLayers = roadsVisible(filters)
+  const mapRoads = useMemo(() => {
+    const base = area ? nearbyRoads : dataset === 'roads' ? visibleRoads : roads
+    if (selectedRoad && !base.some((item) => item.id === selectedRoad.id)) {
+      return [...base, selectedRoad]
+    }
+    return base
+  }, [area, nearbyRoads, dataset, visibleRoads, roads, selectedRoad])
+  const mapRoadIds = useMemo(() => new Set(mapRoads.map((road) => road.id)), [mapRoads])
+  const visibleRoadLines = useMemo(() => filterRoadCollection(roadLines, mapRoadIds), [roadLines, mapRoadIds])
+  const visibleRoadPoints = useMemo(() => filterRoadCollection(roadPoints, mapRoadIds), [roadPoints, mapRoadIds])
 
   function update(patch: Partial<Filters>) {
     if (patch.q !== undefined || patch.parkQ !== undefined || patch.archQ !== undefined) {
@@ -652,7 +680,7 @@ export default function App() {
 
   function selectRoad(id: string) {
     returnTo.current = document.activeElement as HTMLElement
-    update({ road: id, site: '', park: '', arch: '', dataset: 'roads' })
+    update({ road: id, site: '', park: '', arch: '', dataset: 'roads', roadLayer: true })
     setSheet('detail')
   }
 
@@ -671,7 +699,7 @@ export default function App() {
       ? filters.archCountry
       : ''
     if (view === 'north-america' && (filters.dataset === 'parks' || filters.dataset === 'roads')) {
-      update({ view, country, archCountry, site: '', park: '', arch: '', road: '', dataset: 'sites' })
+      update({ view, country, archCountry, site: '', park: '', arch: '', road: '', dataset: 'sites', roadLayer: false })
       return
     }
     update({ view, country, archCountry, site: '', park: '', arch: '', road: '' })
@@ -1043,19 +1071,46 @@ export default function App() {
             travelState={personal.travelState} onCommit={personal.commitTravelState}
             onGuidePins={personal.online ? setGuidePins : undefined} /> : <>
           <div className="dataset-switch" role="group" aria-label="Dataset">
-            <button aria-pressed={isSites} onClick={() => update({ dataset: 'sites', park: '', arch: '', road: '' })}>
+            <button
+              aria-pressed={isSites}
+              onClick={() => update({
+                dataset: 'sites',
+                park: '',
+                arch: '',
+                road: '',
+                ...(filters.dataset === 'roads' ? { roadLayer: false } : {}),
+              })}
+            >
               <Icon name="heritage" />
               <span className="dataset-label-full">World Heritage sites</span>
               <span className="dataset-label-short">Heritage</span>
             </button>
             {filters.view !== 'north-america' && (
-              <button aria-pressed={isParks} onClick={() => update({ dataset: 'parks', site: '', arch: '', road: '' })}>
+              <button
+                aria-pressed={isParks}
+                onClick={() => update({
+                  dataset: 'parks',
+                  site: '',
+                  arch: '',
+                  road: '',
+                  ...(filters.dataset === 'roads' ? { roadLayer: false } : {}),
+                })}
+              >
                 <Icon name="park" />
                 <span className="dataset-label-full">National parks</span>
                 <span className="dataset-label-short">Parks</span>
               </button>
             )}
-            <button aria-pressed={isArch} onClick={() => update({ dataset: 'archaeology', site: '', park: '', road: '' })}>
+            <button
+              aria-pressed={isArch}
+              onClick={() => update({
+                dataset: 'archaeology',
+                site: '',
+                park: '',
+                road: '',
+                ...(filters.dataset === 'roads' ? { roadLayer: false } : {}),
+              })}
+            >
               <Icon name="archaeology" />
               <span className="dataset-label-full">Archaeological sites</span>
               <span className="dataset-label-short">Archaeology</span>
@@ -1064,7 +1119,7 @@ export default function App() {
               <button
                 aria-pressed={isRoads}
                 aria-label="Driving roads"
-                onClick={() => update({ dataset: 'roads', site: '', park: '', arch: '' })}
+                onClick={() => update({ dataset: 'roads', site: '', park: '', arch: '', roadLayer: true })}
               >
                 <Icon name="road" />
                 <span className="dataset-label-full">Driving roads</span>
@@ -1284,12 +1339,18 @@ export default function App() {
             selectedParkId={filters.park}
             archaeology={mapArchaeology}
             selectedArchaeologyId={filters.arch}
+            roads={mapRoads}
+            roadLines={visibleRoadLines}
+            roadPoints={visibleRoadPoints}
+            selectedRoadId={filters.road}
             activeDataset={dataset}
             showSites={showSiteLayers}
             showParks={area ? filters.parkLayer : showParkLayers}
             showArchaeology={showArchaeologyLayers}
+            showRoads={area ? filters.roadLayer && filters.view !== 'north-america' : showRoadLayers}
             onSelectPark={selectPark}
             onSelectArchaeology={selectArchaeology}
+            onSelectRoad={selectRoad}
             hasPanel={showList || showDetail}
             isMobile={mobile}
             mapShellRef={mapWrapRef}
@@ -1352,6 +1413,10 @@ export default function App() {
                 archLayer={filters.archLayer}
                 onToggleArchLayer={() => update({ archLayer: !filters.archLayer })}
                 archaeologyUnavailable={archaeologyMissing}
+                showRoadToggle={Boolean(area || filters.view !== 'north-america')}
+                roadLayer={filters.roadLayer}
+                onToggleRoadLayer={() => update({ roadLayer: !filters.roadLayer })}
+                roadsUnavailable={Boolean(roadsMissing || roadError)}
                 showLocalFeatures={showLocalFeatures}
                 onToggleLocalFeatures={() => setShowLocalFeatures((value) => !value)}
                 terrain3d={terrain3d}
@@ -1401,7 +1466,8 @@ export default function App() {
             </>}
             {showParkLayers && !parksMissing && !parkError && <span><i className="swatch park" />National park</span>}
             {showArchaeologyLayers && !archaeologyMissing && <span><i className="swatch archaeology" />Archaeology</span>}
-            {!showSiteLayers && (!showParkLayers || parksMissing || parkError) && (!showArchaeologyLayers || archaeologyMissing) && <span>No layers visible</span>}
+            {showRoadLayers && !roadsMissing && !roadError && <span><i className="swatch road" />Driving roads</span>}
+            {!showSiteLayers && (!showParkLayers || parksMissing || parkError) && (!showArchaeologyLayers || archaeologyMissing) && (!showRoadLayers || roadsMissing || roadError) && <span>No layers visible</span>}
           </div>
           {mobile && !showList && !planning && (
             <div className="mobile-tools">

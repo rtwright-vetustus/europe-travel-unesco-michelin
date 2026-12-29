@@ -14,6 +14,10 @@ import { loadRoads, MISSING_ROADS_MESSAGE, RESTRICTED_ROADS_MESSAGE } from '../s
 import { applyRoadFilters, uniqueRoadCountries } from '../src/data/roadFilters.ts'
 import { matchUniqueRoadName, roadDirectionsUrl } from '../src/data/roadMatch.ts'
 import { parseSeasonFlag, parseStartEndRoute, splitRoadCountries } from '../src/data/roadParse.ts'
+import { mapClickPriority } from '../src/map/clickPriority.ts'
+import { computeRoadFraming } from '../src/map/framing.ts'
+import { roadLineCollection, roadPointCollection } from '../src/map/overlays.ts'
+import { ROAD_COLOR } from '../src/map/symbols.ts'
 
 function makeReq({ method = 'GET', url = '/', headers = {}, query } = {}) {
   return {
@@ -169,6 +173,15 @@ test('URL state keeps roads as a fourth dataset, defaults roadLayer off, and hid
   assert.equal(roadsVisible(defaults), false)
   assert.equal(searchFromFilters(defaults), '')
 
+  const roadsDataset = filtersFromSearch('?dataset=roads')
+  assert.equal(roadsDataset.dataset, 'roads')
+  assert.equal(roadsDataset.roadLayer, true)
+  assert.equal(roadsVisible(roadsDataset), true)
+
+  const roadsHidden = filtersFromSearch('?dataset=roads&roadLayer=0')
+  assert.equal(roadsHidden.roadLayer, false)
+  assert.equal(roadsVisible(roadsHidden), false)
+
   const roads = filtersFromSearch(
     '?dataset=roads&road=susten-pass&roadQ=pass&roadCountry=Switzerland&roadRegion=Alps&roadSeason=summer&roadEvidence=checked&roadLayer=1',
   )
@@ -285,4 +298,64 @@ test('roads API handler returns missing private files without failing closed for
   const vercelRes = makeRes()
   await vercelEndpoint(makeReq({ url: '/dataset', query: { route: 'dataset' } }), vercelRes)
   assert.equal(vercelRes.statusCode, 503)
+})
+
+test('map click priority keeps site then park then road, and roads win in the roads dataset', () => {
+  assert.deepEqual(mapClickPriority('sites'), ['sites', 'archaeology', 'parks', 'roads'])
+  assert.deepEqual(mapClickPriority('parks'), ['parks', 'sites', 'archaeology', 'roads'])
+  assert.deepEqual(mapClickPriority('archaeology'), ['archaeology', 'sites', 'parks', 'roads'])
+  assert.deepEqual(mapClickPriority('roads'), ['roads', 'sites', 'archaeology', 'parks'])
+})
+
+test('road overlay draws mapped lines, keeps unmapped roads as points, and uses the --road colour', () => {
+  assert.equal(ROAD_COLOR, '#2a5f8a')
+  const mapped = {
+    ...sampleRoad,
+    routePoints: [
+      { lat: 46.705, lon: 8.227 },
+      { lat: 46.729, lon: 8.448 },
+      { lat: 46.707, lon: 8.599 },
+    ],
+  }
+  const unmapped = {
+    ...sampleRoad,
+    id: 'unmapped-pass',
+    name: 'Unmapped Pass',
+    mapped: false,
+    start: { name: 'A', lat: 46.1, lon: 8.1 },
+    end: { name: 'B', lat: 46.2, lon: 8.2 },
+  }
+  const lines = roadLineCollection(
+    [mapped, unmapped],
+    {
+      type: 'FeatureCollection',
+      features: [{
+        type: 'Feature',
+        properties: { id: 'susten-pass' },
+        geometry: {
+          type: 'LineString',
+          coordinates: [[8.227, 46.705], [8.448, 46.729], [8.599, 46.707]],
+        },
+      }],
+    },
+    'susten-pass',
+  )
+  assert.equal(lines.features.length, 1)
+  assert.equal(lines.features[0].properties?.selected, 1)
+  const points = roadPointCollection([mapped, unmapped], { type: 'FeatureCollection', features: [] }, 'susten-pass')
+  assert.ok(points.features.some((feature) => feature.properties?.id === 'unmapped-pass'))
+  const framing = computeRoadFraming(mapped, lines)
+  assert.equal(framing?.source, 'road-bounds')
+  assert.ok((framing?.bounds.east ?? 0) > (framing?.bounds.west ?? 0))
+})
+
+test('missing road overlay collections stay empty and do not throw', () => {
+  assert.deepEqual(roadLineCollection([], { type: 'FeatureCollection', features: [] }, ''), {
+    type: 'FeatureCollection',
+    features: [],
+  })
+  assert.deepEqual(roadPointCollection([], { type: 'FeatureCollection', features: [] }, ''), {
+    type: 'FeatureCollection',
+    features: [],
+  })
 })
