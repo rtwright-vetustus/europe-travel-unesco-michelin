@@ -857,10 +857,12 @@ export default function App() {
             />
           ) : planning ? <AreaPlanner active={showList} area={area} sites={sites} matches={matches} parks={nearbyParks}
             archaeology={nearbyArchaeology}
+            roads={nearbyRoads}
             localFeatures={localFeatures}
             siteStatus={loading ? 'Loading sites…' : error}
             parkStatus={parksLoading ? 'Loading parks…' : parkError || (parksMissing ? (parksRestricted ? 'European national parks require private access.' : 'European park records are unavailable.') : '')}
             archaeologyStatus={archaeologyLoading ? 'Loading archaeological sites…' : archaeologyMissing ? (archaeologyMessage || 'Archaeological site records are unavailable.') : ''}
+            roadStatus={roadsLoading ? 'Loading roads…' : roadError || (roadsMissing ? roadUnavailableMessage : '')}
             online={personal.online}
             offlinePacks={offline.packs}
             offlineEstimate={areaOfflineEstimate}
@@ -877,7 +879,7 @@ export default function App() {
               setPicking(true)
               requestAnimationFrame(() => document.querySelector<HTMLElement>('.maplibregl-canvas')?.focus())
             }}
-            onClose={closePlanner} onSite={selectSite} onPark={selectPark} onArchaeology={selectArchaeology} /> : <>
+            onClose={closePlanner} onSite={selectSite} onPark={selectPark} onArchaeology={selectArchaeology} onRoad={selectRoad} /> : <>
           <div className="dataset-switch" role="group" aria-label="Dataset">
             <button
               aria-pressed={isSites}

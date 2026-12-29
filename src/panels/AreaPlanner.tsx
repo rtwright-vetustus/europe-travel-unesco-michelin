@@ -21,6 +21,8 @@ import {
 } from '../data/localFeatures'
 import type { Site } from '../data/types'
 import type { Park } from '../data/loadParks'
+import { roadDirectionsUrl } from '../data/roadMatch'
+import type { Road } from '../data/roadTypes'
 import type { PublicRegionPack } from '../offline/packStore'
 import {
   formatBytes,
@@ -39,10 +41,12 @@ type Props = {
   matches: (Site & { distance: number })[]
   parks: (Park & { distance: number })[]
   archaeology: (ArchaeologySite & { distance: number })[]
+  roads: (Road & { distance: number })[]
   localFeatures?: readonly LocalFeature[]
   parkStatus: string
   siteStatus: string
   archaeologyStatus: string
+  roadStatus: string
   online?: boolean
   offlinePacks?: readonly PublicRegionPack[]
   offlineEstimate?: PackSizeEstimate | null
@@ -58,6 +62,7 @@ type Props = {
   onSite: (id: string) => void
   onPark: (id: string) => void
   onArchaeology: (id: string) => void
+  onRoad: (id: string) => void
 }
 
 const tripKey = 'wright.travel.stops.v1'
@@ -107,7 +112,7 @@ function ChooseArea({ sites, onArea, onPick, siteStatus, active: visible }: Prop
 
   return <div className="planner-body">
     <h2>Where are you headed?</h2>
-    <p className="meta">Choose a base to find UNESCO sites, archaeological sites, parks, restaurants and hotels nearby.</p>
+    <p className="meta">Choose a base to find UNESCO sites, archaeological sites, parks, driving roads, restaurants and hotels nearby.</p>
     <div className="base-actions">
       <button className="primary" onClick={() => { setLocation(''); onPick() }}><Icon name="pin" size={17} />Pick on map</button>
       <button onClick={locate} disabled={location === 'Finding your location…'}><Icon name="target" size={17} />Near me</button>
@@ -191,10 +196,32 @@ const sections = [
   ['UNESCO', 'heritage'],
   ['Archaeology', 'archaeology'],
   ['Parks', 'park'],
+  ['Roads', 'road'],
   ['Access', 'pin'],
   ['Food', 'food'],
   ['Hotels', 'bed'],
 ] as const
+
+
+function roadTripPoint(road: Road) {
+  return road.representative
+    ?? road.start
+    ?? road.end
+    ?? road.via[0]
+    ?? road.routePoints[0]
+    ?? undefined
+}
+
+function roadTripStop(road: Road): Stop {
+  const point = roadTripPoint(road)
+  return {
+    key: `road:${road.id}`,
+    name: road.name,
+    kind: 'Road',
+    url: road.sourceUrl || roadDirectionsUrl(road) || '',
+    ...(point ? { point: { lat: point.lat, lon: point.lon } } : {}),
+  }
+}
 
 function localFeatureCategoryLabel(kind: LocalFeature['kind']): string {
   if (kind === 'entrance') return 'Confirmed entrance'
@@ -211,10 +238,12 @@ function Overview({
   matches,
   parks,
   archaeology,
+  roads,
   localFeatures = [],
   parkStatus,
   siteStatus,
   archaeologyStatus,
+  roadStatus,
   online = true,
   offlinePacks = [],
   offlineEstimate = null,
@@ -228,6 +257,7 @@ function Overview({
   onSite,
   onPark,
   onArchaeology,
+  onRoad,
   trip,
 }: Props & { area: Area; trip: Trip }) {
   const [tab, setTab] = useState<string>('UNESCO')
@@ -314,6 +344,7 @@ function Overview({
     siteStatus ? '—' : matches.length,
     archaeologyStatus ? '—' : archaeology.length,
     parkStatus ? '—' : parks.length,
+    roadStatus ? '—' : roads.length,
     nearbyAccess.length || (liveAccess ? 0 : '—'),
     ...['Restaurant', 'Hotel'].map((type) => {
       const total = guide.filter((item) => item.kind === type).length + Math.min(12, local?.filter((item) => item.kind === type).length ?? 0)
@@ -576,6 +607,21 @@ function Overview({
             <span>{name}<small>{formatKm(park.distance)} · {park.countries.join(', ')}</small></span>
           </button>
           <Save trip={trip} stop={{ key: `park:${park.id}`, name, kind: 'Park', point: park.representative!, url: park.protectedPlanetUrl }} />
+        </div>
+      })}
+    </>}
+    {tab === 'Roads' && <>
+      <h3>Driving roads</h3>
+      <p className="meta" role="status">{roadStatus || (roads.length
+        ? `${roads.length} driving ${roads.length === 1 ? 'road' : 'roads'} within ${area.km} km. Distances are to the nearest start, end, via, or sampled route point.`
+        : 'No mapped driving roads within this radius. Coverage is limited to Europe. Unmapped roads stay out of this list.')}</p>
+      {roads.map((road) => {
+        const stop = roadTripStop(road)
+        return <div className="stop-row" key={road.id}>
+          <button className="stop-copy" onClick={() => onRoad(road.id)}>
+            <span>{road.name}<small>{formatKm(road.distance)} · {road.country}{road.region && ` · ${road.region}`}{road.score != null && ` · Opinion score ${road.score}`}</small></span>
+          </button>
+          <Save trip={trip} stop={stop} />
         </div>
       })}
     </>}
