@@ -42,7 +42,14 @@ import {
   uniqueRoadEvidence,
   uniqueRoadRegions,
 } from './data/roadFilters'
-import type { Road } from './data/roadTypes'
+import {
+  matchUniqueRoadName,
+  ROAD_METHOD_WEIGHTS,
+  ROAD_SEASON_KEY,
+  ROAD_SEASON_MONTHS,
+  sortRoadsByRank,
+} from './data/roadMatch'
+import type { Road, RoadsNotes } from './data/roadTypes'
 import { citationFromReport, loadParkTrails, loadParks, type FeatureCollection, type Park, type ParksReport } from './data/loadParks'
 import { loadSites } from './data/loadSites'
 import { loadLocalFeatures, type LocalFeature } from './data/localFeatures'
@@ -58,6 +65,8 @@ import { Insights } from './panels/Insights'
 import { OfflinePacksPanel } from './panels/OfflinePacksPanel'
 import { ParkDetail } from './panels/ParkDetail'
 import { ParkList } from './panels/ParkList'
+import { RoadDetail } from './panels/RoadDetail'
+import { RoadList } from './panels/RoadList'
 import { SearchFilters } from './panels/SearchFilters'
 import { SiteDetail } from './panels/SiteDetail'
 import { SiteList } from './panels/SiteList'
@@ -124,6 +133,7 @@ export default function App() {
   const [archaeologyMessage, setArchaeologyMessage] = useState<string | null>(null)
   const [archaeologyLoading, setArchaeologyLoading] = useState(true)
   const [roads, setRoads] = useState<Road[]>([])
+  const [roadsNotes, setRoadsNotes] = useState<RoadsNotes | null>(null)
   const [roadsMissing, setRoadsMissing] = useState(false)
   const [roadsRestricted, setRoadsRestricted] = useState(false)
   const [roadsLoading, setRoadsLoading] = useState(true)
@@ -322,6 +332,7 @@ export default function App() {
       .then((data) => {
         if (controller.signal.aborted) return
         setRoads(data.roads)
+        setRoadsNotes(data.notes)
         setRoadsMissing(data.missing)
         setRoadsRestricted(Boolean(data.restricted))
         setRoadError('')
@@ -329,6 +340,7 @@ export default function App() {
       .catch((err: Error) => {
         if (controller.signal.aborted || err.name === 'AbortError') return
         setRoads([])
+        setRoadsNotes(null)
         setRoadsMissing(true)
         setRoadError(err.message)
       })
@@ -409,7 +421,7 @@ export default function App() {
     [archaeology, archFilterState, filters.view],
   )
   const selectedArchaeology = archaeology.find((site) => site.id === filters.arch) ?? null
-  const visibleRoads = useMemo(() => applyRoadFilters(roads, filters), [roads, filters])
+  const visibleRoads = useMemo(() => sortRoadsByRank(applyRoadFilters(roads, filters)), [roads, filters])
   const selectedRoad = roads.find((road) => road.id === filters.road) ?? null
   const mapArchaeology = useMemo(() => {
     const base = area
@@ -475,6 +487,12 @@ export default function App() {
   function selectArchaeology(id: string) {
     returnTo.current = document.activeElement as HTMLElement
     update({ arch: id, site: '', park: '', road: '', dataset: 'archaeology' })
+    setSheet('detail')
+  }
+
+  function selectRoad(id: string) {
+    returnTo.current = document.activeElement as HTMLElement
+    update({ road: id, site: '', park: '', arch: '', dataset: 'roads' })
     setSheet('detail')
   }
 
@@ -833,17 +851,38 @@ export default function App() {
             }}
             onClose={closePlanner} onSite={selectSite} onPark={selectPark} onArchaeology={selectArchaeology} /> : <>
           <div className="dataset-switch" role="group" aria-label="Dataset">
-            <button aria-pressed={isSites} onClick={() => update({ dataset: 'sites', park: '', arch: '', road: '' })}>
-              <Icon name="heritage" /> World Heritage sites
+            <button
+              aria-pressed={isSites}
+              aria-label="World Heritage sites"
+              onClick={() => update({ dataset: 'sites', park: '', arch: '', road: '' })}
+            >
+              <Icon name="heritage" /> Sites
             </button>
             {filters.view !== 'north-america' && (
-              <button aria-pressed={isParks} onClick={() => update({ dataset: 'parks', site: '', arch: '', road: '' })}>
-                <Icon name="park" /> National parks
+              <button
+                aria-pressed={isParks}
+                aria-label="National parks"
+                onClick={() => update({ dataset: 'parks', site: '', arch: '', road: '' })}
+              >
+                <Icon name="park" /> Parks
               </button>
             )}
-            <button aria-pressed={isArch} onClick={() => update({ dataset: 'archaeology', site: '', park: '', road: '' })}>
-              <Icon name="archaeology" /> Archaeological sites
+            <button
+              aria-pressed={isArch}
+              aria-label="Archaeological sites"
+              onClick={() => update({ dataset: 'archaeology', site: '', park: '', road: '' })}
+            >
+              <Icon name="archaeology" /> Archaeology
             </button>
+            {filters.view !== 'north-america' && (
+              <button
+                aria-pressed={isRoads}
+                aria-label="Driving roads"
+                onClick={() => update({ dataset: 'roads', site: '', park: '', arch: '' })}
+              >
+                <Icon name="road" /> Roads
+              </button>
+            )}
             {mobile && <button aria-label="Hide list" onClick={hideList}><Icon name="close" /></button>}
           </div>
           <SearchFilters
@@ -889,11 +928,12 @@ export default function App() {
                 <ParkList parks={visibleParks} selectedId={filters.park} onSelect={selectPark} />
               ) : isRoads ? (
                 roadsMissing ? null : (
-                  <p className="notice">
-                    {visibleRoads.length
-                      ? `${visibleRoads.length.toLocaleString()} driving ${visibleRoads.length === 1 ? 'road' : 'roads'} loaded.`
-                      : 'No driving roads match these filters.'}
-                  </p>
+                  <RoadList
+                    roads={visibleRoads}
+                    selectedId={filters.road}
+                    season={filters.roadSeason}
+                    onSelect={selectRoad}
+                  />
                 )
               ) : (
                 <ArchaeologyList
@@ -947,13 +987,13 @@ export default function App() {
               <ParkDetail key={selectedPark?.id} park={selectedPark} report={parksReport}
                 trailsStatus={visibleTrailsStatus || 'Loading trails…'} geometrySource={parkGeometrySource} onClose={closeDetail} />
             ) : isRoads ? (
-              <>
-                <button className="return" onClick={closeDetail}>
-                  <Icon name="back" />
-                  Close road
-                </button>
-                <p className="notice">{selectedRoad?.name}</p>
-              </>
+              <RoadDetail
+                key={selectedRoad?.id}
+                road={selectedRoad}
+                roads={roads}
+                onClose={closeDetail}
+                onSelectRoad={selectRoad}
+              />
             ) : (
               <ArchaeologyDetail
                 key={selectedArchaeology?.id}
@@ -1108,7 +1148,7 @@ export default function App() {
             <Icon name="close" />
           </button>
         </header>
-        <p>Heritage sites, archaeological sites, and national parks in Europe and North America</p>
+        <p>Heritage sites, archaeological sites, national parks, and a private driving-roads ranking in Europe and North America</p>
         <p>
         World Heritage List facts and coordinates from the{' '}
         <a href="https://data.unesco.org/explore/dataset/whc001/">UNESCO Open Data Hub (whc001)</a>,
@@ -1135,6 +1175,67 @@ export default function App() {
         <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a> (<a href="https://opendatacommons.org/licenses/odbl/">ODbL 1.0</a>), © OpenMapTiles, OpenFreeMap. Offline regional vector packs use <a href="https://docs.protomaps.com/basemaps/downloads">Protomaps Basemaps v4</a> (ODbL 1.0 Produced Work).
         </p>
         <p>Satellite basemap: <a href="https://s2maps.eu">Sentinel-2 cloudless</a> by <a href="https://eox.at">EOX IT Services GmbH</a> (Contains modified Copernicus Sentinel data 2016 &amp; 2017, CC BY 4.0). Elevation &amp; terrain relief: <a href="https://mapterhorn.com/attribution">© Mapterhorn</a>.</p>
+        <section className="credits-roads">
+          <h3>Driving roads</h3>
+          <p>
+            The driving-roads ranking is a personal opinion list. Scores and sub-scores are judgement, not a measured rating.
+            A gap of 0.1 or 0.2 is not meaningful. The ranking stays in private storage and is excluded from the public atlas.
+          </p>
+          <p>
+            Place search uses Nominatim. Driving lines use the public OSRM demo during ingest only.
+            The running app does not call those services. Map data ©{' '}
+            <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a>.
+            Help improve the map at <a href="https://www.openstreetmap.org/fixthemap">openstreetmap.org/fixthemap</a>.
+          </p>
+          <p>Method weights: {ROAD_METHOD_WEIGHTS.map((item) => `${item.label} ${item.weight}`).join(', ')}.</p>
+          <p>
+            Season key: {ROAD_SEASON_KEY.map((item) => `${item.label}`).join('; ')}. {ROAD_SEASON_MONTHS}
+          </p>
+          {roadsNotes?.method?.length ? (
+            <ul>
+              {roadsNotes.method.map((line) => <li key={line}>{line}</li>)}
+            </ul>
+          ) : null}
+          {roadsNotes?.overhyped?.length ? (
+            <>
+              <p>Overhyped roads to skip or limit, with a substitute when the text matches one ranked road name:</p>
+              <ul>
+                {roadsNotes.overhyped.map((item) => {
+                  const match = matchUniqueRoadName(item.substitute, roads)
+                  return (
+                    <li key={item.name}>
+                      {item.name}: {item.note}{' '}
+                      {match ? (
+                        <button
+                          type="button"
+                          className="road-link"
+                          onClick={() => {
+                            credits.current?.close()
+                            selectRoad(match.id)
+                          }}
+                        >
+                          {item.substitute}
+                        </button>
+                      ) : (
+                        item.substitute
+                      )}
+                    </li>
+                  )
+                })}
+              </ul>
+            </>
+          ) : null}
+          {roadsNotes?.notes?.length ? (
+            <>
+              <p>Trip notes from the ranking workbook. These are notes, not map features.</p>
+              <ul>
+                {roadsNotes.notes.map((line) => <li key={line}>{line}</li>)}
+              </ul>
+            </>
+          ) : (
+            <p>Trip notes appear here when the private roads files include the Notes sheet.</p>
+          )}
+        </section>
       </dialog>
     </div>
   )

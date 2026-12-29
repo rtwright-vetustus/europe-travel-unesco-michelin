@@ -1,6 +1,6 @@
 # Wright Travel Guide
 
-Wright Travel Guide maps UNESCO World Heritage sites in Europe and North America, with optional private national park and travel lookup features kept behind a server-side API boundary.
+Wright Travel Guide maps UNESCO World Heritage sites in Europe and North America, with optional private national park, driving-roads, and travel lookup features kept behind a server-side API boundary.
 
 ## Public vs private data boundary
 
@@ -17,7 +17,7 @@ The following sources are never committed to git, never written to `public/`, ne
 - **Protected Planet / WDPCA park records and geometry** (`parks/core.json`, `parks/polygons.geojson`, `parks/points.geojson`, `parks/report.json`): written only to private storage (`data/private/` locally or Vercel Blob/KV), never to `public/data/`. Protected Planet terms prohibit non-commercial redistribution, sub-licensing, and offering WDPCA records as downloads.
 - **MICHELIN Guide caches** (`michelin/<siteId>.json`) and live Anakin Wire API lookups: stored only in private storage and accessed through `/api/michelin/*`. MICHELIN Guide material is personal, non-commercial viewing only; sign-in does not grant third-party redistribution rights.
 - **Europeana park picture lookups** (`/api/parks/europeana`) and **park trail/outline caches** (`parks/osm-outlines.geojson`, `osm/trails/<parkId>.json`): served only through `/api/parks/*` using server-side keys and private storage.
-- **Personal driving-roads ranking** (`roads/core.json`, `roads/lines.geojson`, `roads/points.geojson`, `roads/report.json`, `roads/notes.json`): written only to private storage and served through `/api/roads/*`. Missing road files leave an empty roads dataset and a non-blocking notice; sites, parks, and archaeology still load.
+- **Personal driving-roads ranking** (`roads/core.json`, `roads/lines.geojson`, `roads/points.geojson`, `roads/report.json`, `roads/notes.json`): written only to private storage and served through `/api/roads/*`. Missing road files leave an empty roads dataset and a non-blocking notice; sites, parks, and archaeology still load. Scores in the ranking are a personal opinion.
 - **Unlicensed or non-commercial/no-derivatives photos**: rejected during ingestion (`scripts/sources/commons.mjs` and `scripts/sources/europeana.mjs`).
 
 A Vite build safeguard (`public-boundary-guard` in `vite.config.ts`) fails the build if restricted files appear in `public/` or `dist/` or if any server-side secret is prefixed with `VITE_`.
@@ -84,3 +84,4 @@ To enable private API routes on Vercel, configure **server-side** environment va
 - **Protected Planet (WDPCA)** *(private only — excluded from public builds and offline packs)*: Non-commercial use only; no redistribution or download access. Displays the required UNEP-WCMC & IUCN citation with release month/year and link to `https://www.protectedplanet.net`.
 - **MICHELIN Guide via Anakin** *(private/local only — excluded from public builds and offline packs)*: Personal, non-commercial viewing only; every listing links to `https://guide.michelin.com`.
 - **Europeana** *(private API route)*: Metadata is CC0; images are filtered to `reusability=open` (Public Domain, CC0, CC BY, CC BY-SA) excluding `previewNoDistribute`, with provider, rights URL, and Europeana record link displayed.
+- **Personal driving-roads ranking** *(private only — excluded from public builds and offline packs)*: Opinion scores, season flags, and trip notes from a local workbook. Place names are resolved with [Nominatim](https://nominatim.org/) and driving lines with the public [OSRM](https://project-osrm.org/) demo during ingest only. The running app does not call those services. Keep one thread, an identifying User-Agent, and at most 1 request per second. Map data © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright); see [openstreetmap.org/fixthemap](https://www.openstreetmap.org/fixthemap).

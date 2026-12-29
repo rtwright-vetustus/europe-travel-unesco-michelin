@@ -12,6 +12,7 @@ import {
 } from '../src/data/filters.ts'
 import { loadRoads, MISSING_ROADS_MESSAGE, RESTRICTED_ROADS_MESSAGE } from '../src/data/loadRoads.ts'
 import { applyRoadFilters, uniqueRoadCountries } from '../src/data/roadFilters.ts'
+import { matchUniqueRoadName, roadDirectionsUrl } from '../src/data/roadMatch.ts'
 import { parseSeasonFlag, parseStartEndRoute, splitRoadCountries } from '../src/data/roadParse.ts'
 
 function makeReq({ method = 'GET', url = '/', headers = {}, query } = {}) {
@@ -85,6 +86,22 @@ const sampleRoad = {
   loop: false,
   list: 'top100',
 }
+
+test('nearby advice links only when the whole text matches one road name', () => {
+  const roads = [
+    sampleRoad,
+    { ...sampleRoad, id: 'nufenen-pass', name: 'Nufenen Pass' },
+    { ...sampleRoad, id: 'susten-pass-2', name: 'Susten Pass' },
+  ]
+  assert.equal(matchUniqueRoadName('Nufenen Pass', roads)?.id, 'nufenen-pass')
+  assert.equal(matchUniqueRoadName('  nufenen pass  ', roads)?.id, 'nufenen-pass')
+  assert.equal(matchUniqueRoadName('Run it early on a weekday', roads), null)
+  assert.equal(matchUniqueRoadName('Go in May or late September', roads), null)
+  assert.equal(matchUniqueRoadName('Bernina, Nufenen or Susten Pass', roads), null)
+  assert.equal(matchUniqueRoadName('Susten Pass', roads), null)
+  assert.equal(matchUniqueRoadName('', roads), null)
+  assert.match(roadDirectionsUrl(sampleRoad) ?? '', /google.com\/maps\/dir/)
+})
 
 test('paired countries, Start → end routes, loops, and season codes parse for later ingest', () => {
   assert.deepEqual(splitRoadCountries('France / Spain'), ['France', 'Spain'])
