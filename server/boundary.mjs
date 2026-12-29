@@ -39,6 +39,9 @@ export const PUBLIC_DATA_ALLOWED_FILES = Object.freeze([
 const RESTRICTED_PUBLIC_PATTERNS = [
   /(^|\/)parks(\.[^/]+)?\.(json|geojson)$/i,
   /(^|\/)parks-report\.json$/i,
+  /(^|\/)roads(\.[^/]+)?\.(json|geojson)$/i,
+  /(^|\/)roads-report\.json$/i,
+  /(^|\/)roads\.notes\.json$/i,
   /(^|\/)[^/]*(protected[-_]?planet|wdpa|wdpca)[^/]*$/i,
   /(^|\/)[^/]*michelin[^/]*$/i,
   /(^|\/)osm[-_]?outlines\.geojson$/i,
