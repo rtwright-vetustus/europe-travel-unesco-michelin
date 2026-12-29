@@ -145,6 +145,7 @@
 .map-preview-media.category-cultural { background: #f3e4da; color: var(--cultural); }
 .map-preview-media.category-natural { background: #dceee6; color: var(--natural); }
 .map-preview-media.category-mixed { background: #e8e2f3; color: var(--mixed); }
+.map-preview-media.category-archaeology { background: #f6ead6; color: var(--archaeology); }
 
 .map-preview-media img {
   display: block;

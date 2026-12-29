@@ -1,15 +1,27 @@
 import { useState } from 'react'
 import { Icon } from '../Icon'
+import { ARCHAEOLOGY_ERA_LABELS, type ArchaeologySite } from '../data/archaeologyTypes'
 import type { Site } from '../data/types'
 import { SYMBOL_LABELS, classifySiteSymbol, type ClusterBreakdown, formatClusterBreakdown } from './symbols'
 
-export type PreviewTarget = {
+export type SitePreviewTarget = {
+  kind?: 'site'
   site: Site
   componentName?: string | null
   x: number
   y: number
   trigger: 'hover' | 'focus' | 'tap'
 }
+
+export type ArchaeologyPreviewTarget = {
+  kind: 'archaeology'
+  archaeology: ArchaeologySite
+  x: number
+  y: number
+  trigger: 'hover' | 'focus' | 'tap'
+}
+
+export type PreviewTarget = SitePreviewTarget | ArchaeologyPreviewTarget
 
 export type ClusterTooltip = {
   breakdown: ClusterBreakdown
@@ -21,7 +33,7 @@ type PreviewCardProps = {
   target: PreviewTarget
   containerWidth: number
   containerHeight: number
-  onOpen: (siteId: string) => void
+  onOpen: (id: string) => void
   onDismiss: () => void
 }
 
@@ -37,6 +49,15 @@ function clampPosition(x: number, y: number, containerWidth: number, containerHe
   return { left, top, width: cardWidth }
 }
 
+function isArchaeologyPreview(target: PreviewTarget): target is ArchaeologyPreviewTarget {
+  return target.kind === 'archaeology'
+}
+
+function formatArchaeologyEras(site: ArchaeologySite): string {
+  if (!site.eras.length) return ARCHAEOLOGY_ERA_LABELS.other
+  return site.eras.map((era) => ARCHAEOLOGY_ERA_LABELS[era] ?? era).join(' · ')
+}
+
 export function MapPreviewCard({
   target,
   containerWidth,
@@ -45,12 +66,63 @@ export function MapPreviewCard({
   onDismiss,
 }: PreviewCardProps) {
   const [failedUrl, setFailedUrl] = useState('')
-  const { site, componentName, x, y, trigger } = target
+  const { x, y, trigger } = target
+  const interactive = trigger !== 'hover'
+  const pos = clampPosition(x, y, containerWidth, containerHeight)
+
+  if (isArchaeologyPreview(target)) {
+    const site = target.archaeology
+    const erasLabel = formatArchaeologyEras(site)
+    return (
+      <div
+        className={`map-preview-card ${interactive ? 'is-interactive' : ''}`}
+        role={interactive ? 'region' : 'tooltip'}
+        aria-label={`Preview of ${site.name}`}
+        style={{ left: `${pos.left}px`, top: `${pos.top}px`, width: `${pos.width}px` }}
+      >
+        <div className="map-preview-media category-archaeology">
+          <div className="map-preview-fallback" aria-hidden="true">
+            <Icon name="archaeology" size={28} />
+            <span>Archaeological site</span>
+          </div>
+          {interactive && (
+            <button
+              type="button"
+              className="map-preview-close"
+              aria-label="Dismiss preview"
+              onClick={onDismiss}
+            >
+              <Icon name="close" size={16} />
+            </button>
+          )}
+        </div>
+        <div className="map-preview-body">
+          <h3>{site.name}</h3>
+          <p className="map-preview-meta">
+            <i className="swatch archaeology" />
+            <span>Tier {site.tier}</span>
+            <span>·</span>
+            <span>{erasLabel}</span>
+          </p>
+          {site.country && <p className="map-preview-states">{site.country}</p>}
+          {interactive && (
+            <button
+              type="button"
+              className="map-preview-action"
+              onClick={() => onOpen(site.id)}
+            >
+              Open site details
+            </button>
+          )}
+        </div>
+      </div>
+    )
+  }
+
+  const { site, componentName } = target
   const symbolKind = classifySiteSymbol(site)
   const imageUrl = site.image?.value.thumbUrl ?? ''
   const showImage = Boolean(imageUrl) && failedUrl !== imageUrl
-  const pos = clampPosition(x, y, containerWidth, containerHeight)
-  const interactive = trigger !== 'hover'
 
   return (
     <div

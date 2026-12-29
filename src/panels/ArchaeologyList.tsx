@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react'
 import { Icon } from '../Icon'
 import { sortArchaeologySites } from '../data/archaeologyFilters'
 import {
@@ -8,11 +8,19 @@ import {
   type ArchaeologyTier,
 } from '../data/archaeologyTypes'
 import { MISSING_ARCHAEOLOGY_MESSAGE } from '../data/loadArchaeology'
+import {
+  ARCHAEOLOGY_LIST_DEFAULT_VIEWPORT_HEIGHT,
+  ARCHAEOLOGY_LIST_OVERSCAN,
+  ARCHAEOLOGY_LIST_ROW_HEIGHT,
+  clampArchaeologyListScrollTop,
+  computeArchaeologyListWindow,
+  resolveArchaeologyListScrollTop,
+} from './archaeologyListWindow'
 import './archaeology.css'
 
-const ROW_HEIGHT = 96
-const OVERSCAN = 6
-const DEFAULT_VIEWPORT_HEIGHT = 640
+const ROW_HEIGHT = ARCHAEOLOGY_LIST_ROW_HEIGHT
+const OVERSCAN = ARCHAEOLOGY_LIST_OVERSCAN
+const DEFAULT_VIEWPORT_HEIGHT = ARCHAEOLOGY_LIST_DEFAULT_VIEWPORT_HEIGHT
 
 export type ArchaeologyListProps = {
   sites: ArchaeologySite[]
@@ -59,32 +67,57 @@ export function ArchaeologyList({
     [sortedSites, selectedId],
   )
 
+  const syncScrollFromViewport = useCallback((viewport: HTMLDivElement) => {
+    if (viewport.clientHeight <= 0) return
+    const nextHeight = viewport.clientHeight
+    const nextScroll = resolveArchaeologyListScrollTop({
+      storedScrollTop: viewport.scrollTop,
+      liveScrollTop: viewport.scrollTop,
+      totalHeight,
+      viewportHeight: nextHeight,
+    })
+    if (viewport.scrollTop !== nextScroll) {
+      viewport.scrollTop = nextScroll
+    }
+    setViewportHeight(nextHeight)
+    setScrollTop(nextScroll)
+  }, [totalHeight])
+
+  useLayoutEffect(() => {
+    const viewport = viewportRef.current
+    if (!viewport) return
+    syncScrollFromViewport(viewport)
+  }, [missing, totalCount, syncScrollFromViewport])
+
   useEffect(() => {
     const viewport = viewportRef.current
     if (!viewport) return
 
-    const updateHeight = () => {
-      if (viewport.clientHeight > 0) {
-        setViewportHeight(viewport.clientHeight)
-      }
+    const updateFromViewport = () => {
+      syncScrollFromViewport(viewport)
     }
 
-    updateHeight()
+    updateFromViewport()
 
-    if (typeof ResizeObserver === 'undefined') return
-    const observer = new ResizeObserver(updateHeight)
-    observer.observe(viewport)
-    return () => observer.disconnect()
-  }, [missing, totalCount])
+    const resizeObserver =
+      typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(updateFromViewport)
+    resizeObserver?.observe(viewport)
 
-  useEffect(() => {
-    const viewport = viewportRef.current
-    if (!viewport) return
-    const maxScroll = Math.max(0, totalHeight - (viewport.clientHeight || viewportHeight))
-    if (viewport.scrollTop > maxScroll) {
-      viewport.scrollTop = maxScroll
+    const intersectionObserver =
+      typeof IntersectionObserver === 'undefined'
+        ? null
+        : new IntersectionObserver((entries) => {
+            if (entries.some((entry) => entry.isIntersecting && entry.intersectionRatio > 0)) {
+              updateFromViewport()
+            }
+          })
+    intersectionObserver?.observe(viewport)
+
+    return () => {
+      resizeObserver?.disconnect()
+      intersectionObserver?.disconnect()
     }
-  }, [totalHeight, viewportHeight])
+  }, [missing, totalCount, syncScrollFromViewport])
 
   useEffect(() => {
     if (selectedId === lastSelectedIdRef.current) return
@@ -102,14 +135,21 @@ export function ArchaeologyList({
     } else if (rowBottom > currentTop + currentHeight) {
       viewport.scrollTop = rowBottom - currentHeight
     }
-  }, [selectedId, selectedIndex, viewportHeight])
+    setScrollTop(
+      clampArchaeologyListScrollTop(viewport.scrollTop, totalHeight, currentHeight),
+    )
+  }, [selectedId, selectedIndex, viewportHeight, totalHeight])
 
   const maxScrollTop = Math.max(0, totalHeight - viewportHeight)
   const effectiveScrollTop = Math.min(scrollTop, maxScrollTop)
 
-  const startIndex = Math.max(0, Math.floor(effectiveScrollTop / ROW_HEIGHT) - OVERSCAN)
-  const visibleCount = Math.ceil(viewportHeight / ROW_HEIGHT) + OVERSCAN * 2
-  const endIndex = Math.min(totalCount, startIndex + visibleCount)
+  const { startIndex, endIndex } = computeArchaeologyListWindow({
+    scrollTop: effectiveScrollTop,
+    viewportHeight,
+    totalCount,
+    rowHeight: ROW_HEIGHT,
+    overscan: OVERSCAN,
+  })
 
   const rawFocusedIndex =
     focusedSelection && focusedSelection.selectedId === selectedId

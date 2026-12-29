@@ -35,6 +35,7 @@ import {
   resolveFullscreenMode,
 } from './fullscreen'
 import { measurementToGeoJSON, summarizeMeasurement, type MeasurementPoint } from './measurement'
+import { resolveExpandedArchaeologyHit } from './archaeologyHit'
 import {
   ClusterTooltipPill,
   MapPreviewCard,
@@ -246,6 +247,10 @@ export function HeritageMap({
   )
 
   const sitesById = useMemo(() => new Map(sites.map((site) => [site.id, site])), [sites])
+  const archaeologyById = useMemo(
+    () => new Map(archaeology.map((site) => [site.id, site])),
+    [archaeology],
+  )
 
   // Latest-value refs for MapLibre event handlers
   const onSelectRef = useRef(onSelect)
@@ -259,6 +264,8 @@ export function HeritageMap({
   const showArchaeologyRef = useRef(showArchaeology)
   const activeDatasetRef = useRef<Dataset>(activeDataset)
   const sitesByIdRef = useRef(sitesById)
+  const archaeologyByIdRef = useRef(archaeologyById)
+  const previewRef = useRef(preview)
   const fitSitesRef = useRef(fitSites)
   const parksRef = useRef(parks)
   const archaeologyRef = useRef(archaeology)
@@ -315,6 +322,8 @@ export function HeritageMap({
     showArchaeologyRef.current = showArchaeology
     activeDatasetRef.current = activeDataset
     sitesByIdRef.current = sitesById
+    archaeologyByIdRef.current = archaeologyById
+    previewRef.current = preview
     fitSitesRef.current = fitSites
     parksRef.current = parks
     archaeologyRef.current = archaeology
@@ -356,6 +365,8 @@ export function HeritageMap({
     activeDataset,
     sites,
     sitesById,
+    archaeologyById,
+    preview,
     fitSites,
     parks,
     archaeology,
@@ -487,10 +498,15 @@ export function HeritageMap({
   }, [])
 
   const openFromPreview = useCallback(
-    async (siteId: string) => {
+    async (id: string) => {
+      const current = previewRef.current
       setPreview(null)
       if (isExpanded) await exitExpanded()
-      onSelectRef.current(siteId)
+      if (current?.kind === 'archaeology') {
+        onSelectArchaeologyRef.current(id)
+        return
+      }
+      onSelectRef.current(id)
     },
     [isExpanded, exitExpanded],
   )
@@ -692,10 +708,34 @@ export function HeritageMap({
           })
           return true
         }
-        const archId = archHits.find((feature) => feature.properties?.id)?.properties?.id
-        if (archId) {
+        const archHit = archHits.find((feature) => feature.properties?.id)
+        const archId = archHit?.properties?.id
+        if (archHit && archId) {
+          const siteId = String(archId)
+          const action = resolveExpandedArchaeologyHit({
+            isExpanded: isExpandedRef.current,
+            siteFound: archaeologyByIdRef.current.has(siteId),
+            hasPointGeometry: archHit.geometry.type === 'Point',
+          })
+          if (action === 'preview') {
+            const site = archaeologyByIdRef.current.get(siteId)
+            if (site && archHit.geometry.type === 'Point') {
+              const projected = map.project(archHit.geometry.coordinates as [number, number])
+              const container = map.getContainer()
+              setContainerSize({ width: container.clientWidth, height: container.clientHeight })
+              setPreview({
+                kind: 'archaeology',
+                archaeology: site,
+                x: projected.x,
+                y: projected.y,
+                trigger: 'tap',
+              })
+              return true
+            }
+          }
+
           setPreview(null)
-          onSelectArchaeologyRef.current(String(archId))
+          onSelectArchaeologyRef.current(siteId)
           return true
         }
         return false
