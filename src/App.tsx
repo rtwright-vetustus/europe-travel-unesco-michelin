@@ -77,6 +77,7 @@ import type { Filters, Site } from './data/types'
 import { originalComponentIndex, savedKeySet, siteFamilyMarked, visitedKeySet } from './data/placeKeys'
 import { selectActiveTrip } from './data/trips'
 import { usePersonalTravel } from './data/usePersonalTravel'
+import { garageListIsFiltered } from './map/framing'
 import { HeritageMap } from './map/HeritageMap'
 import { MapStyleControls } from './map/MapStyleControls'
 import { DEFAULT_BASE_STYLE, type BaseStyleId } from './map/styles'
@@ -1531,7 +1532,7 @@ export default function App() {
             selectedRoadId={filters.road}
             garages={mapGarages}
             selectedGarageId={filters.garage}
-            garageListFiltered={Boolean(filters.garageQ || filters.garageCountry || filters.garageKind !== 'all')}
+            garageListFiltered={garageListIsFiltered(filters)}
             activeDataset={dataset}
             showSites={showSiteLayers}
             showParks={area ? filters.parkLayer : showParkLayers}

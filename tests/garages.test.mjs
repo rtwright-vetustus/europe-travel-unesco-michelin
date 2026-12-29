@@ -1128,6 +1128,16 @@ test('filtered garage resize reframes remaining mapped garages', () => {
   assert.equal(garageListIsFiltered({ garageQ: '', garageCountry: 'Germany', garageKind: 'all' }), true)
   assert.equal(garageListIsFiltered({ garageQ: '', garageCountry: '', garageKind: 'specialist' }), true)
   assert.equal(garageListIsFiltered({ garageQ: '', garageCountry: '', garageKind: 'all' }), false)
+  assert.equal(garageListIsFiltered({ garageQ: '   ', garageCountry: '', garageKind: 'all' }), false)
+  assert.equal(garageListIsFiltered({ garageQ: 'United Kingdom', garageCountry: '', garageKind: 'all' }), true)
+  assert.equal(
+    shouldReframeFilteredGaragesOnResize({
+      activeDataset: 'garages',
+      selectedGarageId: '',
+      garageListFiltered: garageListIsFiltered({ garageQ: '   ', garageCountry: '', garageKind: 'all' }),
+    }),
+    false,
+  )
   assert.equal(
     shouldReframeFilteredGaragesOnResize({
       activeDataset: 'garages',
