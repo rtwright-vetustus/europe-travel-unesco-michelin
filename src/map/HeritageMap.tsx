@@ -27,6 +27,7 @@ import {
   computeGarageFraming,
   computeMappedGaragesFraming,
   computeMapPadding,
+  shouldFrameMappedGaragesOnListChange,
   shouldReframeFilteredGaragesOnResize,
   computeParkFraming,
   computeRoadFraming,
@@ -1525,7 +1526,13 @@ export function HeritageMap({
       garageListChanged ||
       (hasSelection && selectionChanged)
     if (shouldFit && !cameraHoldRef.current) {
-      const frameFilteredGarages = garageListChanged && !viewChanged && !regionFitRequested
+      const frameFilteredGarages = shouldFrameMappedGaragesOnListChange({
+        garageListChanged,
+        viewChanged,
+        regionFitRequested,
+        garageListFiltered,
+        hasRegionBounds: Boolean(viewBounds(view)),
+      })
       fitCurrentView(duration, frameFilteredGarages)
     }
 

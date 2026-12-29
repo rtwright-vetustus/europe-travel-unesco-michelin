@@ -456,6 +456,17 @@ export function shouldReframeFilteredGaragesOnResize(options: {
   return options.activeDataset === 'garages' && !options.selectedGarageId && options.garageListFiltered
 }
 
+export function shouldFrameMappedGaragesOnListChange(options: {
+  garageListChanged: boolean
+  viewChanged: boolean
+  regionFitRequested: boolean
+  garageListFiltered: boolean
+  hasRegionBounds: boolean
+}): boolean {
+  if (!options.garageListChanged || options.viewChanged || options.regionFitRequested) return false
+  return options.garageListFiltered || !options.hasRegionBounds
+}
+
 export function computeGarageFraming(
   garage: Pick<Garage, 'lat' | 'lon' | 'coordinatePrecision'>,
 ): CameraTarget | null {

@@ -16,7 +16,7 @@ import {
 import { garagePlaceKey } from '../src/data/placeKeys.ts'
 import { mapClickPriority } from '../src/map/clickPriority.ts'
 import { garageChooserAfterCameraChange, uniqueGarageHitIds } from '../src/map/garageHits.ts'
-import { computeGarageFraming, computeMappedGaragesFraming, garageListIsFiltered, shouldReframeFilteredGaragesOnResize } from '../src/map/framing.ts'
+import { computeGarageFraming, computeMappedGaragesFraming, garageListIsFiltered, shouldFrameMappedGaragesOnListChange, shouldReframeFilteredGaragesOnResize } from '../src/map/framing.ts'
 import { geocodeSeed } from '../scripts/ingest-garages.mjs'
 import { garageCollection, selectedLabelCollection } from '../src/map/overlays.ts'
 import { GARAGE_COLOR } from '../src/map/symbols.ts'
@@ -1149,6 +1149,46 @@ test('filtered garage resize reframes remaining mapped garages', () => {
       activeDataset: 'garages',
       selectedGarageId: '9ff',
       garageListFiltered: true,
+    }),
+    false,
+  )
+  assert.equal(
+    shouldFrameMappedGaragesOnListChange({
+      garageListChanged: true,
+      viewChanged: false,
+      regionFitRequested: false,
+      garageListFiltered: false,
+      hasRegionBounds: true,
+    }),
+    false,
+  )
+  assert.equal(
+    shouldFrameMappedGaragesOnListChange({
+      garageListChanged: true,
+      viewChanged: false,
+      regionFitRequested: false,
+      garageListFiltered: true,
+      hasRegionBounds: true,
+    }),
+    true,
+  )
+  assert.equal(
+    shouldFrameMappedGaragesOnListChange({
+      garageListChanged: true,
+      viewChanged: false,
+      regionFitRequested: false,
+      garageListFiltered: false,
+      hasRegionBounds: false,
+    }),
+    true,
+  )
+  assert.equal(
+    shouldFrameMappedGaragesOnListChange({
+      garageListChanged: true,
+      viewChanged: true,
+      regionFitRequested: false,
+      garageListFiltered: true,
+      hasRegionBounds: true,
     }),
     false,
   )
