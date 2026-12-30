@@ -454,7 +454,7 @@ test('site photos load with CORS so they can be cached for offline use', async (
     caches: memory.caches,
     fetch: async (input, init) => {
       if (!online) return offline()
-      return init?.mode === 'cors' && input === photo.url
+      return init?.mode === 'cors' && input === 'https://thumb.wikimedia.org/a.jpg'
         ? new FakeResponse('photo', { type: 'cors' })
         : new FakeResponse('', { status: 0, type: 'opaque' })
     },

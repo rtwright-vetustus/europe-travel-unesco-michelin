@@ -255,11 +255,16 @@ function scheduleCacheWrite(event, cacheName, key, response) {
 }
 
 // `<img>` tags send no-cors requests, which return opaque responses. Wikimedia
-// allows CORS, so ask for a readable response that can be cached.
+// allows CORS, so ask for a readable response that can be cached. Wikimedia can
+// answer `utm_*` parameters with a redirect that fails CORS, so leave them out.
 async function fetchPublicAsset(request, url) {
   if (request.mode === 'no-cors' && PHOTO_HOSTS.includes(url.hostname)) {
+    const target = new URL(url.href)
+    for (const name of [...target.searchParams.keys()]) {
+      if (name.startsWith('utm_')) target.searchParams.delete(name)
+    }
     try {
-      const res = await fetch(url.href, { mode: 'cors', credentials: 'omit' })
+      const res = await fetch(target.href, { mode: 'cors', credentials: 'omit' })
       if (res.ok) return res
     } catch {
       // Fall through to the original request.
