@@ -28,7 +28,7 @@ export async function cachedGuides(ids: string[], signal: AbortSignal) {
 export async function areaCatalogue(area: Area, signal: AbortSignal): Promise<NearbyMichelin | null> {
   const params = new URLSearchParams({ lat: String(area.lat), lon: String(area.lon), km: String(Math.min(area.km, 200)) })
   const response = await fetch(`/api/michelin/area?${params}`, { signal, credentials: 'same-origin' })
-  if ([401, 403, 404, 503].includes(response.status)) return null
+  if ([404, 503].includes(response.status)) return null
   if (!response.ok) throw new Error('Guide unavailable')
   const guide = await response.json().catch(() => null) as NearbyMichelin | null
   return guide && Array.isArray(guide.restaurants) ? guide : null

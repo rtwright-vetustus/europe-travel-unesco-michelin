@@ -114,7 +114,7 @@ function call(handler, url, headers = {}) {
   })
 }
 
-test('catalogue answers site lookups without spending credits and keeps area search private', async () => {
+test('catalogue answers site lookups without spending credits and serves area search without sign-in', async () => {
   const { catalogue } = await sample()
   const handler = createMichelinHandler({
     env: { ANAKIN_API_KEY: 'key-1234', PRIVATE_API_TOKEN: 'token-1234' },
@@ -128,16 +128,14 @@ test('catalogue answers site lookups without spending credits and keeps area sea
   assert.equal(cached.body.length, 1)
 
   const url = '/api/michelin/area?lat=40.96&lon=-5.66&km=100'
-  assert.equal((await call(handler, url)).status, 401)
-  const auth = { authorization: 'Bearer token-1234' }
-  assert.equal((await call(handler, url, auth)).body.totals.restaurants, 3)
-  assert.equal((await call(handler, '/api/michelin/area?lat=40&lon=0&km=5000', auth)).status, 400)
-  assert.equal((await call(handler, '/api/michelin/area?lon=0&km=50', auth)).status, 400)
+  assert.equal((await call(handler, url)).body.totals.restaurants, 3)
+  assert.equal((await call(handler, '/api/michelin/area?lat=40&lon=0&km=5000')).status, 400)
+  assert.equal((await call(handler, '/api/michelin/area?lon=0&km=50')).status, 400)
 })
 
-test('area catalogue falls back when signed out', async () => {
+test('area catalogue falls back when no catalogue is stored', async () => {
   const original = globalThis.fetch
-  globalThis.fetch = async () => new Response('{}', { status: 401 })
+  globalThis.fetch = async () => new Response('{}', { status: 404 })
   try {
     assert.equal(await areaCatalogue({ lat: 1, lon: 1, km: 50, name: 'x' }, new AbortController().signal), null)
   } finally {

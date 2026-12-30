@@ -1392,7 +1392,6 @@ export default function App() {
             }}
             onClose={closePlanner} onSite={selectSite} onPark={selectPark} onArchaeology={selectArchaeology} onGarage={selectGarage} onRoad={selectRoad} onGravel={selectGravel} onTrack={selectTrack}
             travelState={personal.travelState} onCommit={personal.commitTravelState}
-            accessKey={privateRefreshKey}
             onGuidePins={personal.online ? setGuidePins : undefined} /> : <>
           <div className="dataset-switch" role="group" aria-label="Dataset">
             <button

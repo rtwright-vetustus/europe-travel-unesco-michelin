@@ -4,7 +4,6 @@ import { fileURLToPath } from 'node:url'
 import { CATALOGUE_KEY, isCatalogue, queryCatalogue } from '../scripts/michelin-catalogue.mjs'
 import { isCompleteGuideCache, loadNearbyMichelin } from '../scripts/sources/michelin.mjs'
 import {
-  authorizePrivateRequest,
   readServerEnv,
   sanitizeErrorMessage,
   sendJson,
@@ -14,6 +13,8 @@ import { createPrivateStoreFromEnv } from './private-storage.mjs'
 const root = join(dirname(fileURLToPath(import.meta.url)), '..')
 const NUMERIC_ID_PATTERN = /^\d+$/
 const CATALOGUE_TTL_MS = 10 * 60 * 1000
+// Recheck a missing catalogue sooner, so a first upload appears quickly.
+const MISSING_TTL_MS = 30 * 1000
 // Town centres can sit a few kilometres from a venue, so small radii still search 5 km.
 const MIN_TOWN_RADIUS_KM = 5
 const MAX_AREA_RADIUS_KM = 200
@@ -23,7 +24,7 @@ function createCatalogueReader(store, shared) {
   let local = null
   return async function readCatalogue() {
     const hit = shared ? sharedCatalogue : local
-    if (hit && Date.now() - hit.at < CATALOGUE_TTL_MS) return hit.value
+    if (hit && Date.now() - hit.at < (hit.value ? CATALOGUE_TTL_MS : MISSING_TTL_MS)) return hit.value
     let value = null
     try {
       const stored = await store.getJson(CATALOGUE_KEY)
@@ -72,7 +73,6 @@ export function createMichelinHandler(options = {}) {
     store: providedStore = null,
     readSites = defaultReadSites,
     loadNearbyMichelinImpl = loadNearbyMichelin,
-    allowLocalDev = false,
   } = options
 
   const config = readServerEnv(env)
@@ -111,12 +111,6 @@ export function createMichelinHandler(options = {}) {
     }
 
     if (area) {
-      // The full catalogue covers whole regions, so it stays behind sign-in.
-      const auth = await authorizePrivateRequest(req, { env, allowLocalDev })
-      if (!auth.ok) {
-        sendJson(res, auth.status, { error: auth.error, code: auth.code })
-        return true
-      }
       const target = areaFromParams(url.searchParams)
       if (!target) {
         sendJson(res, 400, { error: 'Pass lat, lon and km (up to 200).' })

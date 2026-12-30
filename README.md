@@ -27,7 +27,7 @@ A Vite build safeguard (`public-boundary-guard` in `vite.config.ts`) fails the b
 
 ### API behaviour
 - `/api/michelin/nearby` and `/api/michelin/cached` are public routes. They return `Cache-Control: private, no-store, max-age=0` and `X-Robots-Tag: noindex, nofollow`. They need hosted private storage. When `michelin/catalogue.json` is present, they answer from it with up to 8 restaurants and 5 accommodations per site and spend no Anakin credits. Without it, `ANAKIN_API_KEY` is needed when a cache miss requires a live Anakin lookup.
-- `/api/michelin/area?lat=&lon=&km=` searches the catalogue around any point, up to 200 km. It returns the top 150 restaurants and 60 accommodations with full totals. It requires a valid bearer token or signed `wtg_session` cookie, and returns `401` without one or `503` when private authentication is not configured. In local `vite dev`, loopback requests are permitted when no auth secret is set unless `PUBLIC_BOUNDARY_STRICT=1` is enabled. Signed-out visitors, and deployments without a catalogue, fall back to the per-site lookups.
+- `/api/michelin/area?lat=&lon=&km=` searches the catalogue around any point, up to 200 km. It returns the top 150 restaurants and 60 accommodations with full totals. It loads without sign-in. Deployments without a catalogue fall back to the per-site lookups.
 - All `/api/parks/*`, `/api/roads/*`, and `/api/gravel/*` routes return `Cache-Control: private, no-store, max-age=0` and `X-Robots-Tag: noindex, nofollow`.
 - `/api/parks/*`, `/api/roads/dataset`, `/api/roads/navigation`, `/api/roads/gpx`, and `/api/gravel/dataset` load without sign-in when hosted private storage is configured.
 - Personal scores, notes, and rankings on `/api/roads/dataset` and `/api/gravel/dataset` are included only when the request provides a valid bearer token (`Authorization: Bearer ...` / `x-private-access-token`) or signed `wtg_session` cookie.
@@ -82,7 +82,7 @@ To enable live MICHELIN Guide lookups and park, road, and gravel routes on Verce
 
 | Variable | Scope | Purpose |
 | --- | --- | --- |
-| `PRIVATE_API_TOKEN` | Server only | Bearer / `x-private-access-token` secret that unlocks personal scores, notes, and rankings on `/api/roads/*` and `/api/gravel/*`, and grants access to `/api/michelin/area`. |
+| `PRIVATE_API_TOKEN` | Server only | Bearer / `x-private-access-token` secret that unlocks personal scores, notes, and rankings on `/api/roads/*` and `/api/gravel/*`. |
 | `PRIVATE_SESSION_SECRET` | Server only | HMAC-SHA256 signing secret for `HttpOnly` `wtg_session` cookies. |
 | `PRIVATE_STORAGE_DRIVER` | Server only | `auto` (default), `vercel-blob`, `vercel-kv`, or `fs` (dev only). |
 | `BLOB_READ_WRITE_TOKEN` | Server only | Vercel Blob token (private blobs) when using `vercel-blob`. |

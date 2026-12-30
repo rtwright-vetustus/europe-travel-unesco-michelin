@@ -68,7 +68,6 @@ type Props = {
   gravelStatus: string
   trackStatus?: string
   online?: boolean
-  accessKey?: string | number
   offlinePacks?: readonly PublicRegionPack[]
   offlineEstimate?: PackSizeEstimate | null
   offlineDownloadingName?: string | null
@@ -318,7 +317,6 @@ function Overview({
   gravelStatus,
   trackStatus = '',
   online = true,
-  accessKey,
   offlinePacks = [],
   offlineEstimate = null,
   offlineDownloadingName = null,
@@ -370,7 +368,7 @@ function Overview({
       if (!controller.signal.aborted) setResult({ area, listings: [], error: 'The local MICHELIN Guide could not be loaded.' })
     })
     return () => controller.abort()
-  }, [active, area, sites, online, accessKey])
+  }, [active, area, sites, online])
 
   useEffect(() => {
     const pins = guide
