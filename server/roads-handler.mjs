@@ -9,6 +9,7 @@ import {
 } from './boundary.mjs'
 import { createPrivateStoreFromEnv } from './private-storage.mjs'
 import { toAppNotes, toAppReport, toAppRoads } from '../scripts/roads-app-shape.mjs'
+import { displayLineCollection } from '../scripts/roads-display-lines.mjs'
 import {
   buildNavigationAsset,
   buildRoadGpx,
@@ -270,7 +271,7 @@ export function createRoadsHandler(options = {}) {
         const lineCollection = sources.lines || EMPTY_COLLECTION
         sendJson(res, 200, {
           roads: toAppRoads(sources.rawRoads, lineCollection),
-          lines: lineCollection,
+          lines: displayLineCollection(lineCollection),
           points: sources.points || EMPTY_COLLECTION,
           report: toAppReport(sources.report),
           notes: sources.notes ? toAppNotes(sources.notes) : null,
