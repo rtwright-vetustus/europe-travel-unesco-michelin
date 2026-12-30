@@ -74,10 +74,8 @@ export const ROAD_ROUTE_CONFIG = Object.freeze({
     viaNames: ['Trafoi', 'Passo dello Stelvio'],
     viaPoints: [
       { name: 'Trafoi hairpins', lat: 46.5564, lon: 10.5128 },
-      { name: 'Tornante 22', lat: 46.5458, lon: 10.4786 },
-      { name: 'Franzenshöhe', lat: 46.5369, lon: 10.4672 },
+      { name: 'Franzenshöhe', lat: 46.532981, lon: 10.481241 },
       { name: 'Passo dello Stelvio', lat: 46.5286, lon: 10.4527 },
-      { name: 'Tornante 8 Bormio side', lat: 46.5124, lon: 10.4301 },
     ],
     endName: 'Bormio',
     endPoint: { name: 'Bormio', lat: 46.4681, lon: 10.3722 },
@@ -94,15 +92,15 @@ export const ROAD_ROUTE_CONFIG = Object.freeze({
   'evo-triangle': {
     loop: true,
     startName: 'Cerrigydrudion',
-    startPoint: { name: 'Cerrigydrudion', lat: 53.0252, lon: -3.5604 },
+    startPoint: { name: 'Cerrigydrudion', lat: 53.025836, lon: -3.561769 },
     viaNames: ['Pentrefoelas', 'Llyn Brenig'],
     viaPoints: [
-      { name: 'Pentrefoelas', lat: 53.0495, lon: -3.6834 },
-      { name: 'B4501 north of Llyn Brenig', lat: 53.0786, lon: -3.5418 },
-      { name: 'A543 east of Cerrigydrudion', lat: 53.0468, lon: -3.5452 },
+      { name: 'Pentrefoelas', lat: 53.048776, lon: -3.677097 },
+      { name: 'A543 towards Llyn Brenig', lat: 53.0863, lon: -3.6237 },
+      { name: 'B4501 by Llyn Brenig', lat: 53.0743, lon: -3.5481 },
     ],
     endName: 'Cerrigydrudion',
-    endPoint: { name: 'Cerrigydrudion', lat: 53.0252, lon: -3.5604 },
+    endPoint: { name: 'Cerrigydrudion', lat: 53.025836, lon: -3.561769 },
   },
   'black-mountain-pass': {
     viaNames: ['Llangadog', 'Tro Gwcw'],
@@ -180,13 +178,21 @@ export const ROAD_ROUTE_CONFIG = Object.freeze({
   },
   'great-dolomites-road': {
     startName: 'Bolzano',
+    startPoint: { name: 'Bolzano', lat: 46.4983, lon: 11.3548 },
     viaNames: ['Passo Costalunga', 'Passo Pordoi', 'Passo Falzarego'],
     endName: "Cortina d'Ampezzo",
+    endPoint: { name: "Cortina d'Ampezzo", lat: 46.5405, lon: 12.1357 },
   },
   'isle-of-man-tt-mountain-course': {
     loop: true,
     startName: 'Douglas',
     viaNames: ['Ballacraine', 'Kirk Michael', 'Ramsey', 'Snaefell'],
+    viaPoints: [
+      { name: 'Ballacraine', lat: 54.20319, lon: -4.6295092 },
+      { name: 'Kirk Michael', lat: 54.2847452, lon: -4.5881535 },
+      { name: 'Ramsey', lat: 54.3216912, lon: -4.38252 },
+      { name: 'Bungalow, Snaefell', lat: 54.251441, lon: -4.463107 },
+    ],
     endName: 'Douglas',
   },
   'nurburgring-nordschleife': {

@@ -497,3 +497,19 @@ test('Black Mountain Pass keeps Llangadog and puts Tro Gwcw on the A4069 hairpin
     assert.notEqual(point.lon, -3.7934)
   }
 })
+
+test('extra roads reuse the workbook evidence values and keep corrected waypoints', async () => {
+  const extras = await readExtraRoads()
+  for (const road of extras) {
+    assert.ok(['Source found', 'Not source-checked'].includes(road.evidence), road.id)
+  }
+  const plan = (id) => routePlanForRoad(extras.find((road) => road.id === id))
+
+  const dolomites = plan('great-dolomites-road')
+  assert.ok(Math.abs(dolomites.startPoint.lon - 11.355) < 0.02)
+  assert.ok(Math.abs(dolomites.endPoint.lat - 46.54) < 0.01)
+
+  const [, a543, b4501] = plan('evo-triangle').viaPoints
+  assert.ok(a543.lon < b4501.lon)
+  assert.ok(b4501.lat > 53.03 && b4501.lat < 53.12)
+})

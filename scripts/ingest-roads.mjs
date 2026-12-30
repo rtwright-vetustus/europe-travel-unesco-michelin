@@ -165,7 +165,7 @@ export function normalizeExtraRoad(extra) {
     pairsWith: '',
     region: extraText(extra.region),
     subScores: { driving: null, lowTraffic: null, surface: null, scenery: null },
-    evidence: extra.sourceChecked ? 'Source-checked' : 'Not source-checked',
+    evidence: extra.sourceChecked ? 'Source found' : 'Not source-checked',
     sourceChecked: Boolean(extra.sourceChecked),
     sourceUrl: extraText(extra.officialUrl),
     officialUrl: extraText(extra.officialUrl),
