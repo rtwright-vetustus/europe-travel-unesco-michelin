@@ -314,6 +314,24 @@ test('stalled cache writes stop after the pending-write limit', async () => {
   assert.deepEqual(pendingCounts.slice(12), Array(4).fill(0))
 })
 
+test('after the first cache read timeout, later tiles skip Cache Storage', async () => {
+  const memory = memoryCaches({ match: 'hang' })
+  const listeners = await loadWorker({
+    caches: memory.caches,
+    fetch: async () => new FakeResponse('after-timeout', { status: 200 }),
+  })
+  const firstStarted = Date.now()
+  assert.equal((await dispatchFetch(listeners, tileRequest).responded).body, 'after-timeout')
+  assert.ok(Date.now() - firstStarted >= 700)
+  const secondStarted = Date.now()
+  const second = await dispatchFetch(listeners, {
+    ...tileRequest,
+    url: 'https://tiles.mapterhorn.com/10/496/384.webp',
+  }).responded
+  assert.equal(second.body, 'after-timeout')
+  assert.ok(Date.now() - secondStarted < 400)
+})
+
 test('opaque tile responses are returned and not written to the cache', async () => {
   const memory = memoryCaches()
   const listeners = await loadWorker({

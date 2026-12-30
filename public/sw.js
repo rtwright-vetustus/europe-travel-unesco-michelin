@@ -18,6 +18,7 @@ const PUBLIC_ASSETS_CACHE = 'wtg-public-assets-v2'
 const ACTIVE_CACHES = new Set([SHELL_CACHE, PUBLIC_ASSETS_CACHE])
 const PUBLIC_ASSET_CACHE_LIMIT = 1500
 const CACHE_READ_TIMEOUT_MS = 800
+const CACHE_READ_BYPASS_MS = 30000
 const MAX_PENDING_CACHE_WRITES = 12
 
 const CORE_PRECACHE_URLS = [
@@ -48,6 +49,19 @@ const ALLOWED_CROSS_ORIGIN_HOSTS = [
 ]
 
 let pendingCacheWrites = 0
+let cacheReadsPausedUntil = 0
+
+function cacheReadsPaused() {
+  return Date.now() < cacheReadsPausedUntil
+}
+
+function pauseCacheReads() {
+  cacheReadsPausedUntil = Date.now() + CACHE_READ_BYPASS_MS
+}
+
+function isCacheTimeout(error) {
+  return Boolean(error && error.message === 'cache timeout')
+}
 
 function isPrivateOrForbiddenUrl(url, origin) {
   if (!url) return true
@@ -113,18 +127,21 @@ function withTimeout(promise, ms) {
 }
 
 async function openCache(name) {
+  if (cacheReadsPaused()) return null
   try {
     return await withTimeout(caches.open(name), CACHE_READ_TIMEOUT_MS)
-  } catch {
+  } catch (error) {
+    if (isCacheTimeout(error)) pauseCacheReads()
     return null
   }
 }
 
 async function matchCache(cache, request, options) {
-  if (!cache) return null
+  if (!cache || cacheReadsPaused()) return null
   try {
     return (await withTimeout(cache.match(request, options), CACHE_READ_TIMEOUT_MS)) || null
-  } catch {
+  } catch (error) {
+    if (isCacheTimeout(error)) pauseCacheReads()
     return null
   }
 }

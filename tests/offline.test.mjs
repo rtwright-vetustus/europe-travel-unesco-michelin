@@ -238,6 +238,7 @@ test('PWA manifest, index.html meta tags, Service Worker, and dist/ precache man
   assert.match(swSource, /event\.waitUntil/)
   assert.match(swSource, /MAX_PENDING_CACHE_WRITES/)
   assert.match(swSource, /CACHE_READ_TIMEOUT_MS/)
+  assert.match(swSource, /CACHE_READ_BYPASS_MS/)
   assert.match(swSource, /PUBLIC_ASSET_CACHE_LIMIT/)
   assert.match(swSource, /response\.type === 'opaque'/)
   assert.equal(swSource.includes('res.type === \'opaque\''), false)
