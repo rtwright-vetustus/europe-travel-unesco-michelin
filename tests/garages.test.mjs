@@ -333,6 +333,39 @@ test('garage picker rejects a same-name city in another state', () => {
   assert.equal(pickGarageNominatimHit([cityOnlyCleveland], georgiaExpected).name, 'Cleveland')
 })
 
+test('city-less Photon London Road hit does not match city London', () => {
+  const hit = photonFeatureToHit({
+    properties: {
+      name: 'Porsche Centre Mayfair',
+      street: 'London Road',
+      state: 'England',
+      country: 'United Kingdom',
+      countrycode: 'GB',
+      osm_key: 'shop',
+      osm_value: 'car',
+    },
+    geometry: { coordinates: [-0.57, 51.24] },
+  })
+  assert.equal(hit.address.city, '')
+  assert.equal(hit.display_name, 'Porsche Centre Mayfair, London Road, England, United Kingdom')
+  assert.equal(garageHitMatchesCity(hit, 'London'), false)
+  assert.equal(pickGarageNominatimHit([hit], {
+    countryCodes: ['gb'],
+    countryNames: ['United Kingdom', 'UK'],
+    businessName: 'Porsche Centre Mayfair',
+    city: 'London',
+    preferCountryCode: 'gb',
+  }), null)
+  assert.equal(garageHitMatchesCity({
+    display_name: 'Porsche Zentrum Berlin, Berlin, Germany',
+    name: 'Porsche Zentrum Berlin',
+  }, 'Berlin'), true)
+  assert.equal(garageHitMatchesCity({
+    display_name: 'Porsche, Lisbon, Portugal',
+    name: 'Porsche',
+  }, 'Lisboa'), true)
+})
+
 test('garage city match rejects a London Road hit in Guildford', () => {
   const guildford = {
     display_name: 'Porsche Centre, London Road, Guildford, Surrey, United Kingdom',

@@ -145,6 +145,23 @@ function cityNameMatchesValue(value, expected) {
   return aliases.some((alias) => hay === alias || ` ${hay} `.includes(` ${alias} `))
 }
 
+function cityPartMatchesCity(value, expected) {
+  const raw = String(value || '').trim()
+  if (!raw) return false
+  if ((CITY_NATIVE_ALIASES[expected] || []).some((alias) => raw === alias)) return true
+  const hay = normalizeText(value)
+  if (!hay) return false
+  const aliases = [expected, ...(CITY_ALIASES[expected] || [])]
+  return aliases.some((alias) => hay === alias)
+}
+
+function displayNameRawParts(hit) {
+  return String(hit?.display_name || '')
+    .split(',')
+    .map((part) => part.trim())
+    .filter(Boolean)
+}
+
 export function garageHitMatchesCity(hit, city) {
   const expected = normalizeText(city)
   if (!expected) return true
@@ -152,8 +169,8 @@ export function garageHitMatchesCity(hit, city) {
   if (placeFields.length) {
     return [...placeFields, hit?.address?.suburb].some((value) => cityNameMatchesValue(value, expected))
   }
-  return [hit?.display_name, hit?.name, hit?.address?.suburb]
-    .some((value) => cityNameMatchesValue(value, expected))
+  return [...displayNameRawParts(hit), hit?.name, hit?.address?.suburb]
+    .some((value) => cityPartMatchesCity(value, expected))
 }
 
 function hitRegionValues(hit) {
@@ -382,6 +399,7 @@ export function pickGarageNominatimHit(hits, expected) {
         )
       )
       && !isTownCentroidHit(hit)
+      && (!expected?.city || garageHitMatchesCity(hit, expected.city))
       && garageHitMatchesState(hit, expected?.state)
     ))
     const listingRequired = Boolean(expected.street || expected.district)
