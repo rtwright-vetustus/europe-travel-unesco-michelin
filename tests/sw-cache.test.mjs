@@ -47,15 +47,22 @@ async function loadWorker(cacheImpl) {
     URL,
     Response: FakeResponse,
     Headers,
-    setTimeout,
+    // Long limits are shortened so lifecycle and stall tests stay fast.
+    setTimeout: (run, ms) => setTimeout(run, ms > 800 ? (cacheImpl.longMs ?? 1500) : ms),
     clearTimeout,
     Promise,
     fetch: cacheImpl.fetch,
     caches: cacheImpl.caches,
     self: {
       location: { origin: 'https://vetustus.com' },
-      skipWaiting() {},
-      clients: { claim: async () => {} },
+      skipWaiting() {
+        listeners.skipped = true
+      },
+      clients: {
+        claim: async () => {
+          listeners.claimed = true
+        },
+      },
       addEventListener(type, handler) {
         listeners.set(type, handler)
       },
@@ -85,6 +92,8 @@ function dispatchFetch(listeners, request) {
 function memoryCaches(options = {}) {
   const stores = new Map()
   const puts = []
+  const stats = { active: 0, maxActive: 0, keyScans: 0 }
+  const hang = () => new Promise(() => {})
   function store(name) {
     if (!stores.has(name)) stores.set(name, new Map())
     return stores.get(name)
@@ -92,6 +101,8 @@ function memoryCaches(options = {}) {
   return {
     puts,
     stores,
+    stats,
+    store,
     caches: {
       async open(name) {
         if (options.open === 'reject') throw new Error('open failed')
@@ -106,6 +117,10 @@ function memoryCaches(options = {}) {
             puts.push(requestKey(request))
             if (options.put === 'reject') throw new DOMException('quota', 'QuotaExceededError')
             if (options.put === 'hang') return new Promise(() => {})
+            stats.active += 1
+            stats.maxActive = Math.max(stats.maxActive, stats.active)
+            if (options.putDelay) await new Promise((resolve) => setTimeout(resolve, options.putDelay))
+            stats.active -= 1
             store(name).set(requestKey(request), response)
           },
           async delete(request) {
@@ -113,14 +128,18 @@ function memoryCaches(options = {}) {
             return true
           },
           async keys() {
+            stats.keyScans += 1
             return [...store(name).keys()].map((url) => ({ url }))
           },
         }
       },
       async keys() {
+        if (options.keys === 'hang') return hang()
+        if (options.keys === 'reject') throw new Error('keys failed')
         return [...stores.keys()]
       },
       async delete(name) {
+        if (options.delete === 'hang') return hang()
         return stores.delete(name)
       },
     },
@@ -293,27 +312,6 @@ test('hashed assets and public data fall through when cache reads reject or hang
   }
 })
 
-test('stalled cache writes stop after the pending-write limit', async () => {
-  const memory = memoryCaches({ put: 'hang' })
-  const listeners = await loadWorker({
-    caches: memory.caches,
-    fetch: async () => new FakeResponse('tile-bytes', { status: 200 }),
-  })
-  const pendingCounts = []
-  for (let i = 0; i < 16; i += 1) {
-    const request = {
-      ...tileRequest,
-      url: `https://tiles.mapterhorn.com/10/${490 + i}/384.webp`,
-    }
-    const dispatched = dispatchFetch(listeners, request)
-    const response = await dispatched.responded
-    assert.equal(response.body, 'tile-bytes')
-    pendingCounts.push(dispatched.pending.length)
-  }
-  assert.deepEqual(pendingCounts.slice(0, 12), Array(12).fill(1))
-  assert.deepEqual(pendingCounts.slice(12), Array(4).fill(0))
-})
-
 test('after the first cache read timeout, later tiles skip Cache Storage', async () => {
   const memory = memoryCaches({ match: 'hang' })
   const listeners = await loadWorker({
@@ -332,14 +330,177 @@ test('after the first cache read timeout, later tiles skip Cache Storage', async
   assert.ok(Date.now() - secondStarted < 400)
 })
 
-test('opaque tile responses are returned and not written to the cache', async () => {
-  const memory = memoryCaches()
+const SHELL = 'wtg-shell-v1'
+const ASSETS = 'wtg-public-assets-v1'
+const tile = (i) => ({ ...tileRequest, url: `https://tiles.mapterhorn.com/12/${i}/384.webp` })
+const local = (pathname, mode = 'cors') => ({
+  method: 'GET',
+  url: `https://vetustus.com${pathname}`,
+  mode,
+  headers: headerMap(),
+})
+const offline = async () => {
+  throw new TypeError('Failed to fetch')
+}
+
+async function fetchAndSettle(listeners, request) {
+  const { responded, pending } = dispatchFetch(listeners, request)
+  const response = await responded
+  await Promise.all(pending)
+  return response
+}
+
+function dispatchLifecycle(listeners, type) {
+  let done
+  listeners.get(type)({ waitUntil: (value) => (done = value) })
+  return done
+}
+
+test('a burst of tiles is queued and every tile is saved', async () => {
+  const memory = memoryCaches({ putDelay: 2 })
+  const listeners = await loadWorker({ caches: memory.caches, fetch: async () => new FakeResponse('t') })
+  await Promise.all(Array.from({ length: 200 }, (_, i) => fetchAndSettle(listeners, tile(i))))
+  assert.equal(memory.store(ASSETS).size, 200)
+  assert.equal(memory.stats.maxActive, 8)
+})
+
+test('the write queue is bounded and makes room for app shell files', async () => {
+  const memory = memoryCaches({ put: 'hang' })
   const listeners = await loadWorker({
     caches: memory.caches,
-    fetch: async () => new FakeResponse('', { status: 0, type: 'opaque' }),
+    longMs: 300,
+    fetch: async () => new FakeResponse('t'),
   })
-  const response = await dispatchFetch(listeners, tileRequest).responded
-  assert.equal(response.type, 'opaque')
-  await new Promise((resolve) => setTimeout(resolve, 30))
+  const events = []
+  for (let i = 0; i < 450; i += 1) {
+    const event = dispatchFetch(listeners, tile(i))
+    await event.responded
+    events.push(event)
+  }
+  assert.equal(events.filter((event) => event.pending.length).length, 408)
+  const shell = dispatchFetch(listeners, local('/data/sites.core.json'))
+  await shell.responded
+  assert.equal(shell.pending.length, 1)
+
+  // Stalled writes are abandoned and later writes are skipped for a while.
+  await Promise.all([...events, shell].flatMap((event) => event.pending))
+  const later = dispatchFetch(listeners, tile(999))
+  assert.equal((await later.responded).body, 't')
+  assert.equal(later.pending.length, 0)
+})
+
+test('offline fallbacks and writes ignore the read bypass', async () => {
+  const faults = { match: 'hang' }
+  const memory = memoryCaches(faults)
+  let online = true
+  const listeners = await loadWorker({
+    caches: memory.caches,
+    fetch: async () => (online ? new FakeResponse('network') : offline()),
+  })
+  await fetchAndSettle(listeners, tile(1))
+  assert.equal(memory.store(ASSETS).get(tile(1).url).body, 'network')
+  await fetchAndSettle(listeners, tile(2))
+  assert.equal(memory.store(ASSETS).get(tile(2).url).body, 'network', 'writes continue during the bypass')
+
+  faults.match = 'ok'
+  online = false
+  memory.store(SHELL).set('/index.html', new FakeResponse('shell'))
+  memory.store(SHELL).set('/assets/app.js', new FakeResponse('app'))
+  memory.store(SHELL).set('/data/sites.core.json', new FakeResponse('data'))
+  assert.equal((await fetchAndSettle(listeners, tile(1))).body, 'network')
+  assert.equal((await fetchAndSettle(listeners, local('/', 'navigate'))).body, 'shell')
+  assert.equal((await fetchAndSettle(listeners, local('/assets/app.js'))).body, 'app')
+  assert.equal((await fetchAndSettle(listeners, local('/data/sites.core.json'))).body, 'data')
+  await assert.rejects(fetchAndSettle(listeners, tile(3)), /Failed to fetch/)
+})
+
+test('an offline load waits for a slow cache read', async () => {
+  const memory = memoryCaches()
+  memory.store(SHELL).set('/index.html', new FakeResponse('shell'))
+  const open = memory.caches.open
+  memory.caches.open = async (name) => {
+    await new Promise((resolve) => setTimeout(resolve, 1000))
+    return open(name)
+  }
+  const listeners = await loadWorker({ caches: memory.caches, fetch: offline })
+  assert.equal((await fetchAndSettle(listeners, local('/', 'navigate'))).body, 'shell')
+})
+
+test('trimming is batched and keeps the style, tile index, sprites, and fonts', async () => {
+  const memory = memoryCaches()
+  const store = memory.store(ASSETS)
+  const kept = [
+    'https://tiles.openfreemap.org/styles/liberty',
+    'https://tiles.openfreemap.org/planet',
+    'https://tiles.openfreemap.org/sprites/ofm_f384/ofm@2x.png',
+    'https://tiles.openfreemap.org/fonts/Noto%20Sans%20Regular/0-255.pbf',
+  ]
+  for (const url of kept) store.set(url, new FakeResponse('meta'))
+  for (let i = 0; i < 1600; i += 1) store.set(tile(i).url, new FakeResponse('old'))
+  const listeners = await loadWorker({ caches: memory.caches, fetch: async () => new FakeResponse('new') })
+  for (let i = 0; i < 150; i += 1) await fetchAndSettle(listeners, tile(5000 + i))
+  assert.equal(memory.stats.keyScans, 2)
+  assert.ok(store.size <= 1500)
+  for (const url of kept) assert.ok(store.has(url), url)
+  assert.equal(store.has(tile(0).url), false)
+  assert.ok(store.has(tile(5149).url))
+})
+
+test('site photos load with CORS so they can be cached for offline use', async () => {
+  const memory = memoryCaches()
+  const photo = { ...tileRequest, mode: 'no-cors', url: 'https://thumb.wikimedia.org/a.jpg?utm_source=x' }
+  let online = true
+  const listeners = await loadWorker({
+    caches: memory.caches,
+    fetch: async (input, init) => {
+      if (!online) return offline()
+      return init?.mode === 'cors' && input === photo.url
+        ? new FakeResponse('photo', { type: 'cors' })
+        : new FakeResponse('', { status: 0, type: 'opaque' })
+    },
+  })
+  assert.equal((await fetchAndSettle(listeners, photo)).body, 'photo')
+  online = false
+  assert.equal((await fetchAndSettle(listeners, photo)).body, 'photo')
+})
+
+test('opaque responses are returned but not stored, and older ones still serve images', async () => {
+  const memory = memoryCaches()
+  const opaque = new FakeResponse('', { status: 0, type: 'opaque' })
+  const photo = { ...tileRequest, mode: 'no-cors', url: 'https://upload.wikimedia.org/b.jpg' }
+  const listeners = await loadWorker({
+    caches: memory.caches,
+    fetch: async (input) => (typeof input === 'string' ? offline() : opaque),
+  })
+  assert.equal((await fetchAndSettle(listeners, photo)).type, 'opaque')
   assert.equal(memory.puts.length, 0)
+  memory.store(ASSETS).set(photo.url, opaque)
+  const offlineListeners = await loadWorker({ caches: memory.caches, fetch: offline })
+  assert.equal(await fetchAndSettle(offlineListeners, photo), opaque)
+})
+
+test('install and activate finish when Cache Storage fails or stalls', async () => {
+  for (const faults of [{ open: 'hang' }, { open: 'reject' }, { put: 'hang' }, { keys: 'hang' }, { keys: 'reject' }, { delete: 'hang' }]) {
+    const memory = memoryCaches(faults)
+    memory.store('old-cache')
+    const listeners = await loadWorker({
+      caches: memory.caches,
+      longMs: 50,
+      fetch: async () => new FakeResponse('shell'),
+    })
+    await dispatchLifecycle(listeners, 'install')
+    assert.equal(listeners.skipped, true)
+    await dispatchLifecycle(listeners, 'activate')
+    assert.equal(listeners.claimed, true)
+  }
+})
+
+test('activation keeps the existing v1 caches', async () => {
+  const memory = memoryCaches()
+  memory.store(SHELL).set('/index.html', new FakeResponse('shell'))
+  memory.store(ASSETS).set(tileRequest.url, new FakeResponse('tile'))
+  const listeners = await loadWorker({ caches: memory.caches, fetch: offline })
+  await dispatchLifecycle(listeners, 'activate')
+  assert.deepEqual([...memory.stores.keys()], [SHELL, ASSETS])
+  assert.equal((await fetchAndSettle(listeners, tileRequest)).body, 'tile')
 })

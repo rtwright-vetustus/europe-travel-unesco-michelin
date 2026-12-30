@@ -37,17 +37,13 @@ export const EOX_SENTINEL2_2016_TILE_URL =
 export const EOX_SENTINEL2_2016_ATTRIBUTION =
   '<a href="https://s2maps.eu">Sentinel-2 cloudless</a> by <a href="https://eox.at">EOX IT Services GmbH</a> (Contains modified Copernicus Sentinel data 2016 &amp; 2017)'
 
-export const MAPTERHORN_TILE_URL = 'mapterhorn://tiles.mapterhorn.com/{z}/{x}/{y}.webp'
+export const MAPTERHORN_TILE_URL = 'https://tiles.mapterhorn.com/{z}/{x}/{y}.webp'
 export const MAPTERHORN_TILEJSON_URL = 'https://tiles.mapterhorn.com/tilejson.json'
 export const MAPTERHORN_ATTRIBUTION =
   '<a href="https://mapterhorn.com/attribution">© Mapterhorn</a>'
 
 export const SATELLITE_SOURCE_ID = 'satellite-imagery'
-export const SATELLITE_UNDERLAY_SOURCE_ID = 'satellite-imagery-underlay'
-export const SATELLITE_UNDERLAY_MAXZOOM = 7
 export const MAPTERHORN_HILLSHADE_SOURCE_ID = 'mapterhorn-hillshade'
-export const MAPTERHORN_UNDERLAY_SOURCE_ID = 'mapterhorn-hillshade-underlay'
-export const MAPTERHORN_UNDERLAY_MAXZOOM = 8
 
 export const ATLAS_PALETTE = {
   paper: '#f5f2e6',
@@ -626,14 +622,6 @@ export function buildSatelliteStyle(
   const sat = resolveSatelliteConfig(env)
   const sources = {
     ...style.sources,
-    [SATELLITE_UNDERLAY_SOURCE_ID]: {
-      type: 'raster' as const,
-      tiles: [sat.tileUrl],
-      tileSize: sat.tileSize,
-      minzoom: 0,
-      maxzoom: Math.min(SATELLITE_UNDERLAY_MAXZOOM, sat.maxZoom),
-      attribution: sat.attribution,
-    },
     [SATELLITE_SOURCE_ID]: {
       type: 'raster' as const,
       tiles: [sat.tileUrl],
@@ -647,35 +635,6 @@ export function buildSatelliteStyle(
   const transformed: LayerSpecification[] = []
   let insertedSatellite = false
 
-  const insertSatelliteLayers = () => {
-    if (insertedSatellite) return
-    transformed.push({
-      id: 'satellite-imagery-underlay-layer',
-      type: 'raster',
-      source: SATELLITE_UNDERLAY_SOURCE_ID,
-      minzoom: 0,
-      maxzoom: SATELLITE_UNDERLAY_MAXZOOM,
-      paint: {
-        'raster-opacity': 1,
-        'raster-saturation': 0.06,
-        'raster-contrast': 0.06,
-        'raster-fade-duration': 0,
-      },
-    })
-    transformed.push({
-      id: 'satellite-imagery-layer',
-      type: 'raster',
-      source: SATELLITE_SOURCE_ID,
-      minzoom: 0,
-      paint: {
-        'raster-opacity': 1,
-        'raster-saturation': 0.06,
-        'raster-contrast': 0.06,
-      },
-    })
-    insertedSatellite = true
-  }
-
   for (const rawLayer of style.layers) {
     const layer = cloneLayer(rawLayer)
     const id = layer.id
@@ -684,32 +643,27 @@ export function buildSatelliteStyle(
     if (layer.type === 'background') {
       layer.paint = { 'background-color': '#10212e' }
       transformed.push(layer)
-      if (!style.layers.some((entry) => entry.id === 'natural_earth')) {
-        insertSatelliteLayers()
-      }
-      continue
-    }
-
-    // Keep Natural Earth under imagery so a zoom-out still shows land while Sentinel-2 tiles arrive.
-    if (id === 'natural_earth' && layer.type === 'raster') {
-      layer.layout = { ...layer.layout, visibility: 'visible' }
-      layer.minzoom = 0
-      layer.maxzoom = 6
-      layer.paint = {
-        ...layer.paint,
-        'raster-opacity': 1,
-        'raster-fade-duration': 0,
-      }
-      transformed.push(layer)
-      insertSatelliteLayers()
+      transformed.push({
+        id: 'satellite-imagery-layer',
+        type: 'raster',
+        source: SATELLITE_SOURCE_ID,
+        minzoom: 0,
+        paint: {
+          'raster-opacity': 1,
+          'raster-saturation': 0.06,
+          'raster-contrast': 0.06,
+        },
+      })
+      insertedSatellite = true
       continue
     }
 
     // Hide opaque basemap fills so imagery remains completely unobstructed
     if (
-      layer.type === 'fill' &&
-      sourceLayer !== 'building' &&
-      id !== 'building'
+      id === 'natural_earth' ||
+      (layer.type === 'fill' &&
+        sourceLayer !== 'building' &&
+        id !== 'building')
     ) {
       layer.layout = { ...layer.layout, visibility: 'none' }
       transformed.push(layer)
@@ -811,22 +765,13 @@ export function buildSatelliteStyle(
   }
 
   if (!insertedSatellite) {
-    transformed.unshift(
-      {
-        id: 'satellite-imagery-underlay-layer',
-        type: 'raster',
-        source: SATELLITE_UNDERLAY_SOURCE_ID,
-        minzoom: 0,
-        paint: { 'raster-opacity': 1, 'raster-fade-duration': 0 },
-      },
-      {
-        id: 'satellite-imagery-layer',
-        type: 'raster',
-        source: SATELLITE_SOURCE_ID,
-        minzoom: 0,
-        paint: { 'raster-opacity': 1 },
-      },
-    )
+    transformed.unshift({
+      id: 'satellite-imagery-layer',
+      type: 'raster',
+      source: SATELLITE_SOURCE_ID,
+      minzoom: 0,
+      paint: { 'raster-opacity': 1 },
+    })
   }
 
   return {
@@ -869,15 +814,6 @@ export function buildTerrainStyle(style: StyleSpecification): StyleSpecification
   const atlas = buildAtlasStyle(style)
   const sources = {
     ...atlas.sources,
-    [MAPTERHORN_UNDERLAY_SOURCE_ID]: {
-      type: 'raster-dem' as const,
-      tiles: [MAPTERHORN_TILE_URL],
-      encoding: 'terrarium' as const,
-      tileSize: 512,
-      minzoom: 2,
-      maxzoom: MAPTERHORN_UNDERLAY_MAXZOOM,
-      attribution: MAPTERHORN_ATTRIBUTION,
-    },
     [MAPTERHORN_HILLSHADE_SOURCE_ID]: {
       type: 'raster-dem' as const,
       tiles: [MAPTERHORN_TILE_URL],
@@ -890,50 +826,6 @@ export function buildTerrainStyle(style: StyleSpecification): StyleSpecification
   }
 
   const terrainLayers: LayerSpecification[] = [
-    {
-      id: 'terrain-hypsometric-underlay',
-      type: 'color-relief',
-      source: MAPTERHORN_UNDERLAY_SOURCE_ID,
-      minzoom: 3,
-      maxzoom: MAPTERHORN_UNDERLAY_MAXZOOM,
-      paint: {
-        'color-relief-opacity': ['interpolate', ['linear'], ['zoom'], 3, 0.22, 8, 0.34, 13, 0.28],
-        'color-relief-color': [
-          'interpolate',
-          ['linear'],
-          ['elevation'],
-          0,
-          '#e9eedf',
-          200,
-          '#dfe6cf',
-          600,
-          '#e7e1c4',
-          1200,
-          '#dec8a4',
-          1800,
-          '#d3b48c',
-          2500,
-          '#d8cfc4',
-          3400,
-          '#f3f5f6',
-        ],
-      },
-    } as unknown as LayerSpecification,
-    {
-      id: 'terrain-hillshade-underlay',
-      type: 'hillshade',
-      source: MAPTERHORN_UNDERLAY_SOURCE_ID,
-      minzoom: 3,
-      maxzoom: MAPTERHORN_UNDERLAY_MAXZOOM,
-      paint: {
-        'hillshade-method': 'multidirectional',
-        'hillshade-exaggeration': 0.48,
-        'hillshade-shadow-color': ['#4d4336', '#3d4c54', '#5c4b39', '#473e34'],
-        'hillshade-highlight-color': ['#fffdf5', '#f7f4e8', '#fff8e6', '#ffffff'],
-        'hillshade-illumination-direction': [270, 315, 0, 45],
-        'hillshade-illumination-altitude': [35, 42, 35, 30],
-      },
-    } as unknown as LayerSpecification,
     {
       id: 'terrain-hypsometric',
       type: 'color-relief',

@@ -22,7 +22,6 @@ import { viewBounds } from '../data/filters'
 import { circle, type Area, type Point } from '../data/area'
 import { computeRouteBounds, routeToGeoJSON, type PlannedRoute } from '../data/routing'
 import { registerPmtilesMapLibreProtocol } from '../offline/pmtilesProtocol'
-import { registerMapterhornMapLibreProtocol } from './mapterhornDem'
 import type { OfflineStyleBuildResult } from '../offline/protomapsStyle'
 import { Icon } from '../Icon'
 import {
@@ -75,13 +74,16 @@ import {
   type BaseStyleId,
 } from './styles'
 import {
-  TILE_RETRY_LIMIT,
+  SPRITE_RETRY_ID,
+  createTileRecovery,
+  isAbortedTileError,
   isBasemapTileSource,
-  isExpectedEmptyDemTile,
-  isProviderMetadataFailure,
+  isSpriteLoadFailure,
+  isStyleLoadFailure,
   shouldCountTileFailure,
-  shouldShowTileNotice,
+  tileErrorStatus,
   tileUnavailableNotice,
+  type TileCoord,
 } from './tileNotice'
 import { registerMapSymbols } from './symbolIcons'
 import { summarizeCluster } from './symbols'
@@ -93,7 +95,6 @@ import {
 
 setWorkerUrl(workerUrl)
 void registerPmtilesMapLibreProtocol(addProtocol)
-registerMapterhornMapLibreProtocol(addProtocol)
 
 const DEFAULT_3D_STATE: Effective3DState = {
   terrain: false,
@@ -208,6 +209,14 @@ function resolveVerifiedList(
 
 function prefersReducedMotion(): boolean {
   return typeof window !== 'undefined' && window.matchMedia('(prefers-reduced-motion: reduce)').matches
+}
+
+/**
+ * MapLibre holds a transformed style swap until the current style has loaded,
+ * which never happens if that style failed. Discard an unloaded style first.
+ */
+function dropUnloadedStyle(map: MapLibreMap) {
+  if (!map.getStyle()) map.setStyle(null, { transformStyle: undefined })
 }
 
 export function HeritageMap({
@@ -434,9 +443,7 @@ export function HeritageMap({
   const prevRegionFitKeyRef = useRef(regionFitKey)
   const prevAreaSigRef = useRef(areaSignature(area))
   const currentStyleRef = useRef<BaseStyleId>(baseStyle)
-  const tileFailureCountRef = useRef(0)
-  const tileRetryCountRef = useRef(0)
-  const tileRetryTimerRef = useRef<number | null>(null)
+  const tileRecoveryRef = useRef<ReturnType<typeof createTileRecovery> | null>(null)
   const currentOfflineStyleKeyRef = useRef<string>(
     offlineStyleResult ? `${offlineStyleResult.mode}:${offlineStyleResult.effectiveStyleId}` : 'online',
   )
@@ -803,71 +810,96 @@ export function HeritageMap({
 
     map.on('style.load', syncStyleOverlays)
 
-    const clearTileRetryTimer = () => {
-      if (tileRetryTimerRef.current != null) {
-        window.clearTimeout(tileRetryTimerRef.current)
-        tileRetryTimerRef.current = null
-      }
-    }
-
-    const markBasemapHealthy = () => {
-      tileFailureCountRef.current = 0
-      tileRetryCountRef.current = 0
-      clearTileRetryTimer()
-      setProviderNotice('')
-    }
-
-    const scheduleTileRetry = (sourceId: string) => {
-      if (!sourceId || tileRetryCountRef.current >= TILE_RETRY_LIMIT) return
-      if (tileRetryTimerRef.current != null) return
-      const attempt = tileRetryCountRef.current + 1
-      tileRetryTimerRef.current = window.setTimeout(() => {
-        tileRetryTimerRef.current = null
-        tileRetryCountRef.current = attempt
-        if (!map.getSource(sourceId)) return
+    // Retry transient tile failures per tile. Show the outage notice only after retries run out.
+    const isTerrain3D = (sourceId: string) =>
+      sourceId === MAPTERHORN_TERRAIN_SOURCE_ID && effective3DRef.current.terrain
+    const tileCoord = (event: object): TileCoord | null =>
+      ('tile' in event && (event.tile as { tileID?: { canonical?: TileCoord } } | undefined)?.tileID?.canonical) ||
+      null
+    const recovery = createTileRecovery({
+      retry: (sourceId, tiles) => {
+        if (sourceId === SPRITE_RETRY_ID) {
+          const sprite = map.getStyle()?.sprite
+          if (typeof sprite !== 'string') return false
+          map.setSprite(sprite)
+          return true
+        }
+        const source = map.getSource(sourceId)
+        if (!source) return false
         try {
-          map.refreshTiles(sourceId)
+          if (tiles) {
+            // Naming the tiles makes MapLibre fetch them again. Without ids,
+            // failed vector tiles stay in the loading state.
+            map.refreshTiles(sourceId, tiles)
+            return true
+          }
+          const tiled = source as { url?: string; setUrl?: (url: string) => unknown }
+          if (tiled.url && typeof tiled.setUrl === 'function') {
+            tiled.setUrl(tiled.url)
+            return true
+          }
         } catch {
           // Style may have changed before the retry ran.
         }
-      }, 350 * attempt)
-    }
-
-    // Retry transient tile failures. Show the outage banner only after repeated errors.
-    map.on('error', (event) => {
-      const sourceId = 'sourceId' in event ? String(event.sourceId ?? '') : ''
-      if (isExpectedEmptyDemTile(sourceId, event.error)) {
-        return
-      }
-      if (sourceId === MAPTERHORN_TERRAIN_SOURCE_ID && effective3DRef.current.terrain) {
-        on3DRuntimeFallbackRef.current?.(
-          '3D elevation tiles are temporarily unavailable; switched to 2D view.',
-        )
-        return
-      }
-      if (
-        !shouldCountTileFailure({
-          sourceId,
-          error: event.error,
-          styleId: currentStyleRef.current,
+        return false
+      },
+      retryStyle: () => {
+        const style = getBaseStyle(currentStyleRef.current)
+        dropUnloadedStyle(map)
+        map.setStyle(style.styleUrl, {
+          transformStyle: (prev, next) => style.transformStyle(prev, next),
         })
-      ) {
+      },
+      onGiveUp: (sourceId) => {
+        // Missing sprite icons do not make the map unusable.
+        if (sourceId === SPRITE_RETRY_ID) return true
+        if (sourceId !== MAPTERHORN_TERRAIN_SOURCE_ID) return false
+        if (isTerrain3D(sourceId)) {
+          on3DRuntimeFallbackRef.current?.(
+            '3D elevation tiles are temporarily unavailable; switched to 2D view.',
+          )
+        }
+        return true
+      },
+      onNotice: (visible) =>
+        setProviderNotice(visible ? tileUnavailableNotice(getBaseStyle(currentStyleRef.current).label) : ''),
+    })
+    tileRecoveryRef.current = recovery
+
+    map.on('error', (event) => {
+      if (currentOfflineStyleKeyRef.current !== 'online') return
+      const sourceId = 'sourceId' in event ? String(event.sourceId ?? '') : ''
+      const styleId = currentStyleRef.current
+      if (isStyleLoadFailure(sourceId, event.error, getBaseStyle(styleId).styleUrl)) {
+        recovery.failStyle(event.error)
         return
       }
-      tileFailureCountRef.current += 1
-      if (sourceId) scheduleTileRetry(sourceId)
-      const metadataFailure = isProviderMetadataFailure(sourceId, event.error)
-      const retriesExhausted = Boolean(sourceId) && tileRetryCountRef.current >= TILE_RETRY_LIMIT
-      if (shouldShowTileNotice(tileFailureCountRef.current, metadataFailure || retriesExhausted)) {
-        setProviderNotice(tileUnavailableNotice(getBaseStyle(currentStyleRef.current).label))
+      if (isSpriteLoadFailure(sourceId, event.error)) {
+        recovery.fail(SPRITE_RETRY_ID, null, event.error)
+        return
+      }
+      if (!sourceId) return
+      if (isTerrain3D(sourceId)) {
+        if (!isAbortedTileError(event.error) && tileErrorStatus(event.error) !== 404) {
+          recovery.fail(sourceId, tileCoord(event), event.error)
+        }
+        return
+      }
+      if (shouldCountTileFailure({ sourceId, error: event.error, styleId })) {
+        recovery.fail(sourceId, tileCoord(event), event.error)
       }
     })
 
+    map.on('style.load', () => recovery.succeedStyle())
+
     map.on('sourcedata', (event) => {
-      if (event.dataType !== 'source' || !event.tile) return
-      if (!isBasemapTileSource(String(event.sourceId ?? ''), currentStyleRef.current)) return
-      if (tileFailureCountRef.current === 0 && tileRetryCountRef.current === 0) return
-      markBasemapHealthy()
+      const sourceId = String(event.sourceId ?? '')
+      if (!isBasemapTileSource(sourceId, currentStyleRef.current) && sourceId !== MAPTERHORN_TERRAIN_SOURCE_ID) return
+      if (event.tile) {
+        if (event.tile.state === 'loaded') recovery.succeed(sourceId, tileCoord(event))
+      } else if (event.sourceDataType === 'metadata') {
+        recovery.succeed(sourceId, null)
+      }
     })
 
     map.on('load', () => {
@@ -1221,10 +1253,8 @@ export function HeritageMap({
 
     return () => {
       map.off('style.load', syncStyleOverlays)
-      if (tileRetryTimerRef.current != null) {
-        window.clearTimeout(tileRetryTimerRef.current)
-        tileRetryTimerRef.current = null
-      }
+      recovery.reset()
+      tileRecoveryRef.current = null
       map.remove()
       mapRef.current = null
     }
@@ -1246,12 +1276,8 @@ export function HeritageMap({
     currentStyleRef.current = baseStyle
     currentOfflineStyleKeyRef.current = nextOfflineKey
     cameraHoldRef.current = true
-    tileFailureCountRef.current = 0
-    tileRetryCountRef.current = 0
-    if (tileRetryTimerRef.current != null) {
-      window.clearTimeout(tileRetryTimerRef.current)
-      tileRetryTimerRef.current = null
-    }
+    tileRecoveryRef.current?.reset()
+    dropUnloadedStyle(map)
     setProviderNotice('')
     if (offlineStyleResult) {
       map.setStyle(offlineStyleResult.style)
@@ -1266,7 +1292,7 @@ export function HeritageMap({
   // Apply optional 3D terrain & 3D buildings with safe 2D fallback
   useEffect(() => {
     const map = mapRef.current
-    if (!map || !map.isStyleLoaded()) return
+    if (!map) return
     apply3DViewState(map, effective3D, {
       reducedMotion: prefersReducedMotion(),
       onError: (reason) => on3DRuntimeFallbackRef.current?.(reason),

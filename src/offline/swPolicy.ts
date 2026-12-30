@@ -3,8 +3,8 @@
  * Must stay strictly aligned with `public/sw.js` so unit tests verify every rule.
  */
 
-export const SW_SHELL_CACHE = 'wtg-shell-v2'
-export const SW_PUBLIC_ASSETS_CACHE = 'wtg-public-assets-v2'
+export const SW_SHELL_CACHE = 'wtg-shell-v1'
+export const SW_PUBLIC_ASSETS_CACHE = 'wtg-public-assets-v1'
 
 export const PRIVATE_API_PREFIXES = [
   '/api/',

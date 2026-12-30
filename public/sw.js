@@ -9,17 +9,27 @@
  *   icons, manifest, and rights-cleared public `/data/*` assets) for airplane-mode cold start.
  *
  * Cache reads and writes must never discard a good network response. A failed or
- * stalled Cache Storage operation falls through to the network, and writes run
- * in the background.
+ * stalled Cache Storage read falls through to the network, and writes run in a
+ * bounded background queue.
  */
 
-const SHELL_CACHE = 'wtg-shell-v2'
-const PUBLIC_ASSETS_CACHE = 'wtg-public-assets-v2'
+const SHELL_CACHE = 'wtg-shell-v1'
+const PUBLIC_ASSETS_CACHE = 'wtg-public-assets-v1'
 const ACTIVE_CACHES = new Set([SHELL_CACHE, PUBLIC_ASSETS_CACHE])
-const PUBLIC_ASSET_CACHE_LIMIT = 1500
+
+const CACHE_TIMEOUT = 'cache timeout'
 const CACHE_READ_TIMEOUT_MS = 800
 const CACHE_READ_BYPASS_MS = 30000
-const MAX_PENDING_CACHE_WRITES = 12
+const CACHE_FALLBACK_TIMEOUT_MS = 10000
+const CACHE_WRITE_TIMEOUT_MS = 10000
+const CACHE_WRITE_PAUSE_MS = 30000
+const INSTALL_TIMEOUT_MS = 60000
+const ACTIVATE_TIMEOUT_MS = 3000
+const MAX_ACTIVE_CACHE_WRITES = 8
+const MAX_QUEUED_CACHE_WRITES = 400
+const PUBLIC_ASSET_CACHE_LIMIT = 1500
+const PUBLIC_ASSET_TRIM_TARGET = 1300
+const TRIM_EVERY_WRITES = 100
 
 const CORE_PRECACHE_URLS = [
   '/',
@@ -47,21 +57,15 @@ const ALLOWED_CROSS_ORIGIN_HOSTS = [
   'upload.wikimedia.org',
   'thumb.wikimedia.org',
 ]
+const PHOTO_HOSTS = ['upload.wikimedia.org', 'thumb.wikimedia.org']
 
-let pendingCacheWrites = 0
 let cacheReadsPausedUntil = 0
-
-function cacheReadsPaused() {
-  return Date.now() < cacheReadsPausedUntil
-}
-
-function pauseCacheReads() {
-  cacheReadsPausedUntil = Date.now() + CACHE_READ_BYPASS_MS
-}
-
-function isCacheTimeout(error) {
-  return Boolean(error && error.message === 'cache timeout')
-}
+let cacheWritesPausedUntil = 0
+const writeQueue = []
+const pendingWriteKeys = new Set()
+let activeWrites = 0
+// Trim on the first write of each worker run, then once per batch.
+let writesSinceTrim = TRIM_EVERY_WRITES - 1
 
 function isPrivateOrForbiddenUrl(url, origin) {
   if (!url) return true
@@ -112,7 +116,7 @@ function hasPrivateRequestHeaders(request) {
 }
 
 function isCacheableResponse(response) {
-  if (!response || !response.ok || response.type === 'opaque') return false
+  if (!response || !response.ok) return false
   const cc = (response.headers.get('cache-control') || '').toLowerCase()
   if (cc.includes('no-store') || cc.includes('private')) return false
   return true
@@ -121,60 +125,158 @@ function isCacheableResponse(response) {
 function withTimeout(promise, ms) {
   let timer
   const timeout = new Promise((_, reject) => {
-    timer = setTimeout(() => reject(new Error('cache timeout')), ms)
+    timer = setTimeout(() => reject(new Error(CACHE_TIMEOUT)), ms)
   })
   return Promise.race([promise, timeout]).finally(() => clearTimeout(timer))
 }
 
-async function openCache(name) {
-  if (cacheReadsPaused()) return null
+function isCacheTimeout(error) {
+  return Boolean(error && error.message === CACHE_TIMEOUT)
+}
+
+async function findInCache(name, keys) {
+  const cache = await caches.open(name)
+  for (const key of keys) {
+    const hit = await cache.match(key, { ignoreVary: true })
+    if (hit) return hit
+  }
+  return null
+}
+
+// Cache-first lookup. `checked` is false when the cache could not be read.
+async function readCacheFirst(name, keys) {
+  if (Date.now() < cacheReadsPausedUntil) return { hit: null, checked: false }
   try {
-    return await withTimeout(caches.open(name), CACHE_READ_TIMEOUT_MS)
+    return { hit: await withTimeout(findInCache(name, keys), CACHE_READ_TIMEOUT_MS), checked: true }
   } catch (error) {
-    if (isCacheTimeout(error)) pauseCacheReads()
+    if (isCacheTimeout(error)) cacheReadsPausedUntil = Date.now() + CACHE_READ_BYPASS_MS
+    return { hit: null, checked: false }
+  }
+}
+
+// Fallback after a network failure. The cache is the only source left, so the
+// read bypass does not apply and a slow read gets more time.
+async function readCacheFallback(name, keys) {
+  try {
+    return await withTimeout(findInCache(name, keys), CACHE_FALLBACK_TIMEOUT_MS)
+  } catch {
     return null
   }
 }
 
-async function matchCache(cache, request, options) {
-  if (!cache || cacheReadsPaused()) return null
-  try {
-    return (await withTimeout(cache.match(request, options), CACHE_READ_TIMEOUT_MS)) || null
-  } catch (error) {
-    if (isCacheTimeout(error)) pauseCacheReads()
-    return null
-  }
+function isEvictableAsset(requestUrl) {
+  const url = new URL(requestUrl)
+  if (PHOTO_HOSTS.includes(url.hostname)) return true
+  // Only map tiles are evicted. The style, tile index, sprites, and fonts stay.
+  return /\/\d+\/\d+\/\d+(@\dx)?\.[a-z0-9]+$/i.test(url.pathname)
 }
 
 async function trimPublicAssetCache(cache) {
   const keys = await cache.keys()
-  const extra = keys.length - PUBLIC_ASSET_CACHE_LIMIT
-  if (extra <= 0) return
-  await Promise.all(keys.slice(0, extra).map((request) => cache.delete(request)))
+  if (keys.length <= PUBLIC_ASSET_CACHE_LIMIT) return
+  const extra = keys.length - PUBLIC_ASSET_TRIM_TARGET
+  const evictable = keys.filter((request) => isEvictableAsset(request.url))
+  await Promise.all(evictable.slice(0, extra).map((request) => cache.delete(request)))
 }
 
-function scheduleCacheWrite(event, cacheName, request, response, trimPublic) {
-  if (!response || pendingCacheWrites >= MAX_PENDING_CACHE_WRITES) return
-  pendingCacheWrites += 1
-  const copy = response.clone()
-  const write = (async () => {
-    const cache = await openCache(cacheName)
-    if (!cache) return
-    await cache.put(request, copy)
-    if (trimPublic) await trimPublicAssetCache(cache)
-  })()
-    .catch(() => {
-      // A rejected or timed-out write must not affect the response already returned.
-    })
-    .finally(() => {
-      pendingCacheWrites -= 1
-    })
-  event.waitUntil(write)
+async function writeToCache(job) {
+  const cache = await caches.open(job.cacheName)
+  await cache.put(job.key, job.response)
+  if (job.cacheName !== PUBLIC_ASSETS_CACHE) return
+  writesSinceTrim += 1
+  if (writesSinceTrim < TRIM_EVERY_WRITES) return
+  writesSinceTrim = 0
+  await trimPublicAssetCache(cache)
+}
+
+function releaseBody(response) {
+  try {
+    response.body?.cancel().catch(() => {})
+  } catch {
+    // The body is already in use or closed.
+  }
+}
+
+function finishWrite(job) {
+  pendingWriteKeys.delete(job.id)
+  job.done()
+}
+
+function dropQueuedWrites() {
+  for (const job of writeQueue.splice(0)) {
+    releaseBody(job.response)
+    finishWrite(job)
+  }
+}
+
+function runQueuedWrites() {
+  while (activeWrites < MAX_ACTIVE_CACHE_WRITES && writeQueue.length > 0) {
+    const job = writeQueue.shift()
+    activeWrites += 1
+    withTimeout(writeToCache(job), CACHE_WRITE_TIMEOUT_MS)
+      .catch((error) => {
+        // A failed write must not affect the response already returned.
+        if (isCacheTimeout(error)) {
+          cacheWritesPausedUntil = Date.now() + CACHE_WRITE_PAUSE_MS
+          dropQueuedWrites()
+        }
+      })
+      .finally(() => {
+        activeWrites -= 1
+        finishWrite(job)
+        runQueuedWrites()
+      })
+  }
+}
+
+function scheduleCacheWrite(event, cacheName, key, response) {
+  if (!isCacheableResponse(response) || Date.now() < cacheWritesPausedUntil) return
+  const id = `${cacheName} ${typeof key === 'string' ? key : key.url}`
+  if (pendingWriteKeys.has(id)) return
+  const isShell = cacheName === SHELL_CACHE
+  if (writeQueue.length >= MAX_QUEUED_CACHE_WRITES) {
+    // Make room for app shell files by dropping the newest queued tile.
+    const last = writeQueue[writeQueue.length - 1]
+    if (!isShell || last.cacheName === SHELL_CACHE) return
+    writeQueue.pop()
+    releaseBody(last.response)
+    finishWrite(last)
+  }
+  let done
+  const finished = new Promise((resolve) => {
+    done = resolve
+  })
+  const job = { id, cacheName, key, response: response.clone(), done }
+  pendingWriteKeys.add(id)
+  if (isShell) writeQueue.unshift(job)
+  else writeQueue.push(job)
+  event.waitUntil(finished)
+  runQueuedWrites()
+}
+
+// `<img>` tags send no-cors requests, which return opaque responses. Wikimedia
+// allows CORS, so ask for a readable response that can be cached.
+async function fetchPublicAsset(request, url) {
+  if (request.mode === 'no-cors' && PHOTO_HOSTS.includes(url.hostname)) {
+    try {
+      const res = await fetch(url.href, { mode: 'cors', credentials: 'omit' })
+      if (res.ok) return res
+    } catch {
+      // Fall through to the original request.
+    }
+  }
+  return fetch(request)
+}
+
+function usableHit(hit, request) {
+  if (!hit) return null
+  // Opaque entries saved by an earlier worker are only valid for no-cors requests.
+  if (hit.type === 'opaque' && request.mode !== 'no-cors') return null
+  return hit
 }
 
 async function precacheShell() {
-  const cache = await openCache(SHELL_CACHE)
-  if (!cache) return
+  const cache = await caches.open(SHELL_CACHE)
   const urls = new Set(CORE_PRECACHE_URLS)
 
   try {
@@ -208,79 +310,23 @@ async function precacheShell() {
   )
 }
 
-async function migrateCache(fromName, toName) {
-  const source = await openCache(fromName)
-  const target = await openCache(toName)
-  if (!source || !target) return
-  let requests = []
-  try {
-    requests = await withTimeout(source.keys(), CACHE_READ_TIMEOUT_MS)
-  } catch {
-    return
-  }
-  for (const request of requests) {
-    const cached = await matchCache(source, request)
-    if (!isCacheableResponse(cached) && !(cached && cached.ok)) continue
-    if (!cached || !cached.ok || cached.type === 'opaque') continue
-    try {
-      await target.put(request, cached)
-    } catch {
-      // Keep activation moving if one migrated entry cannot be written.
-    }
-  }
+async function deleteOldCaches() {
+  const keys = await caches.keys()
+  await Promise.all(keys.filter((key) => !ACTIVE_CACHES.has(key)).map((key) => caches.delete(key)))
 }
 
-async function dropOpaqueEntries(cacheName) {
-  const cache = await openCache(cacheName)
-  if (!cache) return
-  let requests = []
-  try {
-    requests = await cache.keys()
-  } catch {
-    return
-  }
-  for (const request of requests) {
-    const cached = await matchCache(cache, request)
-    if (cached && cached.type === 'opaque') {
-      try {
-        await cache.delete(request)
-      } catch {
-        // Ignore a failed cleanup of an opaque entry.
-      }
-    }
-  }
+// Install and activate go on even when Cache Storage fails or stalls.
+function settleWithin(promise, ms) {
+  return withTimeout(promise, ms).catch(() => {})
 }
 
 self.addEventListener('install', (event) => {
-  event.waitUntil(precacheShell().then(() => self.skipWaiting()))
+  event.waitUntil(settleWithin(precacheShell(), INSTALL_TIMEOUT_MS).then(() => self.skipWaiting()))
 })
 
 self.addEventListener('activate', (event) => {
   event.waitUntil(
-    (async () => {
-      let keys = []
-      try {
-        keys = await caches.keys()
-      } catch {
-        keys = []
-      }
-      const retired = new Set()
-      if (keys.includes('wtg-shell-v1') && (await openCache('wtg-shell-v1'))) {
-        await migrateCache('wtg-shell-v1', SHELL_CACHE)
-        retired.add('wtg-shell-v1')
-      }
-      if (keys.includes('wtg-public-assets-v1') && (await openCache('wtg-public-assets-v1'))) {
-        await migrateCache('wtg-public-assets-v1', PUBLIC_ASSETS_CACHE)
-        retired.add('wtg-public-assets-v1')
-      }
-      await dropOpaqueEntries(PUBLIC_ASSETS_CACHE)
-      await Promise.all(
-        keys
-          .filter((key) => !ACTIVE_CACHES.has(key) && (retired.has(key) || !key.startsWith('wtg-')))
-          .map((key) => caches.delete(key).catch(() => {})),
-      )
-      await self.clients.claim()
-    })(),
+    settleWithin(deleteOldCaches(), ACTIVATE_TIMEOUT_MS).then(() => self.clients.claim()),
   )
 })
 
@@ -313,23 +359,19 @@ self.addEventListener('fetch', (event) => {
   if (request.mode === 'navigate' && url.origin === self.location.origin) {
     event.respondWith(
       (async () => {
+        let response
         try {
-          const response = await fetch(request)
-          if (isCacheableResponse(response)) {
-            scheduleCacheWrite(event, SHELL_CACHE, '/index.html', response, false)
-          }
-          return response
+          response = await fetch(request)
         } catch {
-          const cache = await openCache(SHELL_CACHE)
-          const cached =
-            (await matchCache(cache, '/index.html', { ignoreVary: true })) ||
-            (await matchCache(cache, '/', { ignoreVary: true }))
+          const cached = await readCacheFallback(SHELL_CACHE, ['/index.html', '/'])
           if (cached) return cached
           return new Response(
             '<!doctype html><title>Offline</title><p>Wright Travel Guide is offline. Reconnect once to cache the app shell.</p>',
             { status: 503, headers: { 'Content-Type': 'text/html; charset=utf-8' } },
           )
         }
+        scheduleCacheWrite(event, SHELL_CACHE, '/index.html', response)
+        return response
       })(),
     )
     return
@@ -339,17 +381,20 @@ self.addEventListener('fetch', (event) => {
   if (url.origin === self.location.origin) {
     const isHashedAsset = url.pathname.startsWith('/assets/')
     if (isHashedAsset) {
+      // Cache-first for content-hashed JS/CSS/font bundles
       event.respondWith(
         (async () => {
-          const cache = await openCache(SHELL_CACHE)
-          const hit =
-            (await matchCache(cache, request, { ignoreVary: true })) ||
-            (await matchCache(cache, url.pathname, { ignoreVary: true }))
+          const { hit, checked } = await readCacheFirst(SHELL_CACHE, [request, url.pathname])
           if (hit) return hit
-          const res = await fetch(request)
-          if (isCacheableResponse(res)) {
-            scheduleCacheWrite(event, SHELL_CACHE, url.pathname, res, false)
+          let res
+          try {
+            res = await fetch(request)
+          } catch (error) {
+            const cached = checked ? null : await readCacheFallback(SHELL_CACHE, [request, url.pathname])
+            if (cached) return cached
+            throw error
           }
+          scheduleCacheWrite(event, SHELL_CACHE, url.pathname, res)
           return res
         })(),
       )
@@ -359,44 +404,39 @@ self.addEventListener('fetch', (event) => {
     // Network-first with cache fallback for `/data/*`, icons, manifest
     event.respondWith(
       (async () => {
+        let res
         try {
-          const res = await fetch(request)
-          if (isCacheableResponse(res)) {
-            scheduleCacheWrite(event, SHELL_CACHE, url.pathname, res, false)
-          }
-          return res
+          res = await fetch(request)
         } catch {
-          const cache = await openCache(SHELL_CACHE)
-          const hit =
-            (await matchCache(cache, request, { ignoreVary: true })) ||
-            (await matchCache(cache, url.pathname, { ignoreVary: true }))
+          const hit = await readCacheFallback(SHELL_CACHE, [request, url.pathname])
           if (hit) return hit
           throw new Error('Offline and asset not cached')
         }
+        scheduleCacheWrite(event, SHELL_CACHE, url.pathname, res)
+        return res
       })(),
     )
     return
   }
 
-  // Cleared public cross-origin map tiles and Wikimedia Commons thumbnails.
-  // Only readable CORS responses are cached. Opaque responses are returned and not stored.
+  // Cleared public cross-origin map fonts, sprites, open tiles, and Wikimedia Commons thumbnails
   if (isAllowedCrossOriginCache(url)) {
     event.respondWith(
       (async () => {
-        const cache = await openCache(PUBLIC_ASSETS_CACHE)
-        const hit = await matchCache(cache, request, { ignoreVary: true })
-        if (hit && hit.ok) return hit
+        const { hit, checked } = await readCacheFirst(PUBLIC_ASSETS_CACHE, [request])
+        if (usableHit(hit, request)) return hit
+        let res
         try {
-          const res = await fetch(request)
-          if (isCacheableResponse(res)) {
-            scheduleCacheWrite(event, PUBLIC_ASSETS_CACHE, request, res, true)
-          }
-          return res
+          res = await fetchPublicAsset(request, url)
         } catch (error) {
-          const cached = await matchCache(cache, request, { ignoreVary: true })
-          if (cached && cached.ok) return cached
+          const cached = checked ? null : await readCacheFallback(PUBLIC_ASSETS_CACHE, [request])
+          if (usableHit(cached, request)) return cached
+          // Keep abort and network failures as fetch errors. A synthetic 504 makes
+          // MapLibre treat cancelled or transient tiles as hard provider outages.
           throw error
         }
+        scheduleCacheWrite(event, PUBLIC_ASSETS_CACHE, request, res)
+        return res
       })(),
     )
   }

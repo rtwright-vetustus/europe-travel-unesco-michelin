@@ -23,10 +23,6 @@ export type PwaInstallSnapshot = {
 let deferredInstallPrompt: BeforeInstallPromptEvent | null = null
 let activeRegistration: ServiceWorkerRegistration | null = null
 let initialized = false
-let updateWatchStarted = false
-let refreshingForUpdate = false
-const SW_RELOAD_GUARD_KEY = 'wtg-sw-reloaded'
-const UPDATE_CHECK_MS = 60_000
 
 let snapshot: PwaInstallSnapshot = {
   swStatus: 'idle',
@@ -107,11 +103,9 @@ export async function registerOfflineServiceWorker(): Promise<ServiceWorkerRegis
   try {
     const registration = await navigator.serviceWorker.register('/sw.js', { scope: '/' })
     activeRegistration = registration
-    watchForServiceWorkerUpdates(registration)
 
     if (registration.waiting) {
       emit({ swStatus: 'update-available', updateReady: true })
-      activateWaitingWorker(registration)
     } else {
       emit({ swStatus: 'ready', updateReady: false })
     }
@@ -122,7 +116,6 @@ export async function registerOfflineServiceWorker(): Promise<ServiceWorkerRegis
       installing.addEventListener('statechange', () => {
         if (installing.state === 'installed' && navigator.serviceWorker.controller) {
           emit({ swStatus: 'update-available', updateReady: true })
-          activateWaitingWorker(registration)
         } else if (installing.state === 'activated') {
           emit({ swStatus: 'ready', updateReady: false })
         }
@@ -152,58 +145,9 @@ export async function promptPwaInstall(): Promise<'accepted' | 'dismissed' | 'un
   return choice.outcome
 }
 
-function activateWaitingWorker(registration: ServiceWorkerRegistration | null): boolean {
-  const waiting = registration?.waiting
+export function applyServiceWorkerUpdate(): boolean {
+  const waiting = activeRegistration?.waiting
   if (!waiting) return false
   waiting.postMessage({ type: 'SKIP_WAITING' })
   return true
-}
-
-function watchForServiceWorkerUpdates(registration: ServiceWorkerRegistration): void {
-  if (updateWatchStarted || typeof window === 'undefined') return
-  updateWatchStarted = true
-  const hadController = Boolean(navigator.serviceWorker.controller)
-
-  navigator.serviceWorker.addEventListener('controllerchange', () => {
-    if (!hadController || refreshingForUpdate) return
-    try {
-      if (sessionStorage.getItem(SW_RELOAD_GUARD_KEY) === '1') return
-    } catch {
-      // Private mode can block sessionStorage; still avoid a reload loop below.
-    }
-    const active = document.activeElement
-    const editing =
-      active instanceof HTMLElement &&
-      (active.tagName === 'INPUT' ||
-        active.tagName === 'TEXTAREA' ||
-        active.tagName === 'SELECT' ||
-        active.isContentEditable)
-    if (editing) {
-      emit({ swStatus: 'update-available', updateReady: true })
-      return
-    }
-    refreshingForUpdate = true
-    try {
-      sessionStorage.setItem(SW_RELOAD_GUARD_KEY, '1')
-    } catch {
-      // Ignore storage failures; refreshingForUpdate still blocks a second reload in this page.
-    }
-    window.location.reload()
-  })
-
-  const checkForUpdate = () => {
-    void registration.update().catch(() => {
-      // Offline or a transient network error should not block the current worker.
-    })
-  }
-
-  checkForUpdate()
-  window.setInterval(checkForUpdate, UPDATE_CHECK_MS)
-  document.addEventListener('visibilitychange', () => {
-    if (document.visibilityState === 'visible') checkForUpdate()
-  })
-}
-
-export function applyServiceWorkerUpdate(): boolean {
-  return activateWaitingWorker(activeRegistration)
 }

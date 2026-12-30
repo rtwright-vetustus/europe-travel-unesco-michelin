@@ -8,11 +8,7 @@ import {
   EOX_SENTINEL2_2016_TILE_URL,
   MAPTERHORN_HILLSHADE_SOURCE_ID,
   MAPTERHORN_TILE_URL,
-  MAPTERHORN_UNDERLAY_MAXZOOM,
-  MAPTERHORN_UNDERLAY_SOURCE_ID,
   SATELLITE_SOURCE_ID,
-  SATELLITE_UNDERLAY_MAXZOOM,
-  SATELLITE_UNDERLAY_SOURCE_ID,
   buildAtlasStyle,
   buildHistoricalStyle,
   buildSatelliteStyle,
@@ -24,10 +20,8 @@ import {
 } from '../src/map/styles.ts'
 import {
   isAbortedTileError,
-  isExpectedEmptyDemTile,
-  isProviderMetadataFailure,
+  isStyleLoadFailure,
   shouldCountTileFailure,
-  shouldShowTileNotice,
   tileUnavailableNotice,
 } from '../src/map/tileNotice.ts'
 import {
@@ -148,14 +142,8 @@ test('Satellite, Terrain (Mapterhorn), and Historical style transforms produce v
   const sat = buildSatelliteStyle(input, resolveSatelliteConfig({}))
   assert.ok(sat.sources[SATELLITE_SOURCE_ID], 'EOX Sentinel-2 raster source added')
   assert.equal(sat.sources[SATELLITE_SOURCE_ID].tiles[0], EOX_SENTINEL2_2016_TILE_URL)
-  assert.equal(sat.sources[SATELLITE_UNDERLAY_SOURCE_ID].maxzoom, SATELLITE_UNDERLAY_MAXZOOM)
-  const underlayIdx = sat.layers.findIndex((l) => l.id === 'satellite-imagery-underlay-layer')
   const satLayerIdx = sat.layers.findIndex((l) => l.id === 'satellite-imagery-layer')
-  const naturalEarthIdx = sat.layers.findIndex((l) => l.id === 'natural_earth')
   const cityLabelIdx = sat.layers.findIndex((l) => l.id === 'label_city')
-  assert.ok(naturalEarthIdx >= 0 && underlayIdx > naturalEarthIdx, 'Natural Earth sits under satellite imagery')
-  assert.ok(underlayIdx >= 0 && satLayerIdx > underlayIdx, 'low-zoom underlay sits under full satellite imagery')
-  assert.equal(sat.layers[naturalEarthIdx].layout.visibility, 'visible')
   assert.ok(satLayerIdx >= 0 && cityLabelIdx > satLayerIdx, 'labels render above satellite raster')
   const cityLabel = sat.layers[cityLabelIdx]
   assert.equal(cityLabel.paint['text-color'], '#ffffff')
@@ -168,27 +156,18 @@ test('Satellite, Terrain (Mapterhorn), and Historical style transforms produce v
   const terrain = buildTerrainStyle(input)
   const dem = terrain.sources[MAPTERHORN_HILLSHADE_SOURCE_ID]
   assert.ok(dem, 'Mapterhorn DEM source added')
-  assert.equal(terrain.sources[MAPTERHORN_UNDERLAY_SOURCE_ID].maxzoom, MAPTERHORN_UNDERLAY_MAXZOOM)
-  assert.ok(terrain.layers.find((layer) => layer.id === 'terrain-hillshade-underlay'))
-  assert.equal(
-    terrain.layers.find((layer) => layer.id === 'terrain-hillshade-underlay')?.maxzoom,
-    MAPTERHORN_UNDERLAY_MAXZOOM,
-  )
-  assert.equal(
-    sat.layers.find((layer) => layer.id === 'satellite-imagery-underlay-layer')?.maxzoom,
-    SATELLITE_UNDERLAY_MAXZOOM,
-  )
   assert.equal(dem.type, 'raster-dem')
   assert.equal(dem.encoding, 'terrarium')
   assert.equal(dem.tileSize, 512)
   assert.equal(dem.tiles[0], MAPTERHORN_TILE_URL)
-  assert.match(MAPTERHORN_TILE_URL, /^mapterhorn:\/\//)
-  const cityLabelTerrain = terrain.layers.find((layer) => layer.id === 'label_city')
-  const capitalLabelTerrain = terrain.layers.find((layer) => layer.id === 'label_city_capital')
-  const townLabelTerrain = terrain.layers.find((layer) => layer.id === 'label_town')
-  assert.equal(cityLabelTerrain.minzoom, 3)
-  assert.equal(capitalLabelTerrain.minzoom, 3)
-  assert.equal(townLabelTerrain.minzoom, 6)
+  assert.match(MAPTERHORN_TILE_URL, /^https:\/\//)
+  for (const style of [sat, terrain]) {
+    assert.equal(Object.keys(style.sources).some((id) => id.includes('underlay')), false)
+  }
+  const minzoom = (id) => terrain.layers.find((layer) => layer.id === id).minzoom
+  assert.equal(minzoom('label_city'), 3)
+  assert.equal(minzoom('label_city_capital'), 3)
+  assert.equal(minzoom('label_town'), 6)
   const hillshade = terrain.layers.find((l) => l.id === 'terrain-hillshade')
   const contours = terrain.layers.find((l) => l.id === 'terrain-contours')
   const trails = terrain.layers.find((l) => l.id === 'road_path_pedestrian')
@@ -248,43 +227,13 @@ test('tile failure notice ignores aborted requests and waits for repeated basema
     false,
   )
   assert.equal(
-    isExpectedEmptyDemTile(
-      'mapterhorn-hillshade',
-      new Error('AJAXError: 404: https://tiles.mapterhorn.com/6/29/24.webp'),
+    isStyleLoadFailure(
+      '',
+      new Error('AJAXError: Failed to fetch (0): https://tiles.openfreemap.org/styles/liberty'),
+      'https://tiles.openfreemap.org/styles/liberty',
     ),
     true,
   )
-  assert.equal(
-    shouldCountTileFailure({
-      sourceId: 'mapterhorn-hillshade',
-      error: new Error('AJAXError: 404: https://tiles.mapterhorn.com/6/29/24.webp'),
-      styleId: 'terrain',
-    }),
-    false,
-  )
-  assert.equal(
-    shouldCountTileFailure({
-      sourceId: 'mapterhorn-terrain',
-      error: new Error('AJAXError: 404 Tile not found'),
-      styleId: 'terrain',
-    }),
-    false,
-  )
-  assert.equal(
-    shouldCountTileFailure({
-      sourceId: 'mapterhorn-hillshade',
-      error: new Error('AJAXError: 503: https://tiles.mapterhorn.com/6/30/24.webp'),
-      styleId: 'terrain',
-    }),
-    true,
-  )
-  assert.equal(
-    isProviderMetadataFailure('', new Error('AJAXError: Failed to fetch (0): https://tiles.openfreemap.org/styles/liberty')),
-    true,
-  )
-  assert.equal(shouldShowTileNotice(1), false)
-  assert.equal(shouldShowTileNotice(1, true), true)
-  assert.equal(shouldShowTileNotice(3), true)
   assert.match(tileUnavailableNotice('Historical'), /Historical map tiles are temporarily unavailable/)
 })
 
@@ -386,12 +335,13 @@ test('Optional 3D terrain and 3D buildings capability detection and reliable 2D 
     { reducedMotion: true },
   )
   assert.ok(sources.has('mapterhorn-terrain'))
-  assert.equal(sources.get('mapterhorn-terrain').tiles[0], MAPTERHORN_TILE_URL)
   assert.equal(terrainConfig.source, 'mapterhorn-terrain')
   assert.equal(layers.get('building-3d').visibility, 'visible')
   assert.ok(maxPitch > 0 && pitch > 0)
 
-  // Switch back to 2D
+  // Switch back to 2D while tiles are still loading
+  mockMap.isStyleLoaded = () => false
+  mockMap.getStyle = () => ({})
   apply3DViewState(
     mockMap,
     { terrain: false, buildings: false, fallbackActive: false, reason: null },
