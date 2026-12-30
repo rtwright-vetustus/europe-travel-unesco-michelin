@@ -946,6 +946,84 @@ test('garage picker prefers named Ginza over a generic Porsche Studio hit', () =
   assert.equal(pickGarageNominatimHit([nihombashi, tokyoTown], expected).name, 'Tokyo')
 })
 
+test('generic Porsche Studio in Ginza does not match Porsche Studio Ginza', () => {
+  const hit = {
+    display_name: 'Porsche Studio, Ginza, Tokyo, Japan',
+    name: 'Porsche Studio',
+    class: 'shop',
+    type: 'car',
+    addresstype: 'shop',
+    importance: 0.7,
+    lat: '35.6710000',
+    lon: '139.7650000',
+    address: {
+      country: 'Japan',
+      country_code: 'jp',
+      city: 'Tokyo',
+      suburb: 'Ginza',
+      shop: 'Porsche Studio',
+    },
+  }
+  const expected = {
+    countryCodes: ['jp'],
+    countryNames: ['Japan', '日本'],
+    businessName: 'Porsche Studio Ginza',
+    city: 'Tokyo',
+    preferCountryCode: 'jp',
+  }
+  assert.equal(garageHitMatchesBusiness(hit, 'Porsche Studio Ginza', 'Tokyo'), false)
+  assert.equal(pickGarageNominatimHit([hit], expected), null)
+  assert.equal(garageHitMatchesBusiness({
+    display_name: 'Porsche Studio, Tokyo, Japan',
+    name: 'Porsche Studio',
+  }, 'Porsche Studio Ginza', 'Tokyo'), false)
+  assert.equal(garageHitMatchesBusiness({
+    display_name: 'Porsche Studio Ginza, Shiodome Street, Tokyo, Japan',
+    name: 'Porsche Studio Ginza',
+  }, 'Porsche Studio Ginza', 'Tokyo'), true)
+})
+
+test('generic Porsche Centre on Silverstone Circuit does not match Porsche Centre Silverstone', () => {
+  const hit = {
+    display_name: 'Porsche Centre, Silverstone Circuit, Towcester, United Kingdom',
+    name: 'Porsche Centre',
+    class: 'shop',
+    type: 'car',
+    addresstype: 'shop',
+    importance: 0.6,
+    lat: '52.0700000',
+    lon: '-1.0100000',
+    address: {
+      country: 'United Kingdom',
+      country_code: 'gb',
+      town: 'Towcester',
+      road: 'Silverstone Circuit',
+      shop: 'Porsche Centre',
+    },
+  }
+  const expected = {
+    countryCodes: ['gb'],
+    countryNames: ['United Kingdom', 'UK'],
+    businessName: 'Porsche Centre Silverstone',
+    city: 'Towcester',
+    preferCountryCode: 'gb',
+  }
+  assert.equal(garageHitMatchesBusiness(hit, 'Porsche Centre Silverstone', 'Towcester'), false)
+  assert.equal(pickGarageNominatimHit([hit], expected), null)
+  assert.equal(garageHitMatchesBusiness({
+    display_name: 'Porsche Centre Silverstone, A43, Towcester, United Kingdom',
+    name: 'Porsche Centre Silverstone',
+  }, 'Porsche Centre Silverstone', 'Towcester'), true)
+  assert.equal(garageHitMatchesBusiness({
+    display_name: 'Porsche Experience Centre, Hangar Straight, Silverstone Circuit, Towcester, England, United Kingdom',
+    name: 'Porsche Experience Centre',
+  }, 'Porsche Experience Centre Silverstone', 'Towcester'), true)
+  assert.equal(garageHitMatchesBusiness({
+    display_name: 'Porsche Centre Silverstone, A43, Towcester, United Kingdom',
+    name: 'Porsche Centre Silverstone',
+  }, 'Porsche Experience Centre Silverstone', 'Towcester'), false)
+})
+
 test('eszett street names match their ASCII ss forms', () => {
   assert.equal(garageHitMatchesListingPlace({
     display_name: 'Porschestrasse, Leipzig, Germany',

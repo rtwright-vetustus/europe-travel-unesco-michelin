@@ -108,9 +108,17 @@ function hitMatchText(hit, poi) {
   ].filter(Boolean).join(' '))
 }
 
+function experienceCentreMayUseCircuitPlace(hit, poi, distinctive) {
+  if (!poiHasToken(poi, 'experience')) return false
+  if (!DEALER_CENTRE_TOKENS.some((token) => poiHasToken(poi, token))) return false
+  const missing = distinctive.filter((token) => !poiHasToken(poi, token))
+  if (missing.length !== 1 || missing[0] !== 'silverstone') return false
+  return hitMatchText(hit, poi).includes('silverstone circuit')
+}
+
 function distinctiveTokensMatch(hit, poi, distinctive) {
-  const hay = hitMatchText(hit, poi)
-  return distinctive.every((token) => poiHasToken(poi, token) || poiHasToken(hay, token))
+  if (distinctive.every((token) => poiHasToken(poi, token))) return true
+  return experienceCentreMayUseCircuitPlace(hit, poi, distinctive)
 }
 
 export function garageHitMatchesHouseNumber(hit, housenumber) {
