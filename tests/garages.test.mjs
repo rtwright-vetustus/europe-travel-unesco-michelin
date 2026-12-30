@@ -366,6 +366,70 @@ test('city-less Photon London Road hit does not match city London', () => {
   }, 'Lisboa'), true)
 })
 
+test('garage picker matches an Osborne Park Perth hit whose address city is Stirling', () => {
+  const hit = {
+    display_name: 'Porsche Centre Perth, Scarborough Beach Road, Osborne Park, Perth, Western Australia, Australia',
+    name: 'Porsche Centre Perth',
+    class: 'shop',
+    type: 'car',
+    addresstype: 'shop',
+    importance: 0.5,
+    lat: '-31.905',
+    lon: '115.812',
+    address: {
+      country: 'Australia',
+      country_code: 'au',
+      city: 'Stirling',
+      road: 'Scarborough Beach Road',
+      suburb: 'Osborne Park',
+      shop: 'Porsche Centre Perth',
+    },
+  }
+  const expected = {
+    countryCodes: ['au'],
+    countryNames: ['Australia'],
+    businessName: 'Porsche Centre Perth',
+    city: 'Perth',
+    street: 'Scarborough Beach Road',
+    district: 'Osborne Park',
+    preferCountryCode: 'au',
+  }
+  assert.equal(garageHitMatchesCity(hit, 'Perth'), true)
+  assert.equal(pickGarageNominatimHit([hit], expected).name, 'Porsche Centre Perth')
+})
+
+test('garage picker matches a Charlottenburg Berlin hit whose address city is Charlottenburg', () => {
+  const hit = {
+    display_name: 'Porsche Zentrum Berlin, Franklinstraße, Charlottenburg, Berlin, Germany',
+    name: 'Porsche Zentrum Berlin',
+    class: 'shop',
+    type: 'car',
+    addresstype: 'shop',
+    importance: 0.5,
+    lat: '52.5210208',
+    lon: '13.3264885',
+    address: {
+      country: 'Germany',
+      country_code: 'de',
+      city: 'Charlottenburg',
+      suburb: 'Charlottenburg',
+      road: 'Franklinstraße',
+      shop: 'Porsche Zentrum Berlin',
+    },
+  }
+  const expected = {
+    countryCodes: ['de'],
+    countryNames: ['Germany', 'Deutschland'],
+    businessName: 'Porsche Zentrum Berlin',
+    city: 'Berlin',
+    street: 'Franklinstraße',
+    district: 'Charlottenburg',
+    preferCountryCode: 'de',
+  }
+  assert.equal(garageHitMatchesCity(hit, 'Berlin'), true)
+  assert.equal(pickGarageNominatimHit([hit], expected).name, 'Porsche Zentrum Berlin')
+})
+
 test('garage city match rejects a London Road hit in Guildford', () => {
   const guildford = {
     display_name: 'Porsche Centre, London Road, Guildford, Surrey, United Kingdom',

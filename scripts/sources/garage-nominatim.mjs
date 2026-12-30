@@ -166,8 +166,8 @@ export function garageHitMatchesCity(hit, city) {
   const expected = normalizeText(city)
   if (!expected) return true
   const placeFields = cityPlaceFields(hit)
-  if (placeFields.length) {
-    return [...placeFields, hit?.address?.suburb].some((value) => cityNameMatchesValue(value, expected))
+  if (placeFields.length && [...placeFields, hit?.address?.suburb].some((value) => cityNameMatchesValue(value, expected))) {
+    return true
   }
   return [...displayNameRawParts(hit), hit?.name, hit?.address?.suburb]
     .some((value) => cityPartMatchesCity(value, expected))
