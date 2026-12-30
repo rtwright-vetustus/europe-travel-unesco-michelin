@@ -26,6 +26,7 @@ export const CATEGORY_COLOR: Record<SiteCategory, string> = {
 export const PARK_COLOR = '#537525'
 export const ARCHAEOLOGY_COLOR = '#7c4d12'
 export const ROAD_COLOR = '#2a5f8a'
+export const GARAGE_COLOR = '#8a3d2f'
 export const GRAVEL_COLOR = '#8a5a2a'
 export const CLUSTER_COLOR = '#163e5a'
 export const DANGER_COLOR = '#c12d3f'

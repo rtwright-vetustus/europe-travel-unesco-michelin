@@ -1,4 +1,5 @@
 import type { ArchaeologySite } from './archaeologyTypes.ts'
+import type { Garage } from './garageTypes.ts'
 import type { Park } from './loadParks'
 import type { NearbyMichelin } from './loadMichelin'
 import type { GravelRoute } from './gravelTypes'
@@ -11,10 +12,11 @@ export type CoordinatePrecision = 'confirmed' | 'city-only'
 export type Stop = {
   key: string
   name: string
-  kind: 'UNESCO' | 'Park' | 'Archaeology' | 'Road' | 'Restaurant' | 'Hotel' | 'Tourism'
+  kind: 'UNESCO' | 'Park' | 'Archaeology' | 'Road' | 'Garage' | 'Restaurant' | 'Hotel' | 'Tourism'
   url: string
   city?: string
   point?: Point
+  locationPrecision?: 'confirmed' | 'city-only'
 }
 export type Listing = Stop & {
   detail: string
@@ -198,6 +200,15 @@ export function roadsInArea(roads: readonly Road[], area: Area) {
     if (!nearest || nearest.distance > area.km) return []
     return [{ ...road, distance: nearest.distance }]
   }).sort((a, b) => a.distance - b.distance)
+}
+
+export function garagesInArea(garages: readonly Garage[], area: Area) {
+  return garages.flatMap((garage) => {
+    if (!garage.mapped || garage.lat == null || garage.lon == null) return []
+    if (!Number.isFinite(garage.lat) || !Number.isFinite(garage.lon)) return []
+    const km = distance(area, { lat: garage.lat, lon: garage.lon })
+    return km <= area.km ? [{ ...garage, distance: km }] : []
+  }).sort((a, b) => a.distance - b.distance || a.name.localeCompare(b.name) || a.id.localeCompare(b.id))
 }
 
 export function archaeologyInArea(sites: readonly ArchaeologySite[], area: Area) {

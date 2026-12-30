@@ -26,6 +26,7 @@ import { createMemoryPrivateStore } from '../server/private-storage.mjs'
 import { gravelInArea } from '../src/data/area.ts'
 import {
   activeDataset,
+  countrySuggestionPatch,
   DEFAULT_FILTERS,
   filtersFromSearch,
   gravelVisible,
@@ -459,7 +460,7 @@ test('gravel filters, search hits, and area matches stay on the private catalogu
   )
   assert.deepEqual(uniqueGravelCountries(routes), ['Scotland', 'Slovenia'])
 
-  const hits = typedSearch('Slovenia', [], [], [], routes)
+  const hits = typedSearch('Slovenia', [], [], [], [], 12, undefined, [], undefined, routes)
   assert.equal(hits.some((hit) => hit.type === 'Gravel' && hit.id === 'gravel-2'), true)
   const withoutPrivate = typedSearch('Slovenia', [], [], [])
   assert.equal(withoutPrivate.some((hit) => hit.type === 'Gravel'), false)
@@ -569,8 +570,8 @@ test('gravel API handler fails closed without a session and serves private files
 test('map click priority keeps road hit order and lets gravel win in the gravel dataset', () => {
   assert.deepEqual([...ROAD_HIT_LAYERS], ['road-points', 'road-lines-hit', 'road-lines', 'road-lines-selected'])
   assert.deepEqual([...GRAVEL_HIT_LAYERS], ['gravel-points', 'gravel-lines-hit', 'gravel-lines', 'gravel-lines-selected'])
-  assert.deepEqual(mapClickPriority('gravel'), ['gravel', 'sites', 'archaeology', 'parks', 'roads'])
-  assert.deepEqual(mapClickPriority('roads'), ['roads', 'sites', 'archaeology', 'parks', 'gravel'])
+  assert.deepEqual(mapClickPriority('gravel'), ['gravel', 'sites', 'archaeology', 'parks', 'roads', 'garages'])
+  assert.deepEqual(mapClickPriority('roads'), ['roads', 'sites', 'archaeology', 'parks', 'gravel', 'garages'])
 })
 
 test('gravel overlay draws mapped lines, keeps members-only routes without a line, and uses the --gravel colour', () => {
@@ -675,4 +676,8 @@ test('private gravel files stay out of public/ and dist/, and ingested private s
     assert.equal(lines.features.some((feature) => feature.properties?.id === row.id), false)
   }
   assert.equal(routes.every((row) => row.displayLine == null), true)
+})
+
+test('a country suggestion in the gravel dataset sets the gravel country filter', () => {
+  assert.deepEqual(countrySuggestionPatch('gravel', 'Slovenia'), { gravelCountry: 'Slovenia', gravelQ: '' })
 })
