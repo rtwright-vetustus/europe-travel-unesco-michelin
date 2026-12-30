@@ -1,6 +1,9 @@
 import type { Area } from './area.ts'
 import { filtersFromSearch, searchFromFilters } from './filters.ts'
 import type { Filters } from './types.ts'
+import type { BaseStyleId } from '../map/styles.ts'
+
+const BASE_STYLES = new Set<BaseStyleId>(['atlas', 'satellite', 'terrain', 'historical'])
 
 export type TravelUrlState = {
   filters: Filters
@@ -8,6 +11,13 @@ export type TravelUrlState = {
   area: Area | null
   tripId: string
   shareToken: string
+  style: BaseStyleId
+}
+
+export function styleFromSearch(search: string): BaseStyleId {
+  const params = new URLSearchParams(search.startsWith('?') ? search.slice(1) : search)
+  const raw = params.get('style')
+  return raw && BASE_STYLES.has(raw as BaseStyleId) ? (raw as BaseStyleId) : 'atlas'
 }
 
 function finiteNumber(raw: string | null): number | null {
@@ -39,6 +49,7 @@ export function travelUrlFromSearch(search: string): TravelUrlState {
     area: areaFromSearch(search),
     tripId: params.get('trip')?.trim() ?? '',
     shareToken: params.get('share')?.trim() ?? '',
+    style: styleFromSearch(search),
   }
 }
 
@@ -53,6 +64,7 @@ export function searchFromTravelUrl(state: TravelUrlState): string {
   }
   if (state.tripId) params.set('trip', state.tripId)
   if (state.shareToken) params.set('share', state.shareToken)
+  if (state.style && state.style !== 'atlas') params.set('style', state.style)
   const text = params.toString()
   return text ? `?${text}` : ''
 }

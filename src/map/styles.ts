@@ -476,13 +476,13 @@ function applyAtlasLayer(rawLayer: LayerSpecification): LayerSpecification {
         return layer
       }
       if (id === 'label_city_capital' || id === 'label_city') {
-        setZoomRange(layer, id === 'label_city_capital' ? 3.5 : 4.5)
+        setZoomRange(layer, 3)
         layer.layout = {
           ...layer.layout,
           'text-size':
             id === 'label_city_capital'
-              ? ['interpolate', ['linear'], ['zoom'], 4, 11, 8, 13.5, 12, 16]
-              : ['interpolate', ['linear'], ['zoom'], 5, 10, 9, 12.5, 13, 15],
+              ? ['interpolate', ['linear'], ['zoom'], 3, 11, 8, 13.5, 12, 16]
+              : ['interpolate', ['linear'], ['zoom'], 3, 10, 9, 12.5, 13, 15],
           'text-padding': 5,
           'text-allow-overlap': false,
         }
@@ -495,10 +495,10 @@ function applyAtlasLayer(rawLayer: LayerSpecification): LayerSpecification {
         return layer
       }
       if (id === 'label_town') {
-        setZoomRange(layer, 7)
+        setZoomRange(layer, 6)
         layer.layout = {
           ...layer.layout,
-          'text-size': ['interpolate', ['linear'], ['zoom'], 7, 10, 12, 12.5],
+          'text-size': ['interpolate', ['linear'], ['zoom'], 6, 10, 12, 12.5],
           'text-padding': 5,
           'text-allow-overlap': false,
         }

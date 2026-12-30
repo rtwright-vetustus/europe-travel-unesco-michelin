@@ -143,6 +143,7 @@ test('URL round-trip keeps area, planner, and owner trip state', () => {
     area: { lat: 50.77, lon: 6.08, km: 25, name: 'Aachen' },
     tripId: 'trip_owner',
     shareToken: '',
+    style: 'terrain',
   })
   const restored = restoreTravelFromLocation(search)
   assert.equal(restored.filters.site, '3')
@@ -150,6 +151,12 @@ test('URL round-trip keeps area, planner, and owner trip state', () => {
   assert.equal(restored.area?.name, 'Aachen')
   assert.equal(restored.area?.km, 25)
   assert.equal(restored.tripId, 'trip_owner')
+  assert.equal(restored.style, 'terrain')
+  assert.match(search, /style=terrain/)
+  assert.equal(
+    restoreTravelFromLocation('?planning=1&areaLat=40.97&areaLon=-5.66&areaKm=2&style=terrain').style,
+    'terrain',
+  )
 })
 
 test('typed search component ids use the unprojected index', () => {

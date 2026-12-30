@@ -20,9 +20,8 @@ import {
 } from '../src/map/styles.ts'
 import {
   isAbortedTileError,
-  isProviderMetadataFailure,
+  isStyleLoadFailure,
   shouldCountTileFailure,
-  shouldShowTileNotice,
   tileUnavailableNotice,
 } from '../src/map/tileNotice.ts'
 import {
@@ -79,7 +78,9 @@ function makeMockBaseStyle() {
       { id: 'building', type: 'fill', 'source-layer': 'building', maxzoom: 14, paint: { 'fill-color': '#ddd' } },
       { id: 'building-3d', type: 'fill-extrusion', 'source-layer': 'building', paint: { 'fill-extrusion-color': '#ccc' } },
       { id: 'label_country_1', type: 'symbol', 'source-layer': 'place', layout: {}, paint: { 'text-color': '#333' } },
+      { id: 'label_city_capital', type: 'symbol', 'source-layer': 'place', layout: {}, paint: { 'text-color': '#333' } },
       { id: 'label_city', type: 'symbol', 'source-layer': 'place', layout: {}, paint: { 'text-color': '#333' } },
+      { id: 'label_town', type: 'symbol', 'source-layer': 'place', layout: {}, paint: { 'text-color': '#333' } },
       { id: 'poi_r1', type: 'symbol', 'source-layer': 'poi', layout: {}, paint: { 'text-color': '#555' } },
     ],
   }
@@ -159,6 +160,14 @@ test('Satellite, Terrain (Mapterhorn), and Historical style transforms produce v
   assert.equal(dem.encoding, 'terrarium')
   assert.equal(dem.tileSize, 512)
   assert.equal(dem.tiles[0], MAPTERHORN_TILE_URL)
+  assert.match(MAPTERHORN_TILE_URL, /^https:\/\//)
+  for (const style of [sat, terrain]) {
+    assert.equal(Object.keys(style.sources).some((id) => id.includes('underlay')), false)
+  }
+  const minzoom = (id) => terrain.layers.find((layer) => layer.id === id).minzoom
+  assert.equal(minzoom('label_city'), 3)
+  assert.equal(minzoom('label_city_capital'), 3)
+  assert.equal(minzoom('label_town'), 6)
   const hillshade = terrain.layers.find((l) => l.id === 'terrain-hillshade')
   const contours = terrain.layers.find((l) => l.id === 'terrain-contours')
   const trails = terrain.layers.find((l) => l.id === 'road_path_pedestrian')
@@ -218,12 +227,13 @@ test('tile failure notice ignores aborted requests and waits for repeated basema
     false,
   )
   assert.equal(
-    isProviderMetadataFailure('', new Error('AJAXError: Failed to fetch (0): https://tiles.openfreemap.org/styles/liberty')),
+    isStyleLoadFailure(
+      '',
+      new Error('AJAXError: Failed to fetch (0): https://tiles.openfreemap.org/styles/liberty'),
+      'https://tiles.openfreemap.org/styles/liberty',
+    ),
     true,
   )
-  assert.equal(shouldShowTileNotice(1), false)
-  assert.equal(shouldShowTileNotice(1, true), true)
-  assert.equal(shouldShowTileNotice(3), true)
   assert.match(tileUnavailableNotice('Historical'), /Historical map tiles are temporarily unavailable/)
 })
 
@@ -329,7 +339,9 @@ test('Optional 3D terrain and 3D buildings capability detection and reliable 2D 
   assert.equal(layers.get('building-3d').visibility, 'visible')
   assert.ok(maxPitch > 0 && pitch > 0)
 
-  // Switch back to 2D
+  // Switch back to 2D while tiles are still loading
+  mockMap.isStyleLoaded = () => false
+  mockMap.getStyle = () => ({})
   apply3DViewState(
     mockMap,
     { terrain: false, buildings: false, fallbackActive: false, reason: null },

@@ -150,7 +150,8 @@ export function apply3DViewState(
   state: Effective3DState,
   options: { reducedMotion?: boolean; onError?: (reason: string) => void } = {},
 ): void {
-  if (!map.isStyleLoaded()) return
+  // isStyleLoaded() is false while tiles load, but the style itself is ready.
+  if (!map.isStyleLoaded() && !map.getStyle()) return
   const any3D = state.terrain || state.buildings
 
   try {
