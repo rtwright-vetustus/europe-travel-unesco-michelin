@@ -654,6 +654,7 @@ export function buildSatelliteStyle(
       type: 'raster',
       source: SATELLITE_UNDERLAY_SOURCE_ID,
       minzoom: 0,
+      maxzoom: SATELLITE_UNDERLAY_MAXZOOM,
       paint: {
         'raster-opacity': 1,
         'raster-saturation': 0.06,
@@ -894,6 +895,7 @@ export function buildTerrainStyle(style: StyleSpecification): StyleSpecification
       type: 'color-relief',
       source: MAPTERHORN_UNDERLAY_SOURCE_ID,
       minzoom: 3,
+      maxzoom: MAPTERHORN_UNDERLAY_MAXZOOM,
       paint: {
         'color-relief-opacity': ['interpolate', ['linear'], ['zoom'], 3, 0.22, 8, 0.34, 13, 0.28],
         'color-relief-color': [
@@ -922,6 +924,7 @@ export function buildTerrainStyle(style: StyleSpecification): StyleSpecification
       type: 'hillshade',
       source: MAPTERHORN_UNDERLAY_SOURCE_ID,
       minzoom: 3,
+      maxzoom: MAPTERHORN_UNDERLAY_MAXZOOM,
       paint: {
         'hillshade-method': 'multidirectional',
         'hillshade-exaggeration': 0.48,

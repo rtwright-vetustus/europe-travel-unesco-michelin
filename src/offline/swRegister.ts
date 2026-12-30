@@ -25,6 +25,7 @@ let activeRegistration: ServiceWorkerRegistration | null = null
 let initialized = false
 let updateWatchStarted = false
 let refreshingForUpdate = false
+const SW_RELOAD_GUARD_KEY = 'wtg-sw-reloaded'
 const UPDATE_CHECK_MS = 60_000
 
 let snapshot: PwaInstallSnapshot = {
@@ -165,7 +166,28 @@ function watchForServiceWorkerUpdates(registration: ServiceWorkerRegistration): 
 
   navigator.serviceWorker.addEventListener('controllerchange', () => {
     if (!hadController || refreshingForUpdate) return
+    try {
+      if (sessionStorage.getItem(SW_RELOAD_GUARD_KEY) === '1') return
+    } catch {
+      // Private mode can block sessionStorage; still avoid a reload loop below.
+    }
+    const active = document.activeElement
+    const editing =
+      active instanceof HTMLElement &&
+      (active.tagName === 'INPUT' ||
+        active.tagName === 'TEXTAREA' ||
+        active.tagName === 'SELECT' ||
+        active.isContentEditable)
+    if (editing) {
+      emit({ swStatus: 'update-available', updateReady: true })
+      return
+    }
     refreshingForUpdate = true
+    try {
+      sessionStorage.setItem(SW_RELOAD_GUARD_KEY, '1')
+    } catch {
+      // Ignore storage failures; refreshingForUpdate still blocks a second reload in this page.
+    }
     window.location.reload()
   })
 

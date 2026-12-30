@@ -170,6 +170,14 @@ test('Satellite, Terrain (Mapterhorn), and Historical style transforms produce v
   assert.ok(dem, 'Mapterhorn DEM source added')
   assert.equal(terrain.sources[MAPTERHORN_UNDERLAY_SOURCE_ID].maxzoom, MAPTERHORN_UNDERLAY_MAXZOOM)
   assert.ok(terrain.layers.find((layer) => layer.id === 'terrain-hillshade-underlay'))
+  assert.equal(
+    terrain.layers.find((layer) => layer.id === 'terrain-hillshade-underlay')?.maxzoom,
+    MAPTERHORN_UNDERLAY_MAXZOOM,
+  )
+  assert.equal(
+    sat.layers.find((layer) => layer.id === 'satellite-imagery-underlay-layer')?.maxzoom,
+    SATELLITE_UNDERLAY_MAXZOOM,
+  )
   assert.equal(dem.type, 'raster-dem')
   assert.equal(dem.encoding, 'terrarium')
   assert.equal(dem.tileSize, 512)

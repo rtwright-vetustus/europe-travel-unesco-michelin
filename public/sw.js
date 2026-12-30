@@ -7,11 +7,18 @@
  * - NEVER caches online-only proprietary satellite tiles or unpermitted third-party feeds.
  * - Precaches the app shell (HTML, JS/CSS bundles, self-hosted DM Sans & Fraunces fonts,
  *   icons, manifest, and rights-cleared public `/data/*` assets) for airplane-mode cold start.
+ *
+ * Cache reads and writes must never discard a good network response. A failed or
+ * stalled Cache Storage operation falls through to the network, and writes run
+ * in the background.
  */
 
 const SHELL_CACHE = 'wtg-shell-v2'
 const PUBLIC_ASSETS_CACHE = 'wtg-public-assets-v2'
 const ACTIVE_CACHES = new Set([SHELL_CACHE, PUBLIC_ASSETS_CACHE])
+const PUBLIC_ASSET_CACHE_LIMIT = 1500
+const CACHE_READ_TIMEOUT_MS = 800
+const MAX_PENDING_CACHE_WRITES = 12
 
 const CORE_PRECACHE_URLS = [
   '/',
@@ -39,6 +46,8 @@ const ALLOWED_CROSS_ORIGIN_HOSTS = [
   'upload.wikimedia.org',
   'thumb.wikimedia.org',
 ]
+
+let pendingCacheWrites = 0
 
 function isPrivateOrForbiddenUrl(url, origin) {
   if (!url) return true
@@ -89,14 +98,66 @@ function hasPrivateRequestHeaders(request) {
 }
 
 function isCacheableResponse(response) {
-  if (!response || !response.ok) return false
+  if (!response || !response.ok || response.type === 'opaque') return false
   const cc = (response.headers.get('cache-control') || '').toLowerCase()
   if (cc.includes('no-store') || cc.includes('private')) return false
   return true
 }
 
+function withTimeout(promise, ms) {
+  let timer
+  const timeout = new Promise((_, reject) => {
+    timer = setTimeout(() => reject(new Error('cache timeout')), ms)
+  })
+  return Promise.race([promise, timeout]).finally(() => clearTimeout(timer))
+}
+
+async function openCache(name) {
+  try {
+    return await withTimeout(caches.open(name), CACHE_READ_TIMEOUT_MS)
+  } catch {
+    return null
+  }
+}
+
+async function matchCache(cache, request, options) {
+  if (!cache) return null
+  try {
+    return (await withTimeout(cache.match(request, options), CACHE_READ_TIMEOUT_MS)) || null
+  } catch {
+    return null
+  }
+}
+
+async function trimPublicAssetCache(cache) {
+  const keys = await cache.keys()
+  const extra = keys.length - PUBLIC_ASSET_CACHE_LIMIT
+  if (extra <= 0) return
+  await Promise.all(keys.slice(0, extra).map((request) => cache.delete(request)))
+}
+
+function scheduleCacheWrite(event, cacheName, request, response, trimPublic) {
+  if (!response || pendingCacheWrites >= MAX_PENDING_CACHE_WRITES) return
+  pendingCacheWrites += 1
+  const copy = response.clone()
+  const write = (async () => {
+    const cache = await openCache(cacheName)
+    if (!cache) return
+    await cache.put(request, copy)
+    if (trimPublic) await trimPublicAssetCache(cache)
+  })()
+    .catch(() => {
+      // A rejected or timed-out write must not affect the response already returned.
+    })
+    .finally(() => {
+      pendingCacheWrites -= 1
+    })
+  event.waitUntil(write)
+}
+
 async function precacheShell() {
-  const cache = await caches.open(SHELL_CACHE)
+  const cache = await openCache(SHELL_CACHE)
+  if (!cache) return
   const urls = new Set(CORE_PRECACHE_URLS)
 
   try {
@@ -130,20 +191,79 @@ async function precacheShell() {
   )
 }
 
+async function migrateCache(fromName, toName) {
+  const source = await openCache(fromName)
+  const target = await openCache(toName)
+  if (!source || !target) return
+  let requests = []
+  try {
+    requests = await withTimeout(source.keys(), CACHE_READ_TIMEOUT_MS)
+  } catch {
+    return
+  }
+  for (const request of requests) {
+    const cached = await matchCache(source, request)
+    if (!isCacheableResponse(cached) && !(cached && cached.ok)) continue
+    if (!cached || !cached.ok || cached.type === 'opaque') continue
+    try {
+      await target.put(request, cached)
+    } catch {
+      // Keep activation moving if one migrated entry cannot be written.
+    }
+  }
+}
+
+async function dropOpaqueEntries(cacheName) {
+  const cache = await openCache(cacheName)
+  if (!cache) return
+  let requests = []
+  try {
+    requests = await cache.keys()
+  } catch {
+    return
+  }
+  for (const request of requests) {
+    const cached = await matchCache(cache, request)
+    if (cached && cached.type === 'opaque') {
+      try {
+        await cache.delete(request)
+      } catch {
+        // Ignore a failed cleanup of an opaque entry.
+      }
+    }
+  }
+}
+
 self.addEventListener('install', (event) => {
   event.waitUntil(precacheShell().then(() => self.skipWaiting()))
 })
 
 self.addEventListener('activate', (event) => {
   event.waitUntil(
-    caches
-      .keys()
-      .then((keys) =>
-        Promise.all(
-          keys.filter((key) => !ACTIVE_CACHES.has(key)).map((key) => caches.delete(key)),
-        ),
+    (async () => {
+      let keys = []
+      try {
+        keys = await caches.keys()
+      } catch {
+        keys = []
+      }
+      const retired = new Set()
+      if (keys.includes('wtg-shell-v1') && (await openCache('wtg-shell-v1'))) {
+        await migrateCache('wtg-shell-v1', SHELL_CACHE)
+        retired.add('wtg-shell-v1')
+      }
+      if (keys.includes('wtg-public-assets-v1') && (await openCache('wtg-public-assets-v1'))) {
+        await migrateCache('wtg-public-assets-v1', PUBLIC_ASSETS_CACHE)
+        retired.add('wtg-public-assets-v1')
+      }
+      await dropOpaqueEntries(PUBLIC_ASSETS_CACHE)
+      await Promise.all(
+        keys
+          .filter((key) => !ACTIVE_CACHES.has(key) && (retired.has(key) || !key.startsWith('wtg-')))
+          .map((key) => caches.delete(key).catch(() => {})),
       )
-      .then(() => self.clients.claim()),
+      await self.clients.claim()
+    })(),
   )
 })
 
@@ -175,25 +295,25 @@ self.addEventListener('fetch', (event) => {
   // Cold-start offline navigation: network-first with cached app shell fallback.
   if (request.mode === 'navigate' && url.origin === self.location.origin) {
     event.respondWith(
-      fetch(request)
-        .then(async (response) => {
+      (async () => {
+        try {
+          const response = await fetch(request)
           if (isCacheableResponse(response)) {
-            const cache = await caches.open(SHELL_CACHE)
-            await cache.put('/index.html', response.clone())
+            scheduleCacheWrite(event, SHELL_CACHE, '/index.html', response, false)
           }
           return response
-        })
-        .catch(async () => {
-          const cache = await caches.open(SHELL_CACHE)
+        } catch {
+          const cache = await openCache(SHELL_CACHE)
           const cached =
-            (await cache.match('/index.html', { ignoreVary: true })) ||
-            (await cache.match('/', { ignoreVary: true }))
+            (await matchCache(cache, '/index.html', { ignoreVary: true })) ||
+            (await matchCache(cache, '/', { ignoreVary: true }))
           if (cached) return cached
           return new Response(
             '<!doctype html><title>Offline</title><p>Wright Travel Guide is offline. Reconnect once to cache the app shell.</p>',
             { status: 503, headers: { 'Content-Type': 'text/html; charset=utf-8' } },
           )
-        }),
+        }
+      })(),
     )
     return
   }
@@ -202,68 +322,65 @@ self.addEventListener('fetch', (event) => {
   if (url.origin === self.location.origin) {
     const isHashedAsset = url.pathname.startsWith('/assets/')
     if (isHashedAsset) {
-      // Cache-first for content-hashed JS/CSS/font bundles (ignoreVary ensures Vite `crossorigin` module/CSS tags match precached entries)
       event.respondWith(
-        caches.open(SHELL_CACHE).then(async (cache) => {
+        (async () => {
+          const cache = await openCache(SHELL_CACHE)
           const hit =
-            (await cache.match(request, { ignoreVary: true })) ||
-            (await cache.match(url.pathname, { ignoreVary: true }))
+            (await matchCache(cache, request, { ignoreVary: true })) ||
+            (await matchCache(cache, url.pathname, { ignoreVary: true }))
           if (hit) return hit
           const res = await fetch(request)
           if (isCacheableResponse(res)) {
-            await cache.put(url.pathname, res.clone())
+            scheduleCacheWrite(event, SHELL_CACHE, url.pathname, res, false)
           }
           return res
-        }),
+        })(),
       )
       return
     }
 
     // Network-first with cache fallback for `/data/*`, icons, manifest
     event.respondWith(
-      caches.open(SHELL_CACHE).then(async (cache) => {
+      (async () => {
         try {
           const res = await fetch(request)
           if (isCacheableResponse(res)) {
-            await cache.put(url.pathname, res.clone())
+            scheduleCacheWrite(event, SHELL_CACHE, url.pathname, res, false)
           }
           return res
         } catch {
+          const cache = await openCache(SHELL_CACHE)
           const hit =
-            (await cache.match(request, { ignoreVary: true })) ||
-            (await cache.match(url.pathname, { ignoreVary: true }))
+            (await matchCache(cache, request, { ignoreVary: true })) ||
+            (await matchCache(cache, url.pathname, { ignoreVary: true }))
           if (hit) return hit
           throw new Error('Offline and asset not cached')
         }
-      }),
+      })(),
     )
     return
   }
 
-  // Cleared public cross-origin map fonts, sprites, open tiles, and Wikimedia Commons thumbnails
+  // Cleared public cross-origin map tiles and Wikimedia Commons thumbnails.
+  // Only readable CORS responses are cached. Opaque responses are returned and not stored.
   if (isAllowedCrossOriginCache(url)) {
     event.respondWith(
-      caches.open(PUBLIC_ASSETS_CACHE).then(async (cache) => {
-        const hit = await cache.match(request, { ignoreVary: true })
-        if (hit && (hit.ok || hit.type === 'opaque')) return hit
-        if (hit) await cache.delete(request)
+      (async () => {
+        const cache = await openCache(PUBLIC_ASSETS_CACHE)
+        const hit = await matchCache(cache, request, { ignoreVary: true })
+        if (hit && hit.ok) return hit
         try {
           const res = await fetch(request)
-          if (res && (res.ok || res.type === 'opaque')) {
-            const cc = (res.headers.get('cache-control') || '').toLowerCase()
-            if (!cc.includes('no-store') && !cc.includes('private')) {
-              await cache.put(request, res.clone())
-            }
+          if (isCacheableResponse(res)) {
+            scheduleCacheWrite(event, PUBLIC_ASSETS_CACHE, request, res, true)
           }
           return res
         } catch (error) {
-          const cached = await cache.match(request, { ignoreVary: true })
-          if (cached && (cached.ok || cached.type === 'opaque')) return cached
-          // Keep abort and network failures as fetch errors. A synthetic 504 makes
-          // MapLibre treat cancelled or transient tiles as hard provider outages.
+          const cached = await matchCache(cache, request, { ignoreVary: true })
+          if (cached && cached.ok) return cached
           throw error
         }
-      }),
+      })(),
     )
   }
 })

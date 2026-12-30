@@ -157,24 +157,28 @@ function sniffDemImageType(bytes: ArrayBuffer): string {
 
 export async function decodeDemImageBytes(bytes: ArrayBuffer): Promise<RgbaTile> {
   if (typeof ImageDecoder === 'function') {
-    const decoder = new ImageDecoder({
-      data: bytes,
-      type: sniffDemImageType(bytes),
-      colorSpaceConversion: 'none',
-      preferAnimation: false,
-    })
     try {
-      const { image } = await decoder.decode()
+      const decoder = new ImageDecoder({
+        data: bytes,
+        type: sniffDemImageType(bytes),
+        colorSpaceConversion: 'none',
+        preferAnimation: false,
+      })
       try {
-        const format = 'RGBA'
-        const raw = new Uint8ClampedArray(image.allocationSize({ format }))
-        await image.copyTo(raw, { format })
-        return { width: image.displayWidth, height: image.displayHeight, data: raw }
+        const { image } = await decoder.decode()
+        try {
+          const format = 'RGBA'
+          const raw = new Uint8ClampedArray(image.allocationSize({ format }))
+          await image.copyTo(raw, { format })
+          return { width: image.displayWidth, height: image.displayHeight, data: raw }
+        } finally {
+          image.close()
+        }
       } finally {
-        image.close()
+        decoder.close()
       }
-    } finally {
-      decoder.close()
+    } catch {
+      // Safari and Firefox builds without a working ImageDecoder fall through to canvas.
     }
   }
 
