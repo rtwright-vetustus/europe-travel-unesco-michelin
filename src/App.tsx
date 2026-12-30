@@ -99,7 +99,7 @@ import { usePersonalTravel } from './data/usePersonalTravel'
 import { garageListIsFiltered } from './map/framing'
 import { HeritageMap } from './map/HeritageMap'
 import { MapStyleControls } from './map/MapStyleControls'
-import { DEFAULT_BASE_STYLE, type BaseStyleId } from './map/styles'
+import { type BaseStyleId } from './map/styles'
 import { detect3DCapability, resolveEffective3DState } from './map/terrain3d'
 import { AccountPanel } from './panels/AccountPanel'
 import { CollectionsBar } from './panels/CollectionsBar'
@@ -170,7 +170,6 @@ export default function App() {
   const [parksSourceMode, setParksSourceMode] = useState<'protected-planet' | 'osm-open' | 'none'>('none')
   const [boundaryRecords, setBoundaryRecords] = useState<VerifiedBoundaryRecord[]>([])
   const [localFeatures, setLocalFeatures] = useState<LocalFeature[]>([])
-  const [baseStyle, setBaseStyle] = useState<BaseStyleId>(DEFAULT_BASE_STYLE)
   const [showLocalFeatures, setShowLocalFeatures] = useState(true)
   const [terrain3d, setTerrain3d] = useState(false)
   const [buildings3d, setBuildings3d] = useState(false)
@@ -230,6 +229,7 @@ export default function App() {
   const initialTravel = useMemo(() => restoreTravelFromLocation(window.location.search), [])
   const openedTripFromUrl = useRef(false)
   const [filters, setFilters] = useState<Filters>(() => initialTravel.filters)
+  const [baseStyle, setBaseStyle] = useState<BaseStyleId>(initialTravel.style)
   const [gpxDownloadFailed, setGpxDownloadFailed] = useState(() => {
     const params = new URLSearchParams(window.location.search)
     return params.get('gpxError') === '1' && Boolean(params.get('road'))
@@ -527,9 +527,10 @@ export default function App() {
       area,
       tripId: tripsOpen ? personal.travelState.activeTripId : '',
       shareToken,
+      style: baseStyle,
     })}`
     window.history.replaceState(null, '', next)
-  }, [filters, planning, area, tripsOpen, personal.travelState.activeTripId, shareToken])
+  }, [filters, planning, area, tripsOpen, personal.travelState.activeTripId, shareToken, baseStyle])
 
   useEffect(() => {
     const onPop = () => {
@@ -540,6 +541,7 @@ export default function App() {
       setTripsOpen(Boolean(restored.tripId))
       setShareToken(restored.shareToken)
       setFilters(restored.filters)
+      setBaseStyle(restored.style)
       setSheet(
         restored.filters.site || restored.filters.park || restored.filters.arch || restored.filters.road || restored.filters.garage || restored.filters.gravel || restored.filters.track
           ? 'detail'

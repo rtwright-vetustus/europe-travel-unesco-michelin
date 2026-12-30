@@ -161,6 +161,7 @@ export function apply3DViewState(
           tiles: [MAPTERHORN_TILE_URL],
           encoding: 'terrarium',
           tileSize: 512,
+          minzoom: 2,
           maxzoom: 15,
           attribution: MAPTERHORN_ATTRIBUTION,
         })

@@ -22,7 +22,12 @@ export function isAbortedTileError(error: unknown): boolean {
 export function isBasemapTileSource(sourceId: string, styleId: BaseStyleId): boolean {
   if (sourceId === 'openmaptiles' || sourceId === 'ne2_shaded') return true
   if (styleId === 'satellite' && sourceId === SATELLITE_SOURCE_ID) return true
-  if (styleId === 'terrain' && sourceId === MAPTERHORN_HILLSHADE_SOURCE_ID) return true
+  if (
+    styleId === 'terrain' &&
+    (sourceId === MAPTERHORN_HILLSHADE_SOURCE_ID || sourceId === 'mapterhorn-hillshade-underlay')
+  ) {
+    return true
+  }
   return false
 }
 
@@ -31,12 +36,26 @@ export function isProviderMetadataFailure(sourceId: string, error: unknown): boo
   return /styles\/|\/planet|tilejson|failed to fetch|ajaxerror|network/i.test(tileErrorMessage(error))
 }
 
+export function isMapterhornDemSource(sourceId: string): boolean {
+  return (
+    sourceId === MAPTERHORN_HILLSHADE_SOURCE_ID ||
+    sourceId === 'mapterhorn-hillshade-underlay' ||
+    sourceId === 'mapterhorn-terrain'
+  )
+}
+
+export function isExpectedEmptyDemTile(sourceId: string, error: unknown): boolean {
+  if (!isMapterhornDemSource(sourceId.trim())) return false
+  return /\b404\b|tile not found|not found/i.test(tileErrorMessage(error))
+}
+
 export function shouldCountTileFailure(input: {
   sourceId: string
   error: unknown
   styleId: BaseStyleId
 }): boolean {
   if (isAbortedTileError(input.error)) return false
+  if (isExpectedEmptyDemTile(input.sourceId, input.error)) return false
   const sourceId = input.sourceId.trim()
   if (sourceId) return isBasemapTileSource(sourceId, input.styleId)
   return isProviderMetadataFailure(sourceId, input.error)

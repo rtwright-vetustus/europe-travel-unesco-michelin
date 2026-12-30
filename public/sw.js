@@ -9,8 +9,8 @@
  *   icons, manifest, and rights-cleared public `/data/*` assets) for airplane-mode cold start.
  */
 
-const SHELL_CACHE = 'wtg-shell-v1'
-const PUBLIC_ASSETS_CACHE = 'wtg-public-assets-v1'
+const SHELL_CACHE = 'wtg-shell-v2'
+const PUBLIC_ASSETS_CACHE = 'wtg-public-assets-v2'
 const ACTIVE_CACHES = new Set([SHELL_CACHE, PUBLIC_ASSETS_CACHE])
 
 const CORE_PRECACHE_URLS = [
@@ -245,7 +245,8 @@ self.addEventListener('fetch', (event) => {
     event.respondWith(
       caches.open(PUBLIC_ASSETS_CACHE).then(async (cache) => {
         const hit = await cache.match(request, { ignoreVary: true })
-        if (hit) return hit
+        if (hit && (hit.ok || hit.type === 'opaque')) return hit
+        if (hit) await cache.delete(request)
         try {
           const res = await fetch(request)
           if (res && (res.ok || res.type === 'opaque')) {
@@ -257,7 +258,7 @@ self.addEventListener('fetch', (event) => {
           return res
         } catch (error) {
           const cached = await cache.match(request, { ignoreVary: true })
-          if (cached) return cached
+          if (cached && (cached.ok || cached.type === 'opaque')) return cached
           // Keep abort and network failures as fetch errors. A synthetic 504 makes
           // MapLibre treat cancelled or transient tiles as hard provider outages.
           throw error

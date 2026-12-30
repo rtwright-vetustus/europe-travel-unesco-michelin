@@ -22,6 +22,7 @@ import { viewBounds } from '../data/filters'
 import { circle, type Area, type Point } from '../data/area'
 import { computeRouteBounds, routeToGeoJSON, type PlannedRoute } from '../data/routing'
 import { registerPmtilesMapLibreProtocol } from '../offline/pmtilesProtocol'
+import { registerMapterhornMapLibreProtocol } from './mapterhornDem'
 import type { OfflineStyleBuildResult } from '../offline/protomapsStyle'
 import { Icon } from '../Icon'
 import {
@@ -76,6 +77,7 @@ import {
 import {
   TILE_RETRY_LIMIT,
   isBasemapTileSource,
+  isExpectedEmptyDemTile,
   isProviderMetadataFailure,
   shouldCountTileFailure,
   shouldShowTileNotice,
@@ -91,6 +93,7 @@ import {
 
 setWorkerUrl(workerUrl)
 void registerPmtilesMapLibreProtocol(addProtocol)
+registerMapterhornMapLibreProtocol(addProtocol)
 
 const DEFAULT_3D_STATE: Effective3DState = {
   terrain: false,
@@ -833,6 +836,9 @@ export function HeritageMap({
     // Retry transient tile failures. Show the outage banner only after repeated errors.
     map.on('error', (event) => {
       const sourceId = 'sourceId' in event ? String(event.sourceId ?? '') : ''
+      if (isExpectedEmptyDemTile(sourceId, event.error)) {
+        return
+      }
       if (sourceId === MAPTERHORN_TERRAIN_SOURCE_ID && effective3DRef.current.terrain) {
         on3DRuntimeFallbackRef.current?.(
           '3D elevation tiles are temporarily unavailable; switched to 2D view.',

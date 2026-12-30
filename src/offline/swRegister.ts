@@ -23,6 +23,9 @@ export type PwaInstallSnapshot = {
 let deferredInstallPrompt: BeforeInstallPromptEvent | null = null
 let activeRegistration: ServiceWorkerRegistration | null = null
 let initialized = false
+let updateWatchStarted = false
+let refreshingForUpdate = false
+const UPDATE_CHECK_MS = 60_000
 
 let snapshot: PwaInstallSnapshot = {
   swStatus: 'idle',
@@ -103,9 +106,11 @@ export async function registerOfflineServiceWorker(): Promise<ServiceWorkerRegis
   try {
     const registration = await navigator.serviceWorker.register('/sw.js', { scope: '/' })
     activeRegistration = registration
+    watchForServiceWorkerUpdates(registration)
 
     if (registration.waiting) {
       emit({ swStatus: 'update-available', updateReady: true })
+      activateWaitingWorker(registration)
     } else {
       emit({ swStatus: 'ready', updateReady: false })
     }
@@ -116,6 +121,7 @@ export async function registerOfflineServiceWorker(): Promise<ServiceWorkerRegis
       installing.addEventListener('statechange', () => {
         if (installing.state === 'installed' && navigator.serviceWorker.controller) {
           emit({ swStatus: 'update-available', updateReady: true })
+          activateWaitingWorker(registration)
         } else if (installing.state === 'activated') {
           emit({ swStatus: 'ready', updateReady: false })
         }
@@ -145,9 +151,37 @@ export async function promptPwaInstall(): Promise<'accepted' | 'dismissed' | 'un
   return choice.outcome
 }
 
-export function applyServiceWorkerUpdate(): boolean {
-  const waiting = activeRegistration?.waiting
+function activateWaitingWorker(registration: ServiceWorkerRegistration | null): boolean {
+  const waiting = registration?.waiting
   if (!waiting) return false
   waiting.postMessage({ type: 'SKIP_WAITING' })
   return true
+}
+
+function watchForServiceWorkerUpdates(registration: ServiceWorkerRegistration): void {
+  if (updateWatchStarted || typeof window === 'undefined') return
+  updateWatchStarted = true
+  const hadController = Boolean(navigator.serviceWorker.controller)
+
+  navigator.serviceWorker.addEventListener('controllerchange', () => {
+    if (!hadController || refreshingForUpdate) return
+    refreshingForUpdate = true
+    window.location.reload()
+  })
+
+  const checkForUpdate = () => {
+    void registration.update().catch(() => {
+      // Offline or a transient network error should not block the current worker.
+    })
+  }
+
+  checkForUpdate()
+  window.setInterval(checkForUpdate, UPDATE_CHECK_MS)
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'visible') checkForUpdate()
+  })
+}
+
+export function applyServiceWorkerUpdate(): boolean {
+  return activateWaitingWorker(activeRegistration)
 }

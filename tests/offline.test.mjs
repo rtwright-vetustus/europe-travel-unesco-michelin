@@ -232,6 +232,12 @@ test('PWA manifest, index.html meta tags, Service Worker, and dist/ precache man
   assert.ok(swSource.includes('/offline-shell-manifest.json'))
   assert.equal(swSource.includes('status: 504'), false)
   assert.match(swSource, /throw error/)
+  assert.match(swSource, /wtg-shell-v2/)
+  assert.match(swSource, /wtg-public-assets-v2/)
+  const swRegister = await readFile(join(root, 'src', 'offline', 'swRegister.ts'), 'utf8')
+  assert.match(swRegister, /controllerchange/)
+  assert.match(swRegister, /registration\.update\(\)/)
+  assert.match(swRegister, /activateWaitingWorker/)
 
   // Build boundary must reject .pmtiles and .mbtiles in public/ or dist/
   assert.equal(isRestrictedPublicPath('data/europe-west.pmtiles'), true)
