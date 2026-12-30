@@ -227,7 +227,8 @@ export default function App() {
   const [parksLoading, setParksLoading] = useState(true)
   const [trailsStatus, setTrailsStatus] = useState('')
   const [trailsParkId, setTrailsParkId] = useState('')
-  const initialTravel = restoreTravelFromLocation(window.location.search)
+  const initialTravel = useMemo(() => restoreTravelFromLocation(window.location.search), [])
+  const openedTripFromUrl = useRef(false)
   const [filters, setFilters] = useState<Filters>(() => initialTravel.filters)
   const [gpxDownloadFailed, setGpxDownloadFailed] = useState(() => {
     const params = new URLSearchParams(window.location.search)
@@ -244,7 +245,7 @@ export default function App() {
   const [listSort, setListSort] = useState<ListSort>('default')
   const [offlineOpen, setOfflineOpen] = useState(false)
   const [accountOpen, setAccountOpen] = useState(false)
-  const [parksRefreshKey, setParksRefreshKey] = useState(0)
+  const [privateRefreshKey, setPrivateRefreshKey] = useState(0)
   const [picking, setPicking] = useState(false)
   const [area, setArea] = useState<Area | null>(initialTravel.area)
   const launch = useRef<HTMLButtonElement>(null)
@@ -287,10 +288,35 @@ export default function App() {
 
   const personal = usePersonalTravel({
     entranceProvider: verifiedEntranceProvider,
-    onAuthChange: () => {
+    onAuthChange: (user) => {
       setParksLoading(true)
       setParkError('')
-      setParksRefreshKey((key) => key + 1)
+      setRoadsLoading(true)
+      setRoadError('')
+      setGravelLoading(true)
+      setGravelError('')
+      if (!user) {
+        setParks([])
+        setParkPolygons(EMPTY)
+        setParkPoints(EMPTY)
+        setParkOutlines(EMPTY)
+        setParkTrails(EMPTY)
+        setTrailsParkId('')
+        setTrailsStatus('')
+        setParksRestricted(true)
+        setRoads([])
+        setRoadLines(EMPTY_ROAD_COLLECTION)
+        setRoadPoints(EMPTY_ROAD_COLLECTION)
+        setRoadsNotes(null)
+        setRoadNavigation([])
+        setRoadNavigationFailed(false)
+        setRoadsRestricted(true)
+        setGravel([])
+        setGravelLines(EMPTY_GRAVEL_COLLECTION)
+        setGravelPoints(EMPTY_GRAVEL_COLLECTION)
+        setGravelRestricted(true)
+      }
+      setPrivateRefreshKey((key) => key + 1)
     },
   })
 
@@ -393,8 +419,10 @@ export default function App() {
   )
 
   useEffect(() => {
-    loadParks()
+    const controller = new AbortController()
+    loadParks(controller.signal)
       .then((data) => {
+        if (controller.signal.aborted) return
         setParks(data.parks)
         setParkPolygons(data.polygons)
         setParkPoints(data.points)
@@ -404,9 +432,15 @@ export default function App() {
         setParksRestricted(Boolean(data.restricted))
         setParksSourceMode(data.source ?? 'none')
       })
-      .catch((err: Error) => setParkError(err.message))
-      .finally(() => setParksLoading(false))
-  }, [parksRefreshKey])
+      .catch((err: Error) => {
+        if (controller.signal.aborted || err.name === 'AbortError') return
+        setParkError(err.message)
+      })
+      .finally(() => {
+        if (!controller.signal.aborted) setParksLoading(false)
+      })
+    return () => controller.abort()
+  }, [privateRefreshKey])
 
   useEffect(() => {
     const controller = new AbortController()
@@ -446,6 +480,16 @@ export default function App() {
       .finally(() => {
         if (!controller.signal.aborted) setTracksLoading(false)
       })
+    loadCollections(controller.signal)
+      .then((items) => {
+        if (!controller.signal.aborted) setCollections(items)
+      })
+      .catch(() => {})
+    return () => controller.abort()
+  }, [])
+
+  useEffect(() => {
+    const controller = new AbortController()
     loadRoads(controller.signal)
       .then((data) => {
         if (controller.signal.aborted) return
@@ -494,13 +538,8 @@ export default function App() {
       .finally(() => {
         if (!controller.signal.aborted) setGravelLoading(false)
       })
-    loadCollections(controller.signal)
-      .then((items) => {
-        if (!controller.signal.aborted) setCollections(items)
-      })
-      .catch(() => {})
     return () => controller.abort()
-  }, [])
+  }, [privateRefreshKey])
 
   useEffect(() => {
     const next = `${window.location.pathname}${searchFromTravelUrl({
@@ -535,8 +574,13 @@ export default function App() {
   }, [])
 
   useEffect(() => {
-    if (!initialTravel.tripId) return
+    if (openedTripFromUrl.current) return
+    if (!initialTravel.tripId) {
+      openedTripFromUrl.current = true
+      return
+    }
     if (!personal.travelState.trips.some((trip) => trip.id === initialTravel.tripId)) return
+    openedTripFromUrl.current = true
     if (personal.travelState.activeTripId === initialTravel.tripId) return
     personal.commitTravelState(
       (current) => selectActiveTrip(current, initialTravel.tripId),
@@ -552,6 +596,7 @@ export default function App() {
     const controller = new AbortController()
     loadParkTrails(filters.park, controller.signal)
       .then((collection) => {
+        if (controller.signal.aborted) return
         setParkTrails(collection)
         setTrailsParkId(filters.park)
         setTrailsStatus(
@@ -563,13 +608,13 @@ export default function App() {
         )
       })
       .catch((err: Error) => {
-        if (err.name === 'AbortError') return
+        if (controller.signal.aborted || err.name === 'AbortError') return
         setParkTrails(EMPTY)
         setTrailsParkId(filters.park)
         setTrailsStatus('Trails are unavailable.')
       })
     return () => controller.abort()
-  }, [filters.park])
+  }, [filters.park, privateRefreshKey])
 
   const regionSites = useMemo(() => sitesForView(sites, filters.view), [sites, filters.view])
   const matches = useMemo(() => area ? sitesInArea(sites, area) : [], [sites, area])

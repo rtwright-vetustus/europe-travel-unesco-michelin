@@ -8,7 +8,7 @@ import type { Dataset } from '../data/types.ts'
 export function mapClickPriority(active: Dataset): Dataset[] {
   if (active === 'tracks') return ['tracks', 'sites', 'archaeology', 'parks', 'roads', 'gravel', 'garages']
   if (active === 'roads') return ['roads', 'sites', 'archaeology', 'parks', 'tracks', 'gravel', 'garages']
-  if (active === 'gravel') return ['gravel', 'sites', 'archaeology', 'parks', 'roads', 'garages']
+  if (active === 'gravel') return ['gravel', 'sites', 'archaeology', 'parks', 'roads', 'tracks', 'garages']
   if (active === 'garages') return ['garages', 'sites', 'archaeology', 'parks', 'roads', 'tracks', 'gravel']
   const fallback: Dataset[] = ['sites', 'archaeology', 'parks', 'roads', 'tracks', 'gravel', 'garages']
   return [active, ...fallback.filter((item) => item !== active)]
