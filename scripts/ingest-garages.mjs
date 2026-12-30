@@ -157,7 +157,7 @@ export async function geocodeSeed(seed, refresh, lookups = DEFAULT_LOOKUPS) {
 
   const town = await townFallback(seed, refresh, searchTown)
   if (town.ok && town.cityMatch) {
-    if (business.ok && business.businessMatch && business.listingMatch !== false && garageHitNearPoint(business, town)) {
+    if (business.ok && business.businessMatch && garageHitNearPoint(business, town)) {
       return { geo: await snapConfirmedToStreetAddress(seed, { ...business, precision: 'confirmed', cityMatch: true }, refresh), fallback: false, mismatch: false }
     }
     return { geo: { ...town, precision: 'city-only' }, fallback: true, mismatch: false }

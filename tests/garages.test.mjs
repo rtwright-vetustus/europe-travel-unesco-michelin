@@ -491,6 +491,28 @@ test('garage city match accepts Lisboa and rejects a same-name hit in another to
   assert.equal(garageHitNearPoint({ lat: 51.81, lon: -0.70 }, { lat: 53.9544241, lon: -1.2365961 }), false)
 })
 
+test('dealer-centre spellings match as equivalent business names', () => {
+  const hit = (name) => ({ display_name: name, name })
+  assert.equal(garageHitMatchesBusiness(hit('Porsche Center Brussels'), 'Porsche Centre Brussels', 'Drogenbos'), true)
+  assert.equal(garageHitMatchesBusiness(hit('Porsche Center Dubai'), 'Porsche Centre Dubai', 'Dubai'), true)
+  assert.equal(garageHitMatchesBusiness(hit('Porsche Center Berlin'), 'Porsche Zentrum Berlin', 'Berlin'), true)
+  assert.equal(garageHitMatchesBusiness(hit('Porsche Centre Berlin'), 'Porsche Zentrum Berlin', 'Berlin'), true)
+  assert.equal(garageHitMatchesBusiness(hit('Porsche Centre Lisboa'), 'Centro Porsche Lisboa', 'Lisboa'), true)
+  assert.equal(garageHitMatchesBusiness(hit('Porsche Centre Minatomirai'), 'Porsche Center Minatomirai', 'Yokohama'), true)
+  assert.equal(garageHitMatchesBusiness(hit('Porsche Classic Centre Gelderland'), 'Porsche Classic Center Gelderland', ''), true)
+  assert.equal(garageHitMatchesBusiness(hit('Porsche Experience Centre Atlanta'), 'Porsche Experience Center Atlanta', 'Atlanta'), true)
+  assert.equal(garageHitMatchesBusiness(hit('Porsche Centre Brussels'), 'Porsche Centre Brussels', 'Drogenbos'), true)
+  assert.equal(garageHitMatchesBusiness(hit('Porsche Centre Silverstone'), 'Porsche Experience Centre Silverstone', 'Towcester'), false)
+  assert.equal(garageHitMatchesBusiness(hit('Porsche Studio Ginza'), 'Porsche Centre Ginza', 'Tokyo'), false)
+})
+
+test('swapped Porsche dealer-word order matches when listing place tokens remain', () => {
+  const hit = (name) => ({ display_name: name, name })
+  assert.equal(garageHitMatchesBusiness(hit('Porsche Centre Paris 16'), 'Centre Porsche Paris 16', 'Paris'), true)
+  assert.equal(garageHitMatchesBusiness(hit('Porsche Centre Genève'), 'Centre Porsche Genève and Porsche Classic Centre', 'Genève'), true)
+  assert.equal(garageHitMatchesBusiness(hit('Centre Porsche'), 'Porsche Centre Dubai', 'Dubai'), false)
+})
+
 test('garage picker prefers Franklinstraße over the Adlershof Berlin branch', () => {
   const adlershof = {
     display_name: 'Porsche Zentrum Berlin, Eisenhutweg, Johannisthal, Berlin, Germany',
@@ -1606,6 +1628,44 @@ test('street lookup falls back to Photon when Nominatim has no house-number hit'
   assert.equal(result.house_number, '1')
   assert.equal(result.lat, 51.4098794)
   assert.equal(result.lon, 12.2953368)
+})
+
+test('nearby named business keeps its coordinates when the street text is missing', async () => {
+  const seed = {
+    id: 'porsche-zentrum-berlin',
+    name: 'Porsche Zentrum Berlin',
+    city: 'Berlin',
+    street: 'Franklinstraße',
+    district: 'Charlottenburg',
+    country: 'Germany',
+    countryCode: 'de',
+    countryNames: ['Germany'],
+  }
+  const result = await geocodeSeed(seed, false, {
+    searchGaragePlace: async () => ({
+      ok: true,
+      precision: 'city-only',
+      cityMatch: true,
+      businessMatch: true,
+      listingMatch: false,
+      countryMismatch: false,
+      lat: 52.5210208,
+      lon: 13.3264885,
+      displayName: 'Porsche Zentrum Berlin, Berlin, Germany',
+    }),
+    searchGarageStreetAddress: async () => ({ ok: false, reason: 'no street address hit' }),
+    searchGarageTown: async () => ({
+      ok: true,
+      cityMatch: true,
+      lat: 52.52,
+      lon: 13.405,
+      displayName: 'Berlin, Germany',
+    }),
+  })
+  assert.equal(result.geo.ok, true)
+  assert.equal(result.geo.lat, 52.5210208)
+  assert.equal(result.geo.lon, 13.3264885)
+  assert.notEqual(result.geo.lat, 52.52)
 })
 
 test('city-matched business geocode survives a country-mismatched town fallback', async () => {

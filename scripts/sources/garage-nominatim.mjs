@@ -25,7 +25,8 @@ const CITY_NATIVE_ALIASES = {
   dubai: ['دبي'],
   koshigaya: ['越谷', '越谷市'],
 }
-const DEALER_NAME_TOKENS = ['centre', 'center', 'zentrum', 'centro', 'studio', 'experience']
+const DEALER_CENTRE_TOKENS = ['centre', 'center', 'zentrum', 'centro']
+const DEALER_NAME_TOKENS = [...DEALER_CENTRE_TOKENS, 'studio', 'experience']
 const IGNORABLE_POI_TOKENS = new Set([
   'gmbh', 'ltd', 'limited', 'inc', 'llc', 'ag', 'sa', 'co', 'kg', 'ug', 'plc',
   'bv', 'nv', 'ohg', 'gbr', 'ek', 'corp', 'corporation', 'company',
@@ -207,13 +208,19 @@ export function garageHitNearPoint(hit, point, maxKm = CITY_MATCH_KM) {
   return haversineKm({ lat, lon }, point) <= maxKm
 }
 
+function listingHasDealerCentre(expectedTokens) {
+  return DEALER_CENTRE_TOKENS.some((token) => expectedTokens.has(token))
+}
+
 function leftoverNameTokens(tokens, businessName, city) {
   const expectedTokens = new Set(normalizeText(businessName).split(' ').filter(Boolean))
   const cityTokens = cityTokenSet(city)
+  const centreSynonym = listingHasDealerCentre(expectedTokens)
   return tokens.filter((token) => (
     token
     && token.length >= 2
     && !expectedTokens.has(token)
+    && !(centreSynonym && DEALER_CENTRE_TOKENS.includes(token))
     && !cityTokens.has(token)
     && !(GENERIC_BUSINESS_TOKENS.has(token) && !DEALER_NAME_TOKENS.includes(token))
     && !IGNORABLE_POI_TOKENS.has(token)
@@ -235,13 +242,37 @@ function firstTokenIndex(text, tokens) {
   return parts.findIndex((token) => tokens.includes(token))
 }
 
+function listingPlaceTokens(businessName) {
+  return normalizeText(businessName)
+    .split(' ')
+    .filter((token) => (
+      token.length >= 2
+      && token !== 'porsche'
+      && !GENERIC_BUSINESS_TOKENS.has(token)
+      && !DEALER_NAME_TOKENS.includes(token)
+    ))
+}
+
 function dealerNameOrderMatches(poi, expected) {
   const poiPorsche = firstTokenIndex(poi, ['porsche'])
   const expectedPorsche = firstTokenIndex(expected, ['porsche'])
   const poiDealer = firstTokenIndex(poi, DEALER_NAME_TOKENS)
   const expectedDealer = firstTokenIndex(expected, DEALER_NAME_TOKENS)
   if (poiPorsche < 0 || expectedPorsche < 0 || poiDealer < 0 || expectedDealer < 0) return true
-  return (poiPorsche < poiDealer) === (expectedPorsche < expectedDealer)
+  if ((poiPorsche < poiDealer) === (expectedPorsche < expectedDealer)) return true
+  const placeTokens = listingPlaceTokens(expected)
+  return placeTokens.length > 0 && placeTokens.every((token) => poiHasToken(poi, token))
+}
+
+function listingDealerWordsMatch(poi, expected) {
+  const listingDealerTokens = DEALER_NAME_TOKENS.filter((token) => poiHasToken(expected, token))
+  if (!listingDealerTokens.length) return false
+  if (listingDealerTokens.includes('studio') && !poiHasToken(poi, 'studio')) return false
+  if (listingDealerTokens.includes('experience') && !poiHasToken(poi, 'experience')) return false
+  if (listingDealerTokens.some((token) => DEALER_CENTRE_TOKENS.includes(token))) {
+    return DEALER_CENTRE_TOKENS.some((token) => poiHasToken(poi, token))
+  }
+  return listingDealerTokens.some((token) => poiHasToken(poi, token))
 }
 
 function isGenericDealerWordHit(hit, businessName, city = '') {
@@ -309,7 +340,7 @@ export function garageHitMatchesBusiness(hit, businessName, city = '') {
   const dealerLike = DEALER_NAME_TOKENS.some((token) => poiHasToken(poi, token))
   if (!poiHasToken(poi, 'porsche') || !dealerLike) return false
   if (!distinctive.length) {
-    return listingDealerTokens.some((token) => poiHasToken(poi, token))
+    return listingDealerWordsMatch(poi, expected)
   }
   return distinctiveTokensMatch(hit, poi, distinctive)
 }
