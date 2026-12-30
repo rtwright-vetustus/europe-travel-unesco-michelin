@@ -103,15 +103,20 @@ test('URL state round-trips track filters and nearby search uses mapped points',
 test('track trip keys and server kinds stay Track, and tracks win map clicks in the tracks dataset', () => {
   assert.equal(trackPlaceKey('silverstone'), 'track:silverstone')
   assert.match(tripsHandler, /VALID_KINDS = new Set\(\[[^\]]*'Track'/)
-  assert.deepEqual(mapClickPriority('tracks'), ['tracks', 'sites', 'archaeology', 'parks', 'roads'])
+  assert.deepEqual(mapClickPriority('tracks'), ['tracks', 'sites', 'archaeology', 'parks', 'roads', 'gravel', 'garages'])
 })
 
 test('selected circuit labels appear on the destination label layer', () => {
   const silverstone = tracks.find((track) => track.id === 'silverstone')
-  const labels = selectedLabelCollection([], '', null, [], '', [], '', [], '', tracks, 'silverstone')
+  const labels = selectedLabelCollection([], '', null, [], '', [], '', [], '', [], '', [], '', tracks, 'silverstone')
   assert.equal(labels.features.length, 1)
   assert.equal(labels.features[0].properties.label, 'Silverstone')
   assert.equal(labels.features[0].properties.kind, 'track')
   assert.deepEqual(labels.features[0].geometry.coordinates, [silverstone.lon, silverstone.lat])
-  assert.equal(selectedLabelCollection([], '', null, [], '', [], '', [], '', tracks, '').features.length, 0)
+  assert.equal(selectedLabelCollection([], '', null, [], '', [], '', [], '', [], '', [], '', tracks, '').features.length, 0)
+})
+
+test('a country suggestion in the tracks dataset sets the track country filter', async () => {
+  const { countrySuggestionPatch } = await import('../src/data/filters.ts')
+  assert.deepEqual(countrySuggestionPatch('tracks', 'Italy'), { trackCountry: 'Italy', trackQ: '' })
 })

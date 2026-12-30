@@ -10,6 +10,7 @@ import {
 import { michelinApiPlugin } from './server/michelin-plugin.mjs'
 import { parksApiPlugin } from './server/parks-plugin.mjs'
 import { roadsApiPlugin } from './server/roads-plugin.mjs'
+import { gravelApiPlugin } from './server/gravel-plugin.mjs'
 import { personalApiPlugin } from './server/personal-plugin.mjs'
 
 async function collectPrecacheUrls(dir: string, baseDir = dir): Promise<string[]> {
@@ -114,6 +115,7 @@ export default defineConfig(({ mode }) => {
       michelinApiPlugin({ apiKey, env: serverEnv }),
       parksApiPlugin({ europeanaKey, env: serverEnv }),
       roadsApiPlugin({ env: serverEnv }),
+      gravelApiPlugin({ env: serverEnv }),
       personalApiPlugin({ env: serverEnv }),
     ],
   }

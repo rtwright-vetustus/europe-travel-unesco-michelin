@@ -3,16 +3,30 @@
  * Spreadsheet km stays on the record. Personal scores stay in private storage.
  */
 
+function coordOrNull(value) {
+  if (value == null || value === '') return null
+  const number = Number(value)
+  return Number.isFinite(number) ? number : null
+}
+
 function finitePoint(point) {
   if (!point || typeof point !== 'object') return null
-  const lat = Number(point.lat)
-  const lon = Number(point.lon)
-  if (!Number.isFinite(lat) || !Number.isFinite(lon)) return null
+  const lat = coordOrNull(point.lat)
+  const lon = coordOrNull(point.lon)
+  if (lat == null || lon == null) return null
   return {
     name: point.name == null || point.name === '' ? null : String(point.name),
     lat,
     lon,
   }
+}
+
+function namedAppPoint(point) {
+  if (!point || typeof point !== 'object') return null
+  const finite = finitePoint(point)
+  if (finite) return finite
+  const name = point.name == null || point.name === '' ? null : String(point.name)
+  return name ? { name, lat: null, lon: null } : null
 }
 
 function lineCoordinates(geometry) {
@@ -83,9 +97,9 @@ export function toAppRoad(record, geometry = null) {
     startName: text(record.startName),
     endName: text(record.endName),
     viaNames: Array.isArray(record.viaNames) ? record.viaNames.map((name) => text(name)).filter(Boolean) : [],
-    start: finitePoint(record.start),
-    end: finitePoint(record.end),
-    via: viaSource.map((point) => finitePoint(point)).filter(Boolean),
+    start: namedAppPoint(record.start),
+    end: namedAppPoint(record.end),
+    via: viaSource.map((point) => namedAppPoint(point)).filter(Boolean),
     routePoints,
     representative: representative ? { lat: representative.lat, lon: representative.lon } : null,
     miles: numberOrNull(record.miles),

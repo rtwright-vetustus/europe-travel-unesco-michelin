@@ -58,7 +58,7 @@ function looksLikeMotorsport(text) {
 }
 
 async function wikidataJson(url) {
-  const response = await fetchWithRetry(url, { headers: { 'User-Agent': WIKI_UA } })
+  const response = await fetchWithRetry(url, { headers: { 'User-Agent': WIKI_UA } }, 4, { retry403: true })
   const body = await response.json()
   await sleep(1100)
   return body
@@ -174,7 +174,7 @@ async function nominatimSearch(query, countryCodes) {
   if (countryCodes.length) {
     url.searchParams.set('countrycodes', countryCodes.map((code) => String(code).toLowerCase()).join(','))
   }
-  const response = await fetchWithRetry(url, { headers: { 'User-Agent': WIKI_UA } })
+  const response = await fetchWithRetry(url, { headers: { 'User-Agent': WIKI_UA } }, 4, { retry403: true })
   const hits = await response.json()
   await sleep(1100)
   return Array.isArray(hits) ? hits : []

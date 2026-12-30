@@ -12,6 +12,10 @@ export function archaeologyPlaceKey(id: string): string {
   return `arch:${id}`
 }
 
+export function garagePlaceKey(id: string): string {
+  return `garage:${id}`
+}
+
 export function trackPlaceKey(id: string): string {
   return `track:${id}`
 }

@@ -18,6 +18,13 @@ dist-ssr
 data/raw
 data/private
 data/packs
+# Gravel catalogues, publisher tracks, photos, and zip extracts stay out of git.
+**/European gravel routes.csv
+**/European gravel routes.xlsx
+**/European gravel routes enriched.xlsx
+**/gravel.zip
+**/img.js
+*.gpx
 
 # Editor directories and files
 .vscode/*

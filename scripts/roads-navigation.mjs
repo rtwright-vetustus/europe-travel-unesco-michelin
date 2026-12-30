@@ -8,6 +8,7 @@ export const MAPS_WAYPOINT_MAX = 9
 export const MAPS_MOBILE_WAYPOINT_MAX = 3
 
 function finiteCoord(lat, lon) {
+  if (lat == null || lon == null || lat === '' || lon === '') return null
   const nextLat = Number(lat)
   const nextLon = Number(lon)
   if (!Number.isFinite(nextLat) || !Number.isFinite(nextLon)) return null

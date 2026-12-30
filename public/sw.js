@@ -1,8 +1,9 @@
 /* Wright Travel Guide — Cold-Start Offline App Shell Service Worker
  *
  * Strict access separation:
- * - NEVER caches `/api/*` private endpoints (`/api/parks/*`, `/api/michelin/*`,
- *   `/api/auth/*`, `/api/trips/*`, `/api/routes/*`) in shared CacheStorage.
+ * - NEVER caches `/api/*` private endpoints (`/api/parks/*`, `/api/roads/*`,
+ *   `/api/gravel/*`, `/api/michelin/*`, `/api/auth/*`, `/api/trips/*`,
+ *   `/api/routes/*`) in shared CacheStorage.
  * - NEVER caches online-only proprietary satellite tiles or unpermitted third-party feeds.
  * - Precaches the app shell (HTML, JS/CSS bundles, self-hosted DM Sans & Fraunces fonts,
  *   icons, manifest, and rights-cleared public `/data/*` assets) for airplane-mode cold start.
@@ -51,6 +52,9 @@ function isPrivateOrForbiddenUrl(url, origin) {
       return true
     }
     if (/roads(\.[^/]+)?\.(json|geojson)$/i.test(url.pathname) || /roads-report\.json$/i.test(url.pathname) || /\/roads\//i.test(url.pathname)) {
+      return true
+    }
+    if (/gravel(\.[^/]+)?\.(json|geojson)$/i.test(url.pathname) || /gravel-report\.json$/i.test(url.pathname) || /\/gravel\//i.test(url.pathname) || /(^|\/)img\.js$/i.test(url.pathname) || /\.gpx$/i.test(url.pathname) || /\.zip$/i.test(url.pathname)) {
       return true
     }
     if (/michelin|wdpa|wdpca|protected[-_]?planet/i.test(url.pathname)) return true

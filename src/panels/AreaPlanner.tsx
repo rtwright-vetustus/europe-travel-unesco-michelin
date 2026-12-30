@@ -13,6 +13,8 @@ import {
   type Stop,
 } from '../data/area'
 import { ARCHAEOLOGY_ERA_LABELS, type ArchaeologySite } from '../data/archaeologyTypes'
+import type { Garage } from '../data/garageTypes'
+import { garagePlaceKey } from '../data/placeKeys'
 import { findLocal, findLocalFeatures, liveGuides } from '../data/areaGuide'
 import {
   getPreferredRoutingPoint,
@@ -22,6 +24,7 @@ import {
 import type { Site } from '../data/types'
 import type { Park } from '../data/loadParks'
 import { roadTripHref, roadTripMapsUrl } from '../data/roadMatch'
+import type { GravelRoute } from '../data/gravelTypes'
 import type { Road, RoadNavigation } from '../data/roadTypes'
 import type { Track } from '../data/trackTypes'
 import {
@@ -48,7 +51,9 @@ type Props = {
   matches: (Site & { distance: number })[]
   parks: (Park & { distance: number })[]
   archaeology: (ArchaeologySite & { distance: number })[]
+  garages: (Garage & { distance: number })[]
   roads: (Road & { distance: number })[]
+  gravel: (GravelRoute & { distance: number })[]
   tracks?: (Track & { distance: number })[]
   tripRoads?: readonly Road[]
   navigation?: readonly RoadNavigation[]
@@ -57,7 +62,9 @@ type Props = {
   parkStatus: string
   siteStatus: string
   archaeologyStatus: string
+  garageStatus: string
   roadStatus: string
+  gravelStatus: string
   trackStatus?: string
   online?: boolean
   offlinePacks?: readonly PublicRegionPack[]
@@ -74,7 +81,9 @@ type Props = {
   onSite: (id: string) => void
   onPark: (id: string) => void
   onArchaeology: (id: string) => void
+  onGarage: (id: string) => void
   onRoad: (id: string) => void
+  onGravel: (id: string) => void
   onTrack?: (id: string) => void
   travelState: PersonalTravelState
   onCommit: (
@@ -136,7 +145,7 @@ function ChooseArea({ sites, onArea, onPick, siteStatus, active: visible }: Prop
 
   return <div className="planner-body">
     <h2>Where are you headed?</h2>
-    <p className="meta">Choose a base to find UNESCO sites, archaeological sites, parks, driving roads, race circuits, restaurants, accommodations, and tourism nearby.</p>
+    <p className="meta">Choose a base to find UNESCO sites, archaeological sites, parks, driving roads, garages, gravel routes, race circuits, restaurants, accommodations, and tourism nearby.</p>
     <div className="base-actions">
       <button className="primary" onClick={() => { setLocation(''); onPick() }}><Icon name="pin" size={17} />Pick on map</button>
       <button onClick={locate} disabled={location === 'Finding your location…'}><Icon name="target" size={17} />Near me</button>
@@ -235,6 +244,8 @@ const sections = [
   ['Archaeology', 'archaeology'],
   ['Parks', 'park'],
   ['Roads', 'road'],
+  ['Garages', 'car'],
+  ['Gravel', 'route'],
   ['Tracks', 'track'],
   ['Access', 'pin'],
   ['Restaurants', 'food'],
@@ -244,12 +255,8 @@ const sections = [
 
 
 function roadTripPoint(road: Road) {
-  return road.representative
-    ?? road.start
-    ?? road.end
-    ?? road.via?.[0]
-    ?? road.routePoints?.[0]
-    ?? undefined
+  const candidates = [road.representative, road.start, road.end, ...(road.via ?? []), ...(road.routePoints ?? [])]
+  return candidates.find((point) => point && Number.isFinite(point.lat) && Number.isFinite(point.lon)) ?? undefined
 }
 
 function roadTripStop(
@@ -269,7 +276,9 @@ function roadTripStop(
     name: road.name,
     kind: 'Road',
     url: roadTripMapsUrl(road, { mobile, navigation: served }) || '',
-    ...(point ? { point: { lat: point.lat, lon: point.lon } } : {}),
+    ...(point && Number.isFinite(point.lat) && Number.isFinite(point.lon)
+      ? { point: { lat: point.lat as number, lon: point.lon as number } }
+      : {}),
   }
 }
 
@@ -292,7 +301,9 @@ function Overview({
   matches,
   parks,
   archaeology,
+  garages,
   roads,
+  gravel,
   tracks = [],
   navigation = [],
   mobile = false,
@@ -300,7 +311,9 @@ function Overview({
   parkStatus,
   siteStatus,
   archaeologyStatus,
+  garageStatus,
   roadStatus,
+  gravelStatus,
   trackStatus = '',
   online = true,
   offlinePacks = [],
@@ -315,7 +328,9 @@ function Overview({
   onSite,
   onPark,
   onArchaeology,
+  onGarage,
   onRoad,
+  onGravel,
   onTrack,
   onGuidePins,
   trip,
@@ -416,6 +431,8 @@ function Overview({
     archaeologyStatus ? '—' : archaeology.length,
     parkStatus ? '—' : parks.length,
     roadStatus ? '—' : roads.length,
+    garageStatus ? '—' : garages.length,
+    gravelStatus ? '—' : gravel.length,
     trackStatus ? '—' : tracks.length,
     nearbyAccess.length || (liveAccess ? 0 : '—'),
     ...['Restaurant', 'Hotel', 'Tourism'].map((type) => {
@@ -699,6 +716,33 @@ function Overview({
         </div>
       })}
     </>}
+    {tab === 'Garages' && <>
+      <h3>Garages</h3>
+      <p className="meta" role="status">{garageStatus || (garages.length
+        ? `${garages.length} ${garages.length === 1 ? 'garage' : 'garages'} within ${area.km} km, ordered by straight-line distance.`
+        : 'No mapped garages within this radius. Try a larger radius or a different base.')}</p>
+      {garages.map((garage) => (
+        <div className="stop-row" key={garage.id}>
+          <button className="stop-copy" onClick={() => onGarage(garage.id)}>
+            <span>{garage.name}
+              <small>{formatKm(garage.distance)} · {garage.city}, {garage.country} · {garage.kind === 'official' ? 'Official' : 'Independent'}</small>
+            </span>
+          </button>
+          <Save
+            trip={trip}
+            stop={{
+              key: garagePlaceKey(garage.id),
+              name: garage.name,
+              kind: 'Garage',
+              url: garage.website || '',
+              city: garage.city,
+              point: garage.lat != null && garage.lon != null ? { lat: garage.lat, lon: garage.lon } : undefined,
+              locationPrecision: garage.coordinatePrecision,
+            }}
+          />
+        </div>
+      ))}
+    </>}
     {tab === 'Roads' && <>
       <h3>Driving roads</h3>
       <p className="meta" role="status">{roadStatus || (roads.length
@@ -711,6 +755,19 @@ function Overview({
             <span>{road.name}<small>{formatKm(road.distance)} · {road.country}{road.region && ` · ${road.region}`}{road.score != null && ` · Opinion score ${road.score}`}</small></span>
           </button>
           <Save trip={trip} stop={stop} />
+        </div>
+      })}
+    </>}
+    {tab === 'Gravel' && <>
+      <h3>Gravel routes</h3>
+      <p className="meta" role="status">{gravelStatus || (gravel.length
+        ? `${gravel.length} gravel ${gravel.length === 1 ? 'route' : 'routes'} within ${area.km} km. Distances are to the nearest start, finish, or marker. Not for navigation.`
+        : 'No mapped gravel routes within this radius. Coverage is limited to Europe. Unmapped routes stay out of this list.')}</p>
+      {gravel.map((route) => {
+        return <div className="stop-row" key={route.id}>
+          <button className="stop-copy" onClick={() => onGravel(route.id)}>
+            <span>{route.name}<small>{formatKm(route.distance)} · {route.country}{route.region ? ` · ${route.region}` : ''}{route.score != null ? ` · Opinion score ${route.score}` : ''}</small></span>
+          </button>
         </div>
       })}
     </>}
@@ -791,7 +848,7 @@ export function AreaPlanner(props: Props) {
               url: added.url,
               city: added.city,
               point: added.point,
-              locationPrecision: added.point ? 'confirmed' : 'city-only',
+              locationPrecision: added.locationPrecision ?? (added.point ? 'confirmed' : 'city-only'),
             })
           }
           const active = current.trips.find((item) => item.id === current.activeTripId) ?? current.trips[0]

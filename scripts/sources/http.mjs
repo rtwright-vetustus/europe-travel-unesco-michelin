@@ -30,14 +30,15 @@ export async function fileExists(path) {
   }
 }
 
-export async function fetchWithRetry(url, options = {}, retries = 4) {
+export async function fetchWithRetry(url, options = {}, retries = 4, { retry403 = false } = {}) {
   let lastError
   for (let attempt = 0; attempt <= retries; attempt += 1) {
     try {
       const response = await fetch(url, options)
-      if (response.status === 429 || response.status === 403 || response.status === 629 || response.status >= 500) {
-        const retryAfter = Number(response.headers.get('retry-after'))
-        const waitMs = Number.isFinite(retryAfter) ? retryAfter * 1000 : 1000 * (attempt + 1)
+      if (response.status === 429 || response.status === 629 || (retry403 && response.status === 403) || response.status >= 500) {
+        const retryAfterHeader = response.headers.get('retry-after')
+        const retryAfter = retryAfterHeader == null || retryAfterHeader === '' ? Number.NaN : Number(retryAfterHeader)
+        const waitMs = Number.isFinite(retryAfter) && retryAfter > 0 ? retryAfter * 1000 : 2000 * (attempt + 1)
         await sleep(waitMs)
         lastError = new Error(`HTTP ${response.status} for ${url}`)
         continue

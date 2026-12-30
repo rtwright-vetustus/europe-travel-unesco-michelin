@@ -6,6 +6,7 @@ import {
 } from './archaeologyTypes.ts'
 import { componentsForView, statesForView } from './geography.ts'
 import type { Park } from './loadParks.ts'
+import { parseGarageKind } from './garageFilters.ts'
 import { parseRoadSeason } from './roadFilters.ts'
 import type { Dataset, Filters, MapView, Site } from './types.ts'
 
@@ -34,6 +35,14 @@ export const DEFAULT_FILTERS: Filters = {
   roadRegion: '',
   roadSeason: 'all',
   roadEvidence: '',
+  garage: '',
+  garageQ: '',
+  garageCountry: '',
+  garageKind: 'all',
+  gravel: '',
+  gravelQ: '',
+  gravelCountry: '',
+  gravelBand: '',
   track: '',
   trackQ: '',
   trackCountry: '',
@@ -42,6 +51,8 @@ export const DEFAULT_FILTERS: Filters = {
   parkLayer: true,
   archLayer: false,
   roadLayer: false,
+  garageLayer: false,
+  gravelLayer: false,
   trackLayer: false,
 }
 
@@ -76,10 +87,14 @@ export function filtersFromSearch(search: string): Filters {
       ? 'archaeology'
       : rawDataset === 'tracks'
         ? 'tracks'
+      : rawDataset === 'garages'
+        ? 'garages'
         : rawDataset === 'parks' && view !== 'north-america'
           ? 'parks'
           : rawDataset === 'roads' && view !== 'north-america'
             ? 'roads'
+            : rawDataset === 'gravel' && view !== 'north-america'
+              ? 'gravel'
             : 'sites'
   return {
     q: params.get('q') ?? '',
@@ -106,6 +121,14 @@ export function filtersFromSearch(search: string): Filters {
     roadRegion: params.get('roadRegion') ?? '',
     roadSeason: parseRoadSeason(params.get('roadSeason')),
     roadEvidence: params.get('roadEvidence') ?? '',
+    garage: params.get('garage') ?? '',
+    garageQ: params.get('garageQ') ?? '',
+    garageCountry: params.get('garageCountry') ?? '',
+    garageKind: parseGarageKind(params.get('garageKind')),
+    gravel: view === 'north-america' ? '' : params.get('gravel') ?? '',
+    gravelQ: params.get('gravelQ') ?? '',
+    gravelCountry: params.get('gravelCountry') ?? '',
+    gravelBand: params.get('gravelBand') ?? '',
     track: params.get('track') ?? '',
     trackQ: params.get('trackQ') ?? '',
     trackCountry: params.get('trackCountry') ?? '',
@@ -116,6 +139,12 @@ export function filtersFromSearch(search: string): Filters {
     roadLayer:
       params.get('roadLayer') === '1' ||
       (dataset === 'roads' && params.get('roadLayer') !== '0'),
+    garageLayer:
+      params.get('garageLayer') === '1' ||
+      (dataset === 'garages' && params.get('garageLayer') !== '0'),
+    gravelLayer:
+      params.get('gravelLayer') === '1' ||
+      (dataset === 'gravel' && params.get('gravelLayer') !== '0'),
     trackLayer:
       params.get('trackLayer') === '1' ||
       (dataset === 'tracks' && params.get('trackLayer') !== '0'),
@@ -148,6 +177,14 @@ export function searchFromFilters(filters: Filters): string {
   if (filters.roadRegion) params.set('roadRegion', filters.roadRegion)
   if (filters.roadSeason !== 'all') params.set('roadSeason', filters.roadSeason)
   if (filters.roadEvidence) params.set('roadEvidence', filters.roadEvidence)
+  if (filters.garage) params.set('garage', filters.garage)
+  if (filters.garageQ) params.set('garageQ', filters.garageQ)
+  if (filters.garageCountry) params.set('garageCountry', filters.garageCountry)
+  if (filters.garageKind !== 'all') params.set('garageKind', filters.garageKind)
+  if (filters.gravel) params.set('gravel', filters.gravel)
+  if (filters.gravelQ) params.set('gravelQ', filters.gravelQ)
+  if (filters.gravelCountry) params.set('gravelCountry', filters.gravelCountry)
+  if (filters.gravelBand) params.set('gravelBand', filters.gravelBand)
   if (filters.track) params.set('track', filters.track)
   if (filters.trackQ) params.set('trackQ', filters.trackQ)
   if (filters.trackCountry) params.set('trackCountry', filters.trackCountry)
@@ -159,6 +196,16 @@ export function searchFromFilters(filters: Filters): string {
     if (!filters.roadLayer) params.set('roadLayer', '0')
   } else if (filters.roadLayer) {
     params.set('roadLayer', '1')
+  }
+  if (filters.dataset === 'garages') {
+    if (!filters.garageLayer) params.set('garageLayer', '0')
+  } else if (filters.garageLayer) {
+    params.set('garageLayer', '1')
+  }
+  if (filters.dataset === 'gravel') {
+    if (!filters.gravelLayer) params.set('gravelLayer', '0')
+  } else if (filters.gravelLayer) {
+    params.set('gravelLayer', '1')
   }
   if (filters.dataset === 'tracks') {
     if (!filters.trackLayer) params.set('trackLayer', '0')
@@ -292,13 +339,34 @@ export function roadsVisible(filters: Filters) {
   return filters.view !== 'north-america' && filters.roadLayer
 }
 
+export function garagesVisible(filters: Filters) {
+  return filters.garageLayer
+}
+
+export function gravelVisible(filters: Filters) {
+  return filters.view !== 'north-america' && filters.gravelLayer
+}
+
 export function tracksVisible(filters: Filters) {
   return filters.trackLayer
 }
 
 export function activeDataset(filters: Filters): Dataset {
-  if (filters.view === 'north-america' && (filters.dataset === 'parks' || filters.dataset === 'roads')) {
+  if (
+    filters.view === 'north-america' &&
+    (filters.dataset === 'parks' || filters.dataset === 'roads' || filters.dataset === 'gravel')
+  ) {
     return 'sites'
   }
   return filters.dataset
+}
+
+export function countrySuggestionPatch(dataset: Dataset, country: string): Partial<Filters> {
+  if (dataset === 'parks') return { parkCountry: country, parkQ: '' }
+  if (dataset === 'archaeology') return { archCountry: country, archQ: '' }
+  if (dataset === 'roads') return { roadCountry: country, roadQ: '' }
+  if (dataset === 'gravel') return { gravelCountry: country, gravelQ: '' }
+  if (dataset === 'tracks') return { trackCountry: country, trackQ: '' }
+  if (dataset === 'garages') return { garageCountry: country, garageQ: '' }
+  return { country, q: '' }
 }

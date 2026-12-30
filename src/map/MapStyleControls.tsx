@@ -19,6 +19,13 @@ type Props = {
   roadLayer: boolean
   onToggleRoadLayer: () => void
   roadsUnavailable: boolean
+  garageLayer: boolean
+  onToggleGarageLayer: () => void
+  garagesUnavailable: boolean
+  showGravelToggle: boolean
+  gravelLayer: boolean
+  onToggleGravelLayer: () => void
+  gravelUnavailable: boolean
   trackLayer: boolean
   onToggleTrackLayer: () => void
   tracksUnavailable: boolean
@@ -49,6 +56,13 @@ export function MapStyleControls({
   roadLayer,
   onToggleRoadLayer,
   roadsUnavailable,
+  garageLayer,
+  onToggleGarageLayer,
+  garagesUnavailable,
+  showGravelToggle,
+  gravelLayer,
+  onToggleGravelLayer,
+  gravelUnavailable,
   trackLayer,
   onToggleTrackLayer,
   tracksUnavailable,
@@ -126,6 +140,20 @@ export function MapStyleControls({
           )}
           {showRoadToggle && roadsUnavailable ? (
             <p className="meta">Road data unavailable</p>
+          ) : null}
+          <button type="button" className="layer-toggle" aria-pressed={garageLayer} onClick={onToggleGarageLayer}>
+            <Icon name="car" />Garages
+          </button>
+          {garagesUnavailable ? (
+            <p className="meta">Garage data unavailable</p>
+          ) : null}
+          {showGravelToggle && (
+            <button type="button" className="layer-toggle" aria-pressed={gravelLayer} onClick={onToggleGravelLayer}>
+              <Icon name="route" />Gravel routes
+            </button>
+          )}
+          {showGravelToggle && gravelUnavailable ? (
+            <p className="meta">Gravel data unavailable</p>
           ) : null}
           <button type="button" className="layer-toggle" aria-pressed={trackLayer} onClick={onToggleTrackLayer}>
             <Icon name="track" />Race circuits
