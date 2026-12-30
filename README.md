@@ -1,6 +1,6 @@
 # Wright Travel Guide
 
-Wright Travel Guide maps UNESCO World Heritage sites in Europe and North America, with live MICHELIN Guide lookups served through `/api/michelin/*` and optional private national park and driving-roads features kept behind a server-side API boundary.
+Wright Travel Guide maps UNESCO World Heritage sites in Europe and North America, with live MICHELIN Guide lookups served through `/api/michelin/*` and optional private national park, driving-roads, and European gravel-route features kept behind a server-side API boundary.
 
 ## Public vs private data boundary
 
@@ -11,11 +11,14 @@ Only cleared public atlas data is stored in `public/data/` and emitted into `dis
 - `public/data/sites.core.json`, `public/data/sites.geojson`, `public/data/components.geojson`, `public/data/ingest-report.json` — World Heritage site metadata and locator coordinates.
 - `public/data/sites.enrichment.json` — Wikipedia extracts (CC BY-SA 4.0), Wikimedia Commons photo metadata filtered to open, reusable licences (Public Domain, CC0, CC BY, CC BY-SA, FAL, GFDL) with author, licence, and source file URLs, plus Wikidata era/culture/tier and Pleiades gazetteer enrichment.
 - `public/data/archaeology.core.json`, `public/data/archaeology-report.json` — Prehistoric, Classical Greek, Roman, and other archaeological sites in Europe and North America from Wikidata (CC0), Pleiades (CC BY 3.0), OpenStreetMap (ODbL), and Wikipedia (CC BY-SA 4.0).
+- `public/data/garages.core.json` — Independent directory of official Porsche centres and independent specialists. Coordinates come from OpenStreetMap via Nominatim, or Photon when Nominatim is unavailable. The listing is not affiliated with Porsche AG and is not a complete dealer list.
+- `public/data/tracks.core.json`, `public/data/tracks.geojson`, `public/data/tracks-report.json` — 58 worldwide race circuits. Names, towns, lap lengths, and official websites are an independent public list. Coordinates come from Wikidata (CC0) and OpenStreetMap (ODbL). This atlas is not affiliated with Porsche AG.
 
 ### Restricted / private data (excluded from `public/`, `dist/`, git, and offline packs)
 The following sources are never committed to git, never written to `public/`, never copied into `dist/`, and must be excluded from any downloadable offline packs:
 - **Protected Planet / WDPCA park records and geometry** (`parks/core.json`, `parks/polygons.geojson`, `parks/points.geojson`, `parks/report.json`): written only to private storage (`data/private/` locally or Vercel Blob/KV), never to `public/data/`. Protected Planet terms prohibit non-commercial redistribution, sub-licensing, and offering WDPCA records as downloads.
 - **Personal driving-roads ranking** (`roads.core.json`, `roads.geojson`, `roads.points.geojson`, `roads-report.json`, `roads.notes.json`; served as `roads/core.json`, `roads/lines.geojson`, `roads/points.geojson`, `roads/report.json`, `roads/notes.json`): written only to private storage and served through `/api/roads/*`. Personal scores, GT3 notes, the ranking, and the source workbook stay out of git, `public/data`, and a public `dist/`. Missing road files leave an empty roads dataset and a non-blocking notice; sites, parks, and archaeology still load. Scores in the ranking are a personal opinion.
+- **Personal European gravel ranking** (`gravel/core.json`, `gravel/lines.geojson`, `gravel/points.geojson`, `gravel/report.json`): written only to private storage and served through `/api/gravel/*`. Opinion scores, ranking, climate tables, simplified publisher tracks, GPX, `img.js`, and the source CSV/xlsx stay out of git, `public/data`, `dist/`, and offline packs. Members-only ranks 1, 6, 32, and 34 keep the catalogue row and publisher link only. Missing gravel files leave an empty gravel dataset and a private-access notice; the rest of the atlas still loads. Display lines are simplified and are not for navigation.
 - **MICHELIN Guide caches** (`michelin/<siteId>.json`): stored only in private storage, never written to `public/` or `dist/`, and never packed for offline download. The public atlas reads live Guide restaurants, accommodations, and tourism through `/api/michelin/*`. Each listing links to the official Guide, Tablet, or travel-guide page.
 - **Europeana park picture lookups** (`/api/parks/europeana`) and **park trail/outline caches** (`parks/osm-outlines.geojson`, `osm/trails/<parkId>.json`): served only through `/api/parks/*` using server-side keys and private storage.
 - **Unlicensed or non-commercial/no-derivatives photos**: rejected during ingestion (`scripts/sources/commons.mjs` and `scripts/sources/europeana.mjs`).
@@ -24,8 +27,8 @@ A Vite build safeguard (`public-boundary-guard` in `vite.config.ts`) fails the b
 
 ### API behaviour
 - `/api/michelin/*` is a public live lookup route. It returns `Cache-Control: private, no-store, max-age=0` and `X-Robots-Tag: noindex, nofollow`. It needs hosted private storage for Guide caches, and `ANAKIN_API_KEY` when a cache miss requires a live Anakin lookup.
-- All `/api/parks/*` and `/api/roads/*` routes return `Cache-Control: private, no-store, max-age=0` and `X-Robots-Tag: noindex, nofollow`.
-- On hosted deployments (Vercel) and in `vite preview`, private park and road routes **fail closed**:
+- All `/api/parks/*`, `/api/roads/*`, and `/api/gravel/*` routes return `Cache-Control: private, no-store, max-age=0` and `X-Robots-Tag: noindex, nofollow`.
+- On hosted deployments (Vercel) and in `vite preview`, private park, road, and gravel routes **fail closed**:
   - HTTP `503` when private authentication (`PRIVATE_API_TOKEN` or `PRIVATE_SESSION_SECRET`) or hosted private storage is not configured.
   - HTTP `401` when authentication is configured and the request does not provide a valid bearer token (`Authorization: Bearer ...` / `x-private-access-token`) or signed `wtg_session` cookie.
 - In local `vite dev`, loopback requests (`127.0.0.1` / `localhost` without forwarding headers) are permitted when no auth secret is set unless `PUBLIC_BOUNDARY_STRICT=1` is enabled.
@@ -35,18 +38,25 @@ A Vite build safeguard (`public-boundary-guard` in `vite.config.ts`) fails the b
 1. Install dependencies with `npm install`.
 2. Build or refresh the public World Heritage data with `npm run ingest` (or `npm run ingest -- --refresh`).
 3. Build or refresh the archaeological sites dataset and UNESCO period/Pleiades/tier enrichment with `npm run ingest:archaeology` (no API keys required; caches raw downloads under `data/raw/`).
-4. Start the public atlas locally with `npm run dev`.
-5. Optional local features:
+4. Build or refresh the public garage directory with `npm run ingest:garages` (Nominatim, with Photon fallback, 1 request/second, cache under gitignored `data/raw/garages/`).
+5. Build or refresh the public race-circuit dataset with `npm run ingest:tracks` (or `npm run ingest:tracks -- --refresh`). The script reads `scripts/tracks-seed.json`, geocodes circuit points from Wikidata, and uses Nominatim only as a fallback. Cache lookups under `data/raw/tracks/`. Do not call those services from the running app.
+6. Start the public atlas locally with `npm run dev`.
+7. Optional local features:
    - Copy `.env.example` to `.env`.
    - Set `ANAKIN_API_KEY` in `.env` for live MICHELIN Guide lookups.
    - Set `PROTECTED_PLANET_TOKEN` and `EUROPEANA_API_KEY` for private park features.
    - Ingest European national parks into private storage (`data/private/`) with `npm run ingest:parks` (or `npm run ingest:parks -- --refresh`).
-6. Optional private driving-roads ingest:
+8. Optional private driving-roads ingest:
    - Copy `Europe top 100 driving roads.xlsx` to gitignored `data/raw/roads/`. The Windows source path is `C:\Users\rtwri\OneDrive - Vetustus\Documents\Travel\Europe top 100 driving roads.xlsx`. Do not commit the xlsx.
    - Run `npm run ingest:roads` (or `npm run ingest:roads -- --refresh`). The script reads workbook values, not formulas, geocodes `place, region, country` with Nominatim, and routes with via points on the public OSRM demo. After the 113 ranked workbook roads, ingest appends unranked extras from `scripts/roads-extras.json`.
    - Keep one thread, an identifying User-Agent, and at most 1 request/second to Nominatim and OSRM. Cache every lookup under `data/raw/roads/`. Do not call those public services from the running app.
    - Review `data/private/roads/report.json` for failed geocodes, failed routes, and km mismatches (absolute difference over 15 km or relative difference over 20%). Flagged roads stay in the list. A confident line is drawn only after the mismatch is resolved. Spreadsheet km is not replaced with the OSRM length.
    - Ingest also writes private `data/private/roads/navigation.json`. Rebuild that file from existing ingest output with `npm run build:roads-navigation`. The app serves Maps URLs and GPX downloads through `/api/roads/navigation` and `/api/roads/gpx`.
+9. Optional private European gravel ingest:
+   - Copy `European gravel routes.csv` and `Route site/data.js` into gitignored `data/raw/gravel/`. The Windows source folder is `C:\Users\rtwri\OneDrive - Vetustus\Documents\Travel\Gravel routes`. Do not commit the CSV, xlsx, `data.js`, `img.js`, `gravel.zip`, or GPX files.
+   - Run `npm run ingest:gravel` (or `npm run ingest:gravel -- --refresh`). The script treats the CSV as the catalogue source of truth, joins `data.js` on rank, converts `[lat, lon]` lines to GeoJSON `[lon, lat]`, simplifies display lines, and keeps a short elevation profile for detail.
+   - Unmapped starts are geocoded as `start, region, country` with Nominatim, then Photon (`https://photon.komoot.io/api/`) if Nominatim is blocked or unavailable. Keep one thread, the existing User-Agent, and at most 1 request/second. Cache lookups under `data/raw/gravel/`. Do not cache a Nominatim block as a miss. Do not call Nominatim or Photon from the running app. If a geocode fails, the list row stays and the marker is omitted.
+   - Review `data/private/gravel/report.json` for geocode failures, join mismatches, and the zip GPX check. The zip is a private check only. The app does not offer gravel GPX download or bicycle routing.
 
 ## Archaeological sites and tiering
 
@@ -65,7 +75,7 @@ To enable live MICHELIN Guide lookups and private park routes on Vercel, configu
 
 | Variable | Scope | Purpose |
 | --- | --- | --- |
-| `PRIVATE_API_TOKEN` | Server only | Bearer / `x-private-access-token` secret for `/api/parks/*` and `/api/roads/*`. |
+| `PRIVATE_API_TOKEN` | Server only | Bearer / `x-private-access-token` secret for `/api/parks/*`, `/api/roads/*`, and `/api/gravel/*`. |
 | `PRIVATE_SESSION_SECRET` | Server only | HMAC-SHA256 signing secret for `HttpOnly` `wtg_session` cookies. |
 | `PRIVATE_STORAGE_DRIVER` | Server only | `auto` (default), `vercel-blob`, `vercel-kv`, or `fs` (dev only). |
 | `BLOB_READ_WRITE_TOKEN` | Server only | Vercel Blob token (private blobs) when using `vercel-blob`. |
@@ -93,3 +103,4 @@ To enable live MICHELIN Guide lookups and private park routes on Vercel, configu
 - **MICHELIN Guide via Anakin** *(live `/api/michelin/*` lookups — caches excluded from public builds and offline packs)*: Restaurants, accommodations, and tourism listings link to `https://guide.michelin.com`, the official Tablet hotel page, or the city travel-guide page.
 - **Europeana** *(private API route)*: Metadata is CC0; images are filtered to `reusability=open` (Public Domain, CC0, CC BY, CC BY-SA) excluding `previewNoDistribute`, with provider, rights URL, and Europeana record link displayed.
 - **Personal driving-roads ranking** *(private only — excluded from public builds and offline packs)*: Opinion scores, season flags, and trip notes from a local workbook. Place names are resolved with [Nominatim](https://nominatim.org/) and driving lines with the public [OSRM](https://project-osrm.org/) demo during ingest only. The running app does not call those services. Keep one thread, an identifying User-Agent, and at most 1 request per second. Map data © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright); see [openstreetmap.org/fixthemap](https://www.openstreetmap.org/fixthemap).
+- **Personal European gravel ranking** *(private only — excluded from public builds and offline packs)*: Opinion scores and catalogue notes from a local CSV. Publisher tracks and photos belong to the route publishers. The atlas does not copy photos or GPX files. Unmapped starts are resolved with [Nominatim](https://nominatim.org/) during ingest only. Display lines are simplified and are not for navigation.

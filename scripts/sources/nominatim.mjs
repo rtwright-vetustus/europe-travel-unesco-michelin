@@ -66,6 +66,35 @@ export async function reverseGeocode({ lat, lon, cacheDir, store = null, languag
   return place
 }
 
+export function isNominatimBlockError(error) {
+  const message = error instanceof Error ? error.message : String(error || '')
+  return /HTTP 429|HTTP 629|non-JSON|blocked/i.test(message)
+}
+
+export async function readNominatimSearchHits(response) {
+  const contentType = String(response?.headers?.get?.('content-type') || '')
+  const raw = await response.text()
+  const trimmed = raw.trim()
+  if (
+    response.status === 429 ||
+    response.status === 629 ||
+    /html/i.test(contentType) ||
+    trimmed.startsWith('<')
+  ) {
+    throw new Error(`Nominatim search blocked with HTTP ${response.status}`)
+  }
+  try {
+    const hits = JSON.parse(raw)
+    if (!Array.isArray(hits)) {
+      throw new Error('Nominatim search returned non-JSON')
+    }
+    return hits
+  } catch (error) {
+    if (isNominatimBlockError(error)) throw error
+    throw new Error('Nominatim search returned non-JSON')
+  }
+}
+
 function searchCacheKey(query, countryCodes) {
   const codes = [...countryCodes].map((code) => String(code).toLowerCase()).sort().join(',')
   return `${query.trim().toLowerCase()}|${codes}`
@@ -133,6 +162,7 @@ export async function searchPlace({
   limit = 8,
   region = '',
   preferCountryCode = '',
+  waitOnRateLimit = false,
 }) {
   const trimmed = String(query || '').trim()
   if (!trimmed) {
@@ -164,6 +194,7 @@ export async function searchPlace({
       response = await fetch(url, { headers: { 'User-Agent': WIKI_UA } })
       if (response.status === 429 || response.status === 629) {
         lastError = new Error(`HTTP ${response.status} for ${url}`)
+        if (!waitOnRateLimit) throw lastError
         const waitMs = 60000 * (attempt + 1)
         console.warn(`Nominatim HTTP ${response.status}; waiting ${waitMs / 1000}s before retry.`)
         await sleep(waitMs)
@@ -182,6 +213,7 @@ export async function searchPlace({
       break
     } catch (error) {
       lastError = error
+      if (isNominatimBlockError(error)) throw error
       response = null
       await sleep(1500 * (attempt + 1))
     }
@@ -189,7 +221,14 @@ export async function searchPlace({
   if (!response || !response.ok) {
     throw lastError || new Error('Nominatim search failed')
   }
-  const hits = await response.json()
+  let hits
+  try {
+    hits = await readNominatimSearchHits(response)
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error || '')
+    if (/blocked|HTTP 429|HTTP 629/i.test(message)) throw error
+    hits = []
+  }
   await sleep(1100)
   const picked = pickNominatimHit(hits, { countryCodes, countryNames, region, preferCountryCode })
   if (!picked) {

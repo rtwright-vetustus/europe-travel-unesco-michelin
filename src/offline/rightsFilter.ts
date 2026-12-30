@@ -65,6 +65,15 @@ const RESTRICTED_URL_PATTERNS = [
   /maptiler\.com/i,
   /virtualearth\.net/i,
   /data\/(private|raw)/i,
+  /roads(\.[^/]+)?\.(json|geojson)$/i,
+  /roads-report\.json$/i,
+  /\/roads\//i,
+  /gravel(\.[^/]+)?\.(json|geojson)$/i,
+  /gravel-report\.json$/i,
+  /\/gravel\//i,
+  /(^|\/)img\.js$/i,
+  /\.gpx$/i,
+  /\.zip$/i,
 ]
 
 /**

@@ -2,10 +2,13 @@ import type { GeoJSONSource, Map as MapLibreMap } from 'maplibre-gl'
 import { anchorComponent, circle, type Area } from '../data/area.ts'
 import { filterVisibleArchaeologyForZoom } from '../data/archaeologyFilters.ts'
 import type { ArchaeologySite } from '../data/archaeologyTypes.ts'
+import type { Garage } from '../data/garageTypes.ts'
 import { localFeaturesToGeoJSON, type LocalFeature } from '../data/localFeatures.ts'
 import type { FeatureCollection, Park } from '../data/loadParks'
+import type { GravelFeatureCollection, GravelRoute } from '../data/gravelTypes'
 import type { Road, RoadFeatureCollection } from '../data/roadTypes'
 import { siteFamilyMarked } from '../data/placeKeys.ts'
+import type { Track } from '../data/trackTypes'
 import type { Site } from '../data/types'
 import type { VerifiedPropertyGeometry } from './framing'
 import {
@@ -13,8 +16,11 @@ import {
   CATEGORY_COLOR,
   CLUSTER_COLOR,
   DANGER_COLOR,
+  GARAGE_COLOR,
   PARK_COLOR,
   ROAD_COLOR,
+  GRAVEL_COLOR,
+  TRACK_COLOR,
   SELECTED_ACCENT_COLOR,
   classifySiteSymbol,
   symbolIconId,
@@ -56,6 +62,9 @@ export const PARK_AREA_HIT_LAYERS = [
 ] as const
 export const ARCHAEOLOGY_HIT_LAYERS = ['archaeology-points', 'archaeology-clusters'] as const
 export const ROAD_HIT_LAYERS = ['road-points', 'road-lines-hit', 'road-lines', 'road-lines-selected'] as const
+export const GARAGE_HIT_LAYERS = ['garage-points'] as const
+export const GRAVEL_HIT_LAYERS = ['gravel-points', 'gravel-lines-hit', 'gravel-lines', 'gravel-lines-selected'] as const
+export const TRACK_HIT_LAYERS = ['track-points'] as const
 
 export const INTERACTIVE_LAYERS = [
   ...SITE_HIT_LAYERS,
@@ -63,13 +72,18 @@ export const INTERACTIVE_LAYERS = [
   ...PARK_AREA_HIT_LAYERS,
   ...ARCHAEOLOGY_HIT_LAYERS,
   ...ROAD_HIT_LAYERS,
+  ...GARAGE_HIT_LAYERS,
+  ...GRAVEL_HIT_LAYERS,
+  ...TRACK_HIT_LAYERS,
 ] as const
 
 function roadFeatureId(feature: { properties: Record<string, unknown> | null }): string {
   return String(feature.properties?.id ?? feature.properties?.roadId ?? '')
 }
 
-function asFeatureCollection(collection: RoadFeatureCollection | FeatureCollection | null | undefined): FeatureCollection {
+function asFeatureCollection(
+  collection: RoadFeatureCollection | GravelFeatureCollection | FeatureCollection | null | undefined,
+): FeatureCollection {
   if (!collection || !Array.isArray(collection.features)) return EMPTY_COLLECTION
   return collection as FeatureCollection
 }
@@ -195,6 +209,90 @@ export function roadPointCollection(
   return { type: 'FeatureCollection', features }
 }
 
+function gravelFeatureId(feature: { properties: Record<string, unknown> | null }): string {
+  return String(feature.properties?.id ?? '')
+}
+
+export function filterGravelCollection(
+  collection: GravelFeatureCollection | FeatureCollection,
+  ids: Set<string>,
+): FeatureCollection {
+  return {
+    type: 'FeatureCollection',
+    features: asFeatureCollection(collection).features.filter((feature) =>
+      ids.has(gravelFeatureId(feature)),
+    ),
+  }
+}
+
+export function gravelLineCollection(
+  routes: readonly GravelRoute[],
+  lines: GravelFeatureCollection | FeatureCollection,
+  selectedId: string,
+): FeatureCollection {
+  const source = asFeatureCollection(lines)
+  const byId = new Map(routes.map((route) => [route.id, route]))
+  const features: FeatureCollection['features'] = []
+  for (const feature of source.features) {
+    const id = gravelFeatureId(feature)
+    const route = byId.get(id)
+    if (!id || !route?.lineDrawn || route.membersOnly) continue
+    if (feature.geometry.type !== 'LineString' && feature.geometry.type !== 'MultiLineString') continue
+    features.push({
+      type: 'Feature',
+      properties: {
+        ...(feature.properties ?? {}),
+        id,
+        name: route.name,
+        selected: id === selectedId ? 1 : 0,
+      },
+      geometry: feature.geometry,
+    })
+  }
+  return { type: 'FeatureCollection', features }
+}
+
+export function gravelPointCollection(
+  routes: readonly GravelRoute[],
+  points: GravelFeatureCollection | FeatureCollection,
+  selectedId: string,
+): FeatureCollection {
+  const source = asFeatureCollection(points)
+  const byId = new Map(routes.map((route) => [route.id, route]))
+  const features: FeatureCollection['features'] = []
+  const seen = new Set<string>()
+  for (const feature of source.features) {
+    const id = gravelFeatureId(feature)
+    const route = byId.get(id)
+    if (!id || !route || route.membersOnly || feature.geometry.type !== 'Point') continue
+    seen.add(id)
+    features.push({
+      type: 'Feature',
+      properties: {
+        ...(feature.properties ?? {}),
+        id,
+        name: route.name,
+        selected: id === selectedId ? 1 : 0,
+      },
+      geometry: feature.geometry,
+    })
+  }
+  for (const route of routes) {
+    if (seen.has(route.id) || route.membersOnly || !route.start) continue
+    features.push({
+      type: 'Feature',
+      properties: {
+        id: route.id,
+        name: route.name,
+        kind: 'start',
+        selected: route.id === selectedId ? 1 : 0,
+      },
+      geometry: { type: 'Point', coordinates: [route.start.lon, route.start.lat] },
+    })
+  }
+  return { type: 'FeatureCollection', features }
+}
+
 export function siteCollection(
   sites: Site[],
   selectedId: string,
@@ -296,6 +394,63 @@ export function archaeologyCollection(
   }
 }
 
+export function garageCollection(
+  garages: readonly Garage[],
+  selectedId: string,
+  savedKeys: ReadonlySet<string> = new Set(),
+  visitedKeys: ReadonlySet<string> = new Set(),
+): FeatureCollection {
+  return {
+    type: 'FeatureCollection',
+    features: garages
+      .filter((garage) => garage.mapped && garage.lat != null && garage.lon != null)
+      .map((garage) => ({
+        type: 'Feature' as const,
+        geometry: {
+          type: 'Point' as const,
+          coordinates: [garage.lon as number, garage.lat as number],
+        },
+        properties: {
+          id: garage.id,
+          name: garage.name,
+          kind: garage.kind,
+          selected: garage.id === selectedId ? 1 : 0,
+          saved: savedKeys.has(`garage:${garage.id}`) ? 1 : 0,
+          visited: visitedKeys.has(`garage:${garage.id}`) ? 1 : 0,
+        },
+      })),
+  }
+}
+
+export function trackCollection(
+  tracks: readonly Track[],
+  selectedId: string,
+  savedKeys: ReadonlySet<string> = new Set(),
+  visitedKeys: ReadonlySet<string> = new Set(),
+): FeatureCollection {
+  return {
+    type: 'FeatureCollection',
+    features: tracks.flatMap((track) => {
+      if (!track.mapped || !Number.isFinite(track.lat) || !Number.isFinite(track.lon)) return []
+      return [{
+        type: 'Feature' as const,
+        geometry: {
+          type: 'Point' as const,
+          coordinates: [track.lon as number, track.lat as number],
+        },
+        properties: {
+          id: track.id,
+          name: track.name,
+          country: track.country,
+          selected: track.id === selectedId ? 1 : 0,
+          saved: savedKeys.has(`track:${track.id}`) ? 1 : 0,
+          visited: visitedKeys.has(`track:${track.id}`) ? 1 : 0,
+        },
+      }]
+    }),
+  }
+}
+
 export function selectedLabelCollection(
   sites: Site[],
   selectedId: string,
@@ -306,6 +461,12 @@ export function selectedLabelCollection(
   selectedArchaeologyId = '',
   roads: readonly Road[] = [],
   selectedRoadId = '',
+  garages: readonly Garage[] = [],
+  selectedGarageId = '',
+  gravel: readonly GravelRoute[] = [],
+  selectedGravelId = '',
+  tracks: readonly Track[] = [],
+  selectedTrackId = '',
 ): FeatureCollection {
   const features: FeatureCollection['features'] = []
 
@@ -381,6 +542,17 @@ export function selectedLabelCollection(
     }
   }
 
+  if (selectedGarageId) {
+    const garage = garages.find((item) => item.id === selectedGarageId)
+    if (garage?.mapped && garage.lat != null && garage.lon != null) {
+      features.push({
+        type: 'Feature',
+        geometry: { type: 'Point', coordinates: [garage.lon, garage.lat] },
+        properties: { label: garage.name, kind: 'garage', id: garage.id },
+      })
+    }
+  }
+
   if (selectedRoadId) {
     const road = roads.find((item) => item.id === selectedRoadId)
     const point = [
@@ -390,11 +562,34 @@ export function selectedLabelCollection(
       ...(road?.via ?? []),
       ...(road?.routePoints ?? []),
     ].find((item) => item && Number.isFinite(item.lat) && Number.isFinite(item.lon))
-    if (road && point) {
+    if (road && point && Number.isFinite(point.lat) && Number.isFinite(point.lon)) {
       features.push({
         type: 'Feature',
         geometry: { type: 'Point', coordinates: [point.lon as number, point.lat as number] },
         properties: { label: road.name, kind: 'road', id: road.id },
+      })
+    }
+  }
+
+  if (selectedGravelId) {
+    const route = gravel.find((item) => item.id === selectedGravelId)
+    const point = route?.representative ?? route?.start ?? route?.end ?? null
+    if (route && point) {
+      features.push({
+        type: 'Feature',
+        geometry: { type: 'Point', coordinates: [point.lon, point.lat] },
+        properties: { label: route.name, kind: 'gravel', id: route.id },
+      })
+    }
+  }
+
+  if (selectedTrackId) {
+    const track = tracks.find((item) => item.id === selectedTrackId)
+    if (track?.mapped && track.lat != null && track.lon != null && Number.isFinite(track.lat) && Number.isFinite(track.lon)) {
+      features.push({
+        type: 'Feature',
+        geometry: { type: 'Point', coordinates: [track.lon, track.lat] },
+        properties: { label: track.name, kind: 'track', id: track.id },
       })
     }
   }
@@ -489,6 +684,10 @@ export function mountOverlays(map: MapLibreMap): void {
   })
   addSourceIfMissing(map, 'roads', { type: 'geojson', data: EMPTY_COLLECTION })
   addSourceIfMissing(map, 'road-points', { type: 'geojson', data: EMPTY_COLLECTION })
+  addSourceIfMissing(map, 'garage-points', { type: 'geojson', data: EMPTY_COLLECTION })
+  addSourceIfMissing(map, 'gravel', { type: 'geojson', data: EMPTY_COLLECTION })
+  addSourceIfMissing(map, 'gravel-points', { type: 'geojson', data: EMPTY_COLLECTION })
+  addSourceIfMissing(map, 'tracks', { type: 'geojson', data: EMPTY_COLLECTION })
   addSourceIfMissing(map, 'sites', {
     type: 'geojson',
     data: EMPTY_COLLECTION,
@@ -739,6 +938,53 @@ export function mountOverlays(map: MapLibreMap): void {
     },
   })
 
+  addLayerIfMissing(map, {
+    id: 'gravel-lines-hit',
+    type: 'line',
+    source: 'gravel',
+    layout: { 'line-cap': 'round', 'line-join': 'round' },
+    paint: {
+      'line-color': GRAVEL_COLOR,
+      'line-width': ['interpolate', ['linear'], ['zoom'], 4, 10, 10, 16],
+      'line-opacity': 0,
+    },
+  })
+  addLayerIfMissing(map, {
+    id: 'gravel-lines',
+    type: 'line',
+    source: 'gravel',
+    filter: ['!=', ['get', 'selected'], 1],
+    layout: { 'line-cap': 'round', 'line-join': 'round' },
+    paint: {
+      'line-color': GRAVEL_COLOR,
+      'line-width': ['interpolate', ['linear'], ['zoom'], 4, 1.4, 10, 2.4],
+      'line-opacity': 0.82,
+    },
+  })
+  addLayerIfMissing(map, {
+    id: 'gravel-lines-selected',
+    type: 'line',
+    source: 'gravel',
+    filter: ['==', ['get', 'selected'], 1],
+    layout: { 'line-cap': 'round', 'line-join': 'round' },
+    paint: {
+      'line-color': GRAVEL_COLOR,
+      'line-width': ['interpolate', ['linear'], ['zoom'], 4, 3.4, 10, 5.2],
+      'line-opacity': 0.96,
+    },
+  })
+  addLayerIfMissing(map, {
+    id: 'gravel-points',
+    type: 'circle',
+    source: 'gravel-points',
+    paint: {
+      'circle-color': GRAVEL_COLOR,
+      'circle-radius': ['case', ['==', ['get', 'selected'], 1], 6.5, 4.2],
+      'circle-stroke-color': ['case', ['==', ['get', 'selected'], 1], SELECTED_ACCENT_COLOR, '#fffefa'],
+      'circle-stroke-width': ['case', ['==', ['get', 'selected'], 1], 2.4, 1.6],
+    },
+  })
+
   // 3b. Archaeological sites (tiered clustered overlay)
   addLayerIfMissing(map, {
     id: 'archaeology-clusters',
@@ -804,6 +1050,41 @@ export function mountOverlays(map: MapLibreMap): void {
         '#fffefa',
       ],
       'circle-stroke-width': ['case', ['==', ['get', 'selected'], 1], 3, 1.8],
+    },
+  })
+  addLayerIfMissing(map, {
+    id: 'garage-personal-halo',
+    type: 'circle',
+    source: 'garage-points',
+    filter: ['any', ['==', ['get', 'saved'], 1], ['==', ['get', 'visited'], 1]],
+    paint: {
+      'circle-radius': 11,
+      'circle-color': 'transparent',
+      'circle-stroke-width': 2.4,
+      'circle-stroke-color': ['case', ['==', ['get', 'visited'], 1], '#1e5879', '#c46632'],
+    },
+  })
+  addLayerIfMissing(map, {
+    id: 'garage-points',
+    type: 'circle',
+    source: 'garage-points',
+    paint: {
+      'circle-color': GARAGE_COLOR,
+      'circle-radius': ['case', ['==', ['get', 'selected'], 1], 10, 7],
+      'circle-stroke-color': ['case', ['==', ['get', 'selected'], 1], SELECTED_ACCENT_COLOR, '#fffefa'],
+      'circle-stroke-width': ['case', ['==', ['get', 'selected'], 1], 3, 1.8],
+    },
+  })
+
+  addLayerIfMissing(map, {
+    id: 'track-points',
+    type: 'circle',
+    source: 'tracks',
+    paint: {
+      'circle-color': TRACK_COLOR,
+      'circle-radius': ['case', ['==', ['get', 'selected'], 1], 8.5, 6],
+      'circle-stroke-color': ['case', ['==', ['get', 'selected'], 1], SELECTED_ACCENT_COLOR, '#fffefa'],
+      'circle-stroke-width': ['case', ['==', ['get', 'selected'], 1], 2.6, 1.6],
     },
   })
 
@@ -1147,6 +1428,14 @@ export type OverlayDataPayload = {
   roadLines: FeatureCollection
   roadPoints: FeatureCollection
   selectedRoadId: string
+  garages: Garage[]
+  selectedGarageId: string
+  gravel: GravelRoute[]
+  gravelLines: GravelFeatureCollection | FeatureCollection
+  gravelPoints: GravelFeatureCollection | FeatureCollection
+  selectedGravelId: string
+  tracks: Track[]
+  selectedTrackId: string
   showSites: boolean
   area: Area | null
   measurementData: FeatureCollection
@@ -1191,10 +1480,23 @@ export function syncOverlayData(map: MapLibreMap, payload: OverlayDataPayload): 
       payload.selectedArchaeologyId,
       payload.roads,
       payload.selectedRoadId,
+      payload.garages,
+      payload.selectedGarageId,
+      payload.gravel,
+      payload.selectedGravelId,
+      payload.tracks,
+      payload.selectedTrackId,
     ),
   )
   setSourceData(map, 'roads', roadLineCollection(payload.roads, payload.roadLines, payload.selectedRoadId))
   setSourceData(map, 'road-points', roadPointCollection(payload.roads, payload.roadPoints, payload.selectedRoadId))
+  setSourceData(map, 'gravel', gravelLineCollection(payload.gravel, payload.gravelLines, payload.selectedGravelId))
+  setSourceData(map, 'gravel-points', gravelPointCollection(payload.gravel, payload.gravelPoints, payload.selectedGravelId))
+  setSourceData(
+    map,
+    'tracks',
+    trackCollection(payload.tracks ?? [], payload.selectedTrackId ?? '', savedKeys, visitedKeys),
+  )
   setSourceData(map, 'parks', payload.parkPolygons)
   setSourceData(map, 'park-points', {
     ...payload.parkPoints,
@@ -1223,6 +1525,11 @@ export function syncOverlayData(map: MapLibreMap, payload: OverlayDataPayload): 
       savedKeys,
       visitedKeys,
     ),
+  )
+  setSourceData(
+    map,
+    'garage-points',
+    garageCollection(payload.garages ?? [], payload.selectedGarageId ?? '', savedKeys, visitedKeys),
   )
   setSourceData(map, 'guide-pins', guidePinCollection(payload.guidePins))
   setSourceData(map, 'search-area', areaCollection(payload.area))
@@ -1255,6 +1562,9 @@ export type OverlayVisibilityState = {
   showParks: boolean
   showArchaeology: boolean
   showRoads: boolean
+  showGarages: boolean
+  showGravel: boolean
+  showTracks: boolean
   showLocalFeatures?: boolean
   selectedParkId: string
 }
@@ -1266,7 +1576,7 @@ function setVisible(map: MapLibreMap, layerId: string, visible: boolean) {
 }
 
 export function syncOverlayVisibility(map: MapLibreMap, state: OverlayVisibilityState): void {
-  const { zoom, showSites, showParks, showArchaeology, showRoads, showLocalFeatures = true, selectedParkId } = state
+  const { zoom, showSites, showParks, showArchaeology, showRoads, showGarages, showGravel, showTracks, showLocalFeatures = true, selectedParkId } = state
   const showSiteOverview = showSites && zoom < 6.5
   const showSiteComponents = showSites && zoom >= 6.5
   const showParkClusters = showParks && zoom < 6
@@ -1301,6 +1611,13 @@ export function syncOverlayVisibility(map: MapLibreMap, state: OverlayVisibility
   setVisible(map, 'road-lines', showRoads)
   setVisible(map, 'road-lines-selected', showRoads)
   setVisible(map, 'road-points', showRoads)
+  setVisible(map, 'garage-personal-halo', showGarages)
+  setVisible(map, 'garage-points', showGarages)
+  setVisible(map, 'gravel-lines-hit', showGravel)
+  setVisible(map, 'gravel-lines', showGravel)
+  setVisible(map, 'gravel-lines-selected', showGravel)
+  setVisible(map, 'gravel-points', showGravel)
+  setVisible(map, 'track-points', showTracks)
 
   setVisible(map, 'verified-boundary-buffer-fill', showSites)
   setVisible(map, 'verified-boundary-buffer', showSites)
@@ -1314,7 +1631,7 @@ export function syncOverlayVisibility(map: MapLibreMap, state: OverlayVisibility
   setVisible(map, 'local-feature-labels', showLocalFeatures)
   setVisible(map, 'guide-pins', true)
 
-  setVisible(map, 'selected-destination-label', showSites || showParks || showArchaeology || showRoads)
+  setVisible(map, 'selected-destination-label', showSites || showParks || showArchaeology || showRoads || showGarages || showGravel || showTracks)
 }
 
 export { DANGER_COLOR }

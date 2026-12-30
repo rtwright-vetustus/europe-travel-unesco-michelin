@@ -1,8 +1,11 @@
 import { anchorComponent, distance, type Area, type Point } from '../data/area.ts'
 import type { ArchaeologySite } from '../data/archaeologyTypes.ts'
+import type { Garage } from '../data/garageTypes.ts'
 import { componentsForView } from '../data/geography.ts'
 import type { FeatureCollection, Park } from '../data/loadParks'
+import type { GravelFeatureCollection, GravelRoute } from '../data/gravelTypes'
 import type { Road, RoadFeatureCollection } from '../data/roadTypes'
+import type { Track } from '../data/trackTypes'
 import type { ComponentPoint, MapView, Site } from '../data/types'
 
 export type LngLatBoundsBox = {
@@ -53,8 +56,12 @@ export type FramingSource =
   | 'park-bounds'
   | 'park-fallback'
   | 'archaeology-fallback'
+  | 'garage-fallback'
   | 'road-bounds'
   | 'road-fallback'
+  | 'gravel-bounds'
+  | 'gravel-fallback'
+  | 'track-fallback'
 
 export type PlaceScale = 'monument' | 'estate' | 'landscape' | 'natural-park'
 
@@ -398,12 +405,41 @@ export function computeRoadFraming(
     road.end,
     ...(road.via ?? []),
     ...(road.routePoints ?? []),
-  ].find((point) => point && Number.isFinite(point.lat) && Number.isFinite(point.lon))
+  ].find((point): point is { lat: number; lon: number } =>
+    Boolean(point && Number.isFinite(point.lat) && Number.isFinite(point.lon)),
+  ) ?? null
   if (fallback) {
     return {
-      bounds: boundsAroundPoint({ lat: fallback.lat as number, lon: fallback.lon as number }, 8),
+      bounds: boundsAroundPoint({ lat: fallback.lat, lon: fallback.lon }, 8),
       maxZoom: 12,
       source: 'road-fallback',
+    }
+  }
+  return null
+}
+
+export function computeGravelFraming(
+  route: Pick<GravelRoute, 'id' | 'mapped' | 'lineDrawn' | 'start' | 'end' | 'representative' | 'membersOnly'>,
+  lines: GravelFeatureCollection | FeatureCollection,
+): CameraTarget | null {
+  if (route.membersOnly) return null
+  const line = lines.features.find((feature) => String(feature.properties?.id ?? '') === route.id)
+  if (route.lineDrawn && line) {
+    const bounds = boundsFromCoordinates(line.geometry.coordinates)
+    if (isNonDegenerateBounds(bounds)) {
+      return {
+        bounds: padRoadBounds(bounds),
+        maxZoom: 13.5,
+        source: 'gravel-bounds',
+      }
+    }
+  }
+  const fallback = route.representative ?? route.start ?? route.end ?? null
+  if (fallback && Number.isFinite(fallback.lat) && Number.isFinite(fallback.lon)) {
+    return {
+      bounds: boundsAroundPoint(fallback, 8),
+      maxZoom: 12,
+      source: 'gravel-fallback',
     }
   }
   return null
@@ -437,6 +473,110 @@ export function computeArchaeologyFraming(
     bounds: boundsAroundPoint({ lat: site.lat, lon: site.lon }, radiusKm),
     maxZoom,
     source: 'archaeology-fallback',
+  }
+}
+
+export function garageListIsFiltered(filters: {
+  garageQ?: string
+  garageCountry?: string
+  garageKind?: string
+}): boolean {
+  return Boolean(
+    filters.garageQ?.trim() ||
+      filters.garageCountry ||
+      (filters.garageKind && filters.garageKind !== 'all'),
+  )
+}
+
+export function shouldReframeFilteredGaragesOnResize(options: {
+  activeDataset: string
+  selectedGarageId?: string
+  garageListFiltered: boolean
+}): boolean {
+  return options.activeDataset === 'garages' && !options.selectedGarageId && options.garageListFiltered
+}
+
+export function shouldFrameMappedGaragesOnListChange(options: {
+  garageListChanged: boolean
+  viewChanged: boolean
+  regionFitRequested: boolean
+  garageListFiltered: boolean
+  hasRegionBounds: boolean
+}): boolean {
+  if (!options.garageListChanged || options.viewChanged || options.regionFitRequested) return false
+  return options.garageListFiltered || !options.hasRegionBounds
+}
+
+export function computeGarageFraming(
+  garage: Pick<Garage, 'lat' | 'lon' | 'coordinatePrecision'>,
+): CameraTarget | null {
+  if (garage.lat == null || garage.lon == null) return null
+  if (!Number.isFinite(garage.lat) || !Number.isFinite(garage.lon)) return null
+  const cityOnly = garage.coordinatePrecision === 'city-only'
+  return {
+    bounds: boundsAroundPoint({ lat: garage.lat, lon: garage.lon }, cityOnly ? 4 : 0.8),
+    maxZoom: cityOnly ? 12 : 14.5,
+    source: 'garage-fallback',
+  }
+}
+
+export type MappedGarageFramingPoint = Pick<Garage, 'lat' | 'lon' | 'coordinatePrecision'> & {
+  mapped?: boolean
+}
+
+export type MappedGaragesFraming = {
+  bounds: LngLatBoundsBox
+  maxZoom?: number
+  source: FramingSource
+}
+
+/**
+ * Frame the remaining mapped garages. One pin, or several pins that share a
+ * zero-area or near-zero-area extent, use the same locator box as a selected
+ * garage. A city-only pin in that cluster keeps the city-only locator.
+ * A spread of pins keeps the raw min/max fit.
+ */
+export function computeMappedGaragesFraming(
+  garages: readonly MappedGarageFramingPoint[],
+): MappedGaragesFraming | null {
+  const mapped = garages.filter(
+    (garage) =>
+      garage.mapped !== false &&
+      garage.lat != null &&
+      garage.lon != null &&
+      Number.isFinite(garage.lat) &&
+      Number.isFinite(garage.lon),
+  )
+  if (!mapped.length) return null
+
+  const points = mapped.map((garage) => ({
+    lat: garage.lat as number,
+    lon: garage.lon as number,
+  }))
+  const bounds = boundsFromPoints(points)
+  if (!bounds) return null
+
+  if (mapped.length === 1 || !isNonDegenerateBounds(bounds)) {
+    const cityOnly = mapped.some((garage) => garage.coordinatePrecision === 'city-only')
+    return computeGarageFraming({
+      lat: mapped[0].lat,
+      lon: mapped[0].lon,
+      coordinatePrecision: cityOnly ? 'city-only' : mapped[0].coordinatePrecision,
+    })
+  }
+
+  return {
+    bounds,
+    source: 'garage-fallback',
+  }
+}
+
+export function computeTrackFraming(track: Pick<Track, 'lat' | 'lon' | 'mapped'>): CameraTarget | null {
+  if (!track.mapped || !Number.isFinite(track.lat) || !Number.isFinite(track.lon)) return null
+  return {
+    bounds: boundsAroundPoint({ lat: track.lat as number, lon: track.lon as number }, 2.2),
+    maxZoom: 13.5,
+    source: 'track-fallback',
   }
 }
 

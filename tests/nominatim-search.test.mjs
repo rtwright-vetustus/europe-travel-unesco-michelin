@@ -33,3 +33,19 @@ test('a non-OK Nominatim status such as 403 is not treated as a successful looku
     globalThis.fetch = originalFetch
   }
 })
+
+test('a rate-limited Nominatim search fails at once unless the caller asks to wait', async () => {
+  const cacheDir = await mkdtemp(join(tmpdir(), 'nominatim-429-'))
+  const originalFetch = globalThis.fetch
+  let calls = 0
+  globalThis.fetch = async () => {
+    calls += 1
+    return new Response('', { status: 429 })
+  }
+  try {
+    await assert.rejects(() => searchPlace({ query: 'Llangadog', countryCodes: ['gb'], cacheDir }), /HTTP 429/)
+    assert.equal(calls, 1)
+  } finally {
+    globalThis.fetch = originalFetch
+  }
+})

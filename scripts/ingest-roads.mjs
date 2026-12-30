@@ -235,6 +235,7 @@ async function geocodeStop({ place, road, cacheDir, role }) {
   let lastMiss = null
   for (const query of [...new Set(queries)]) {
     const hit = await searchPlace({
+      waitOnRateLimit: true,
       query,
       countryCodes: spec.iso2,
       countryNames: spec.matchNames,
@@ -252,6 +253,7 @@ async function geocodeStop({ place, road, cacheDir, role }) {
       : { iso2: ['fr'], names: ['France'], queryName: 'France' }
     const query = placeQueryOverride(place, fallbackCountries.queryName) || geocodeQuery(place, '', fallbackCountries.queryName)
     const hit = await searchPlace({
+      waitOnRateLimit: true,
       query,
       countryCodes: fallbackCountries.iso2,
       countryNames: fallbackCountries.names,
