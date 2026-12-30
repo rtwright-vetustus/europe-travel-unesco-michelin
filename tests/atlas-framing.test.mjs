@@ -354,8 +354,9 @@ test('progressive Atlas style enforces scale hierarchy and base style registry s
   const styled = buildAtlasStyle(mockLiberty)
   const byId = new Map(styled.layers.map((layer) => [layer.id, layer]))
 
-  // Continental muted relief kept visible
+  // Continental muted relief kept visible, and never requests missing z7 tiles
   assert.equal(byId.get('natural_earth').layout.visibility, 'visible')
+  assert.equal(byId.get('natural_earth').maxzoom, 6)
   // Regional forests and fine borders introduced at regional scale
   assert.ok(byId.get('landcover_wood').minzoom >= 5)
   assert.ok(byId.get('boundary_3').minzoom >= 6)

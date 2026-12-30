@@ -214,10 +214,11 @@ function applyAtlasLayer(rawLayer: LayerSpecification): LayerSpecification {
   if (id === 'natural_earth' && layer.type === 'raster') {
     layer.layout = { ...layer.layout, visibility: 'visible' }
     layer.minzoom = 0
-    layer.maxzoom = 7.5
+    // OpenFreeMap Natural Earth tiles stop at z6; z7 requests 404.
+    layer.maxzoom = 6
     layer.paint = {
       ...layer.paint,
-      'raster-opacity': ['interpolate', ['linear'], ['zoom'], 0, 0.34, 4.5, 0.24, 7, 0],
+      'raster-opacity': ['interpolate', ['linear'], ['zoom'], 0, 0.34, 4.5, 0.24, 6, 0],
       'raster-saturation': -0.65,
       'raster-contrast': -0.08,
       'raster-brightness-min': 0.14,
@@ -593,8 +594,17 @@ function applyAtlasLayer(rawLayer: LayerSpecification): LayerSpecification {
 }
 
 export function buildAtlasStyle(style: StyleSpecification): StyleSpecification {
+  const naturalEarth = style.sources?.ne2_shaded
+  const sources =
+    naturalEarth && naturalEarth.type === 'raster'
+      ? {
+          ...style.sources,
+          ne2_shaded: { ...naturalEarth, maxzoom: 6 },
+        }
+      : style.sources
   return {
     ...style,
+    sources,
     layers: style.layers.map(applyAtlasLayer),
   }
 }

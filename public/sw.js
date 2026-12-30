@@ -255,8 +255,12 @@ self.addEventListener('fetch', (event) => {
             }
           }
           return res
-        } catch {
-          return new Response('', { status: 504 })
+        } catch (error) {
+          const cached = await cache.match(request, { ignoreVary: true })
+          if (cached) return cached
+          // Keep abort and network failures as fetch errors. A synthetic 504 makes
+          // MapLibre treat cancelled or transient tiles as hard provider outages.
+          throw error
         }
       }),
     )

@@ -230,6 +230,8 @@ test('PWA manifest, index.html meta tags, Service Worker, and dist/ precache man
   const swSource = await readFile(join(root, 'public', 'sw.js'), 'utf8')
   assert.ok(swSource.includes("url.pathname.startsWith('/api/')"))
   assert.ok(swSource.includes('/offline-shell-manifest.json'))
+  assert.equal(swSource.includes('status: 504'), false)
+  assert.match(swSource, /throw error/)
 
   // Build boundary must reject .pmtiles and .mbtiles in public/ or dist/
   assert.equal(isRestrictedPublicPath('data/europe-west.pmtiles'), true)
