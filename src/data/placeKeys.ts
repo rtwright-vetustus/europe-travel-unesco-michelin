@@ -16,6 +16,10 @@ export function garagePlaceKey(id: string): string {
   return `garage:${id}`
 }
 
+export function trackPlaceKey(id: string): string {
+  return `track:${id}`
+}
+
 export function componentPlaceKey(siteId: string, originalIndex: number): string {
   return `site:${siteId}:c${originalIndex}`
 }

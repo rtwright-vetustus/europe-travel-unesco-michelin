@@ -389,11 +389,12 @@ test('roads API handler returns missing private files without failing closed for
 })
 
 test('map click priority keeps site then park then road, and roads win in the roads dataset', () => {
-  assert.deepEqual(mapClickPriority('sites'), ['sites', 'archaeology', 'parks', 'roads', 'gravel', 'garages'])
-  assert.deepEqual(mapClickPriority('parks'), ['parks', 'sites', 'archaeology', 'roads', 'gravel', 'garages'])
-  assert.deepEqual(mapClickPriority('archaeology'), ['archaeology', 'sites', 'parks', 'roads', 'gravel', 'garages'])
-  assert.deepEqual(mapClickPriority('roads'), ['roads', 'sites', 'archaeology', 'parks', 'gravel', 'garages'])
-  assert.deepEqual(mapClickPriority('garages'), ['garages', 'sites', 'archaeology', 'parks', 'roads', 'gravel'])
+  assert.deepEqual(mapClickPriority('sites'), ['sites', 'archaeology', 'parks', 'roads', 'tracks', 'gravel', 'garages'])
+  assert.deepEqual(mapClickPriority('parks'), ['parks', 'sites', 'archaeology', 'roads', 'tracks', 'gravel', 'garages'])
+  assert.deepEqual(mapClickPriority('archaeology'), ['archaeology', 'sites', 'parks', 'roads', 'tracks', 'gravel', 'garages'])
+  assert.deepEqual(mapClickPriority('roads'), ['roads', 'sites', 'archaeology', 'parks', 'tracks', 'gravel', 'garages'])
+  assert.deepEqual(mapClickPriority('garages'), ['garages', 'sites', 'archaeology', 'parks', 'roads', 'tracks', 'gravel'])
+  assert.deepEqual(mapClickPriority('tracks'), ['tracks', 'sites', 'archaeology', 'parks', 'roads', 'gravel', 'garages'])
 })
 
 test('road overlay draws mapped lines, keeps unmapped roads as points, and uses the --road colour', () => {

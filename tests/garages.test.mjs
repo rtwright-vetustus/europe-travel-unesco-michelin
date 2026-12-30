@@ -1500,7 +1500,7 @@ test('co-located mapped garages use the city-only locator box', () => {
 })
 
 test('garage click priority wins in the Garages dataset and stays last otherwise', () => {
-  assert.deepEqual(mapClickPriority('garages'), ['garages', 'sites', 'archaeology', 'parks', 'roads', 'gravel'])
+  assert.deepEqual(mapClickPriority('garages'), ['garages', 'sites', 'archaeology', 'parks', 'roads', 'tracks', 'gravel'])
   assert.equal(mapClickPriority('sites').at(-1), 'garages')
 })
 

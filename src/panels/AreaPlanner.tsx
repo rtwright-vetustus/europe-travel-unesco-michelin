@@ -26,6 +26,7 @@ import type { Park } from '../data/loadParks'
 import { roadTripHref, roadTripMapsUrl } from '../data/roadMatch'
 import type { GravelRoute } from '../data/gravelTypes'
 import type { Road, RoadNavigation } from '../data/roadTypes'
+import type { Track } from '../data/trackTypes'
 import {
   addStopToTrip,
   removeStopFromTrip,
@@ -53,6 +54,7 @@ type Props = {
   garages: (Garage & { distance: number })[]
   roads: (Road & { distance: number })[]
   gravel: (GravelRoute & { distance: number })[]
+  tracks?: (Track & { distance: number })[]
   tripRoads?: readonly Road[]
   navigation?: readonly RoadNavigation[]
   mobile?: boolean
@@ -63,6 +65,7 @@ type Props = {
   garageStatus: string
   roadStatus: string
   gravelStatus: string
+  trackStatus?: string
   online?: boolean
   offlinePacks?: readonly PublicRegionPack[]
   offlineEstimate?: PackSizeEstimate | null
@@ -81,6 +84,7 @@ type Props = {
   onGarage: (id: string) => void
   onRoad: (id: string) => void
   onGravel: (id: string) => void
+  onTrack?: (id: string) => void
   travelState: PersonalTravelState
   onCommit: (
     updater: (current: PersonalTravelState) => PersonalTravelState,
@@ -141,7 +145,7 @@ function ChooseArea({ sites, onArea, onPick, siteStatus, active: visible }: Prop
 
   return <div className="planner-body">
     <h2>Where are you headed?</h2>
-    <p className="meta">Choose a base to find UNESCO sites, archaeological sites, parks, driving roads, garages, gravel routes, restaurants, accommodations, and tourism nearby.</p>
+    <p className="meta">Choose a base to find UNESCO sites, archaeological sites, parks, driving roads, garages, gravel routes, race circuits, restaurants, accommodations, and tourism nearby.</p>
     <div className="base-actions">
       <button className="primary" onClick={() => { setLocation(''); onPick() }}><Icon name="pin" size={17} />Pick on map</button>
       <button onClick={locate} disabled={location === 'Finding your location…'}><Icon name="target" size={17} />Near me</button>
@@ -242,6 +246,7 @@ const sections = [
   ['Roads', 'road'],
   ['Garages', 'car'],
   ['Gravel', 'route'],
+  ['Tracks', 'track'],
   ['Access', 'pin'],
   ['Restaurants', 'food'],
   ['Accommodations', 'bed'],
@@ -299,6 +304,7 @@ function Overview({
   garages,
   roads,
   gravel,
+  tracks = [],
   navigation = [],
   mobile = false,
   localFeatures = [],
@@ -308,6 +314,7 @@ function Overview({
   garageStatus,
   roadStatus,
   gravelStatus,
+  trackStatus = '',
   online = true,
   offlinePacks = [],
   offlineEstimate = null,
@@ -324,6 +331,7 @@ function Overview({
   onGarage,
   onRoad,
   onGravel,
+  onTrack,
   onGuidePins,
   trip,
 }: Props & { area: Area; trip: Trip }) {
@@ -425,6 +433,7 @@ function Overview({
     roadStatus ? '—' : roads.length,
     garageStatus ? '—' : garages.length,
     gravelStatus ? '—' : gravel.length,
+    trackStatus ? '—' : tracks.length,
     nearbyAccess.length || (liveAccess ? 0 : '—'),
     ...['Restaurant', 'Hotel', 'Tourism'].map((type) => {
       const total = guide.filter((item) => item.kind === type).length + Math.min(12, local?.filter((item) => item.kind === type).length ?? 0)
@@ -761,6 +770,26 @@ function Overview({
           </button>
         </div>
       })}
+    </>}
+    {tab === 'Tracks' && <>
+      <h3>Race circuits</h3>
+      <p className="meta" role="status">{trackStatus || (tracks.length
+        ? `${tracks.length} ${tracks.length === 1 ? 'circuit' : 'circuits'} within ${area.km} km. Straight-line distances to mapped circuit points.`
+        : 'No mapped circuits within this radius. Try a larger radius or a different base.')}</p>
+      {tracks.map((track) => (
+        <div className="stop-row" key={track.id}>
+          <button className="stop-copy" onClick={() => onTrack?.(track.id)}>
+            <span>{track.name}<small>{formatKm(track.distance)} · {track.country}</small></span>
+          </button>
+          <Save trip={trip} stop={{
+            key: `track:${track.id}`,
+            name: track.name,
+            kind: 'Track',
+            url: track.officialUrl,
+            ...(track.lat != null && track.lon != null ? { point: { lat: track.lat, lon: track.lon } } : {}),
+          }} />
+        </div>
+      ))}
     </>}
     {(dining || staying) && <>
       <h3>

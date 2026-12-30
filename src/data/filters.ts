@@ -43,12 +43,17 @@ export const DEFAULT_FILTERS: Filters = {
   gravelQ: '',
   gravelCountry: '',
   gravelBand: '',
+  track: '',
+  trackQ: '',
+  trackCountry: '',
+  trackRegion: '',
   whLayer: true,
   parkLayer: true,
   archLayer: false,
   roadLayer: false,
   garageLayer: false,
   gravelLayer: false,
+  trackLayer: false,
 }
 
 export type SiteSummary = {
@@ -80,6 +85,8 @@ export function filtersFromSearch(search: string): Filters {
   const dataset: Dataset =
     rawDataset === 'archaeology'
       ? 'archaeology'
+      : rawDataset === 'tracks'
+        ? 'tracks'
       : rawDataset === 'garages'
         ? 'garages'
         : rawDataset === 'parks' && view !== 'north-america'
@@ -122,6 +129,10 @@ export function filtersFromSearch(search: string): Filters {
     gravelQ: params.get('gravelQ') ?? '',
     gravelCountry: params.get('gravelCountry') ?? '',
     gravelBand: params.get('gravelBand') ?? '',
+    track: params.get('track') ?? '',
+    trackQ: params.get('trackQ') ?? '',
+    trackCountry: params.get('trackCountry') ?? '',
+    trackRegion: params.get('trackRegion') ?? '',
     whLayer: params.get('whLayer') !== '0',
     parkLayer: params.get('parkLayer') !== '0',
     archLayer: params.get('archLayer') === '1',
@@ -134,6 +145,9 @@ export function filtersFromSearch(search: string): Filters {
     gravelLayer:
       params.get('gravelLayer') === '1' ||
       (dataset === 'gravel' && params.get('gravelLayer') !== '0'),
+    trackLayer:
+      params.get('trackLayer') === '1' ||
+      (dataset === 'tracks' && params.get('trackLayer') !== '0'),
   }
 }
 
@@ -171,6 +185,10 @@ export function searchFromFilters(filters: Filters): string {
   if (filters.gravelQ) params.set('gravelQ', filters.gravelQ)
   if (filters.gravelCountry) params.set('gravelCountry', filters.gravelCountry)
   if (filters.gravelBand) params.set('gravelBand', filters.gravelBand)
+  if (filters.track) params.set('track', filters.track)
+  if (filters.trackQ) params.set('trackQ', filters.trackQ)
+  if (filters.trackCountry) params.set('trackCountry', filters.trackCountry)
+  if (filters.trackRegion) params.set('trackRegion', filters.trackRegion)
   if (!filters.whLayer) params.set('whLayer', '0')
   if (!filters.parkLayer) params.set('parkLayer', '0')
   if (filters.archLayer) params.set('archLayer', '1')
@@ -188,6 +206,11 @@ export function searchFromFilters(filters: Filters): string {
     if (!filters.gravelLayer) params.set('gravelLayer', '0')
   } else if (filters.gravelLayer) {
     params.set('gravelLayer', '1')
+  }
+  if (filters.dataset === 'tracks') {
+    if (!filters.trackLayer) params.set('trackLayer', '0')
+  } else if (filters.trackLayer) {
+    params.set('trackLayer', '1')
   }
   const text = params.toString()
   return text ? `?${text}` : ''
@@ -324,6 +347,10 @@ export function gravelVisible(filters: Filters) {
   return filters.view !== 'north-america' && filters.gravelLayer
 }
 
+export function tracksVisible(filters: Filters) {
+  return filters.trackLayer
+}
+
 export function activeDataset(filters: Filters): Dataset {
   if (
     filters.view === 'north-america' &&
@@ -339,6 +366,7 @@ export function countrySuggestionPatch(dataset: Dataset, country: string): Parti
   if (dataset === 'archaeology') return { archCountry: country, archQ: '' }
   if (dataset === 'roads') return { roadCountry: country, roadQ: '' }
   if (dataset === 'gravel') return { gravelCountry: country, gravelQ: '' }
+  if (dataset === 'tracks') return { trackCountry: country, trackQ: '' }
   if (dataset === 'garages') return { garageCountry: country, garageQ: '' }
   return { country, q: '' }
 }

@@ -15,6 +15,7 @@
     "ingest:roads": "node scripts/ingest-roads.mjs",
     "ingest:garages": "node scripts/ingest-garages.mjs",
     "ingest:gravel": "node scripts/ingest-gravel.mjs",
+    "ingest:tracks": "node scripts/ingest-tracks.mjs",
     "build:roads-navigation": "node scripts/build-roads-navigation.mjs",
     "build": "tsc -b && vite build",
     "lint": "oxlint",

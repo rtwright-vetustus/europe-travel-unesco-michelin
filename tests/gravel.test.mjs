@@ -571,7 +571,7 @@ test('map click priority keeps road hit order and lets gravel win in the gravel 
   assert.deepEqual([...ROAD_HIT_LAYERS], ['road-points', 'road-lines-hit', 'road-lines', 'road-lines-selected'])
   assert.deepEqual([...GRAVEL_HIT_LAYERS], ['gravel-points', 'gravel-lines-hit', 'gravel-lines', 'gravel-lines-selected'])
   assert.deepEqual(mapClickPriority('gravel'), ['gravel', 'sites', 'archaeology', 'parks', 'roads', 'garages'])
-  assert.deepEqual(mapClickPriority('roads'), ['roads', 'sites', 'archaeology', 'parks', 'gravel', 'garages'])
+  assert.deepEqual(mapClickPriority('roads'), ['roads', 'sites', 'archaeology', 'parks', 'tracks', 'gravel', 'garages'])
 })
 
 test('gravel overlay draws mapped lines, keeps members-only routes without a line, and uses the --gravel colour', () => {

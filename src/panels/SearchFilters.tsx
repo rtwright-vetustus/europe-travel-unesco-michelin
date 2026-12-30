@@ -8,6 +8,7 @@ import {
 } from '../data/archaeologyTypes'
 import { ROAD_SEASONS } from '../data/roadTypes'
 import type { SearchHit } from '../data/typedSearch'
+import { TRACK_REGION_LABELS, type TrackRegion } from '../data/trackTypes'
 import type { Dataset, Filters } from '../data/types'
 
 type Props = {
@@ -45,6 +46,7 @@ export function SearchFilters({
   const roads = dataset === 'roads'
   const garages = dataset === 'garages'
   const gravel = dataset === 'gravel'
+  const tracks = dataset === 'tracks'
   const country = parks
     ? filters.parkCountry
     : archaeology
@@ -55,8 +57,10 @@ export function SearchFilters({
           ? filters.garageCountry
           : gravel
             ? filters.gravelCountry
-            : filters.country
-  const query = parks ? filters.parkQ : archaeology ? filters.archQ : roads ? filters.roadQ : garages ? filters.garageQ : gravel ? filters.gravelQ : filters.q
+            : tracks
+              ? filters.trackCountry
+              : filters.country
+  const query = parks ? filters.parkQ : archaeology ? filters.archQ : roads ? filters.roadQ : garages ? filters.garageQ : gravel ? filters.gravelQ : tracks ? filters.trackQ : filters.q
   const count = parks
     ? Number(Boolean(country))
     : archaeology
@@ -72,6 +76,8 @@ export function SearchFilters({
             filters.roadSeason !== 'all',
             filters.roadEvidence,
           ].filter(Boolean).length
+        : tracks
+          ? [country, filters.trackRegion].filter(Boolean).length
         : garages
           ? [country, filters.garageKind !== 'all'].filter(Boolean).length
         : gravel
@@ -96,6 +102,8 @@ export function SearchFilters({
                       ? 'Search garages'
                     : gravel
                       ? 'Search gravel routes'
+                    : tracks
+                      ? 'Search circuits'
                       : 'Search sites'
             }
             placeholder={
@@ -103,7 +111,7 @@ export function SearchFilters({
                 ? 'Name, country, culture, or Pleiades'
                 : roads
                   ? 'Name, country, or region'
-                  : garages
+                  : garages || tracks
                     ? 'Name, town, or country'
                     : gravel
                       ? 'Name, country, or region'
@@ -122,6 +130,8 @@ export function SearchFilters({
                         ? { garageQ: event.target.value }
                       : gravel
                         ? { gravelQ: event.target.value }
+                      : tracks
+                        ? { trackQ: event.target.value }
                         : { q: event.target.value },
               )
             }
@@ -166,6 +176,8 @@ export function SearchFilters({
                       ? { garageCountry: event.target.value }
                     : gravel
                       ? { gravelCountry: event.target.value }
+                    : tracks
+                      ? { trackCountry: event.target.value }
                       : { country: event.target.value },
             )
           }
@@ -223,6 +235,21 @@ export function SearchFilters({
             {filters.archMinTier <= 1 ? 'Showing tiers 1–5 (click for 3–5)' : 'Show tiers 1 and 2'}
           </button>
         </div>
+      </>}
+      {tracks && <>
+        <label className="field">
+          <span>Region</span>
+          <select
+            aria-label="Circuit region"
+            value={filters.trackRegion}
+            onChange={(event) => onChange({ trackRegion: event.target.value })}
+          >
+            <option value="">All regions</option>
+            {regions.map((item) => (
+              <option key={item} value={item}>{TRACK_REGION_LABELS[item as TrackRegion] ?? item}</option>
+            ))}
+          </select>
+        </label>
       </>}
       {roads && <>
         <label className="field">
@@ -296,7 +323,7 @@ export function SearchFilters({
           </select>
         </label>
       )}
-      {!parks && !archaeology && !roads && !garages && !gravel && <>
+      {!parks && !archaeology && !roads && !garages && !gravel && !tracks && <>
       <label className="field">
         <span>Category</span>
         <select value={filters.category} onChange={(event) => onChange({ category: event.target.value })}>

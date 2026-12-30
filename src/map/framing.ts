@@ -5,6 +5,7 @@ import { componentsForView } from '../data/geography.ts'
 import type { FeatureCollection, Park } from '../data/loadParks'
 import type { GravelFeatureCollection, GravelRoute } from '../data/gravelTypes'
 import type { Road, RoadFeatureCollection } from '../data/roadTypes'
+import type { Track } from '../data/trackTypes'
 import type { ComponentPoint, MapView, Site } from '../data/types'
 
 export type LngLatBoundsBox = {
@@ -60,6 +61,7 @@ export type FramingSource =
   | 'road-fallback'
   | 'gravel-bounds'
   | 'gravel-fallback'
+  | 'track-fallback'
 
 export type PlaceScale = 'monument' | 'estate' | 'landscape' | 'natural-park'
 
@@ -566,6 +568,15 @@ export function computeMappedGaragesFraming(
   return {
     bounds,
     source: 'garage-fallback',
+  }
+}
+
+export function computeTrackFraming(track: Pick<Track, 'lat' | 'lon' | 'mapped'>): CameraTarget | null {
+  if (!track.mapped || !Number.isFinite(track.lat) || !Number.isFinite(track.lon)) return null
+  return {
+    bounds: boundsAroundPoint({ lat: track.lat as number, lon: track.lon as number }, 2.2),
+    maxZoom: 13.5,
+    source: 'track-fallback',
   }
 }
 

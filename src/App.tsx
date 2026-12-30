@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Icon } from './Icon'
-import { archaeologyInArea, garagesInArea, gravelInArea, parksInArea, roadsInArea, sitesInArea, type Area, type Point } from './data/area'
+import { archaeologyInArea, garagesInArea, gravelInArea, parksInArea, roadsInArea, sitesInArea, tracksInArea, type Area, type Point } from './data/area'
 import { loadCollections, resolveCollectionSites, type HeritageCollection } from './data/collections'
 import {
   archaeologyDistanceKm,
@@ -8,6 +8,7 @@ import {
   garageDistanceKm,
   parkDistanceKm,
   siteDistanceKm,
+  trackDistanceKm,
   sortByDistance,
   sortByName,
   type ListSort,
@@ -50,6 +51,7 @@ import {
   roadsVisible,
   sitesForView,
   sitesVisible,
+  tracksVisible,
   summarizeSites,
   uniqueCountries,
   uniqueParkCountries,
@@ -64,6 +66,14 @@ import {
 } from './data/gravelFilters'
 import { EMPTY_GRAVEL_COLLECTION, type GravelFeatureCollection, type GravelRoute } from './data/gravelTypes'
 import { loadRoads, roadsUnavailableMessage } from './data/loadRoads'
+import { loadTracks } from './data/loadTracks'
+import {
+  applyTrackFilters,
+  tracksForView,
+  uniqueTrackCountries,
+  uniqueTrackRegions,
+} from './data/trackFilters'
+import type { Track } from './data/trackTypes'
 import {
   applyRoadFilters,
   uniqueRoadCountries,
@@ -103,6 +113,8 @@ import { GravelDetail } from './panels/GravelDetail'
 import { GravelList } from './panels/GravelList'
 import { RoadDetail } from './panels/RoadDetail'
 import { RoadList } from './panels/RoadList'
+import { TrackDetail } from './panels/TrackDetail'
+import { TrackList } from './panels/TrackList'
 import { SearchFilters } from './panels/SearchFilters'
 import { SiteDetail } from './panels/SiteDetail'
 import { SiteList } from './panels/SiteList'
@@ -203,6 +215,10 @@ export default function App() {
   const [gravelMissing, setGravelMissing] = useState(false)
   const [gravelRestricted, setGravelRestricted] = useState(false)
   const [gravelLoading, setGravelLoading] = useState(true)
+  const [tracks, setTracks] = useState<Track[]>([])
+  const [tracksMissing, setTracksMissing] = useState(false)
+  const [tracksMessage, setTracksMessage] = useState<string | null>(null)
+  const [tracksLoading, setTracksLoading] = useState(true)
   const [error, setError] = useState('')
   const [parkError, setParkError] = useState('')
   const [roadError, setRoadError] = useState('')
@@ -247,7 +263,7 @@ export default function App() {
   const [guidePins, setGuidePins] = useState<{ id: string; name: string; lat: number; lon: number }[]>([])
   const [listHeight, setListHeight] = useState<'peek' | 'half' | 'full'>('half')
   const [sheet, setSheet] = useState<'map' | 'list' | 'detail'>(() => {
-    if (filters.site || filters.park || filters.arch || filters.road || filters.garage || filters.gravel) return 'detail'
+    if (filters.site || filters.park || filters.arch || filters.road || filters.garage || filters.gravel || filters.track) return 'detail'
     return smallScreen.matches && !filters.insights ? 'map' : 'list'
   })
 
@@ -420,6 +436,16 @@ export default function App() {
       .finally(() => {
         if (!controller.signal.aborted) setGaragesLoading(false)
       })
+    loadTracks(controller.signal)
+      .then((data) => {
+        if (controller.signal.aborted) return
+        setTracks(data.tracks)
+        setTracksMissing(data.missing)
+        setTracksMessage(data.message)
+      })
+      .finally(() => {
+        if (!controller.signal.aborted) setTracksLoading(false)
+      })
     loadRoads(controller.signal)
       .then((data) => {
         if (controller.signal.aborted) return
@@ -497,7 +523,7 @@ export default function App() {
       setShareToken(restored.shareToken)
       setFilters(restored.filters)
       setSheet(
-        restored.filters.site || restored.filters.park || restored.filters.arch || restored.filters.road || restored.filters.garage || restored.filters.gravel
+        restored.filters.site || restored.filters.park || restored.filters.arch || restored.filters.road || restored.filters.garage || restored.filters.gravel || restored.filters.track
           ? 'detail'
           : restored.filters.insights || !smallScreen.matches
             ? 'list'
@@ -552,6 +578,7 @@ export default function App() {
   const nearbyGarages = useMemo(() => area ? garagesInArea(garages, area) : [], [garages, area])
   const nearbyRoads = useMemo(() => area ? roadsInArea(roads, area) : [], [roads, area])
   const nearbyGravel = useMemo(() => area ? gravelInArea(gravel, area, gravelLines) : [], [gravel, gravelLines, area])
+  const nearbyTracks = useMemo(() => area ? tracksInArea(tracks, area) : [], [tracks, area])
   const activeCollection = collections.find((item) => item.id === collectionId) ?? null
   const visible = useMemo(() => {
     const base = area ? matches : applyFilters(sites, filters)
@@ -594,6 +621,7 @@ export default function App() {
     () => countHiddenLowerTierSites(archaeology, archFilterState, filters.view),
     [archaeology, archFilterState, filters.view],
   )
+  const regionTracks = useMemo(() => tracksForView(tracks, filters.view), [tracks, filters.view])
   const regionGarages = useMemo(
     () => garages.filter((garage) => isGarageInView(garage, filters.view)),
     [garages, filters.view],
@@ -616,13 +644,16 @@ export default function App() {
           ? filters.garageQ
           : dataset === 'gravel'
             ? filters.gravelQ
-            : filters.q
+            : dataset === 'tracks'
+              ? filters.trackQ
+              : filters.q
   const countries = useMemo(() => uniqueCountries(regionSites), [regionSites])
   const parkCountries = useMemo(() => uniqueParkCountries(parks), [parks])
   const archaeologyCountries = useMemo(() => uniqueArchaeologyCountries(regionArchaeology), [regionArchaeology])
   const garageCountries = useMemo(() => uniqueGarageCountries(regionGarages), [regionGarages])
   const roadCountries = useMemo(() => uniqueRoadCountries(roads), [roads])
   const gravelCountries = useMemo(() => uniqueGravelCountries(gravel), [gravel])
+  const trackCountries = useMemo(() => uniqueTrackCountries(regionTracks), [regionTracks])
   const suggestionCountries = dataset === 'parks'
     ? parkCountries
     : dataset === 'archaeology'
@@ -633,11 +664,13 @@ export default function App() {
           ? garageCountries
           : dataset === 'gravel'
             ? gravelCountries
-            : countries
+            : dataset === 'tracks'
+              ? trackCountries
+              : countries
   const searchSuggestions = useMemo(
     () => typedSearch(searchQuery, sites, parks, regionArchaeology, regionGarages, 12, suggestionCountries, roads, dataset,
-      gravelMissing || filters.view === 'north-america' ? [] : gravel),
-    [searchQuery, sites, parks, regionArchaeology, regionGarages, suggestionCountries, roads, dataset, gravel, gravelMissing, filters.view],
+      gravelMissing || filters.view === 'north-america' ? [] : gravel, regionTracks),
+    [searchQuery, sites, parks, regionArchaeology, regionGarages, suggestionCountries, roads, dataset, gravel, gravelMissing, filters.view, regionTracks],
   )
   const siteDistances = useMemo(
     () => (userLocation ? distanceMap(visible, (site) => site.id, (site) => siteDistanceKm(site, userLocation)) : undefined),
@@ -681,6 +714,29 @@ export default function App() {
   const selectedRoad = roads.find((road) => road.id === filters.road) ?? null
   const visibleGravel = useMemo(() => sortGravelByRank(applyGravelFilters(gravel, filters)), [gravel, filters])
   const selectedGravel = gravel.find((route) => route.id === filters.gravel) ?? null
+  const visibleTracks = useMemo(() => {
+    const base = applyTrackFilters(tracks, filters, filters.view)
+    if (listSort === 'name') return sortByName(base, (track) => track.name)
+    if (listSort === 'distance' && userLocation) {
+      return sortByDistance(base, (track) => trackDistanceKm(track, userLocation))
+    }
+    return base
+  }, [tracks, filters, listSort, userLocation])
+  const selectedTrack = tracks.find((track) => track.id === filters.track) ?? null
+  const trackDistances = useMemo(
+    () =>
+      userLocation
+        ? distanceMap(visibleTracks, (track) => track.id, (track) => trackDistanceKm(track, userLocation))
+        : undefined,
+    [userLocation, visibleTracks],
+  )
+  const mapTracks = useMemo(() => {
+    const base = area ? nearbyTracks : dataset === 'tracks' ? visibleTracks : regionTracks
+    if (selectedTrack && !base.some((item) => item.id === selectedTrack.id)) {
+      return [...base, selectedTrack]
+    }
+    return base
+  }, [area, nearbyTracks, dataset, visibleTracks, regionTracks, selectedTrack])
   const mapArchaeology = useMemo(() => {
     const base = area
       ? nearbyArchaeology
@@ -729,6 +785,7 @@ export default function App() {
   const roadRegions = useMemo(() => uniqueRoadRegions(roads), [roads])
   const roadEvidenceOptions = useMemo(() => uniqueRoadEvidence(roads), [roads])
   const gravelBands = useMemo(() => uniqueGravelBands(gravel), [gravel])
+  const trackRegions = useMemo(() => uniqueTrackRegions(regionTracks), [regionTracks])
   const years = useMemo(() => (regionSites.length ? yearBounds(regionSites) : { min: 1978, max: 2026 }), [regionSites])
   const showParkLayers = parksVisible(filters)
   const showSiteLayers = sitesVisible(filters)
@@ -736,6 +793,7 @@ export default function App() {
   const showRoadLayers = roadsVisible(filters)
   const showGarageLayers = garagesVisible(filters)
   const showGravelLayers = gravelVisible(filters)
+  const showTrackLayers = tracksVisible(filters)
   const mapRoads = useMemo(() => {
     const base = area ? nearbyRoads : dataset === 'roads' ? visibleRoads : roads
     if (selectedRoad && !base.some((item) => item.id === selectedRoad.id)) {
@@ -758,7 +816,7 @@ export default function App() {
   const visibleGravelPoints = useMemo(() => filterGravelCollection(gravelPoints, mapGravelIds), [gravelPoints, mapGravelIds])
 
   function update(patch: Partial<Filters>) {
-    if (patch.q !== undefined || patch.parkQ !== undefined || patch.archQ !== undefined || patch.garageQ !== undefined || patch.roadQ !== undefined || patch.gravelQ !== undefined) {
+    if (patch.q !== undefined || patch.parkQ !== undefined || patch.archQ !== undefined || patch.garageQ !== undefined || patch.roadQ !== undefined || patch.gravelQ !== undefined || patch.trackQ !== undefined) {
       setCollectionId('')
     }
     setFilters((current) => ({ ...current, ...patch }))
@@ -767,7 +825,7 @@ export default function App() {
   function selectSite(id: string) {
     returnTo.current = document.activeElement as HTMLElement
     setSelectedComponentOriginalIndex(null)
-    update({ site: id, park: '', arch: '', road: '', garage: '', gravel: '', dataset: 'sites' })
+    update({ site: id, park: '', arch: '', road: '', garage: '', gravel: '', track: '', dataset: 'sites' })
     setSheet('detail')
   }
 
@@ -803,6 +861,10 @@ export default function App() {
       selectGravel(hit.id)
       return
     }
+    if (hit.type === 'track') {
+      selectTrack(hit.id)
+      return
+    }
     if (hit.type === 'country') {
       update(countrySuggestionPatch(dataset, hit.id))
     }
@@ -827,34 +889,40 @@ export default function App() {
 
   function selectPark(id: string) {
     returnTo.current = document.activeElement as HTMLElement
-    update({ park: id, site: '', arch: '', road: '', garage: '', gravel: '', dataset: 'parks' })
+    update({ park: id, site: '', arch: '', road: '', garage: '', gravel: '', track: '', dataset: 'parks' })
     setSheet('detail')
   }
 
   function selectArchaeology(id: string) {
     returnTo.current = document.activeElement as HTMLElement
-    update({ arch: id, site: '', park: '', road: '', garage: '', gravel: '', dataset: 'archaeology' })
+    update({ arch: id, site: '', park: '', road: '', garage: '', gravel: '', track: '', dataset: 'archaeology' })
     setSheet('detail')
   }
 
   function selectRoad(id: string) {
     returnTo.current = document.activeElement as HTMLElement
     setGpxDownloadFailed(false)
-    update({ road: id, site: '', park: '', arch: '', garage: '', gravel: '', dataset: 'roads', roadLayer: true })
+    update({ road: id, site: '', park: '', arch: '', garage: '', gravel: '', track: '', dataset: 'roads', roadLayer: true })
     setSheet('detail')
   }
 
   function selectGarage(id: string) {
     returnTo.current = document.activeElement as HTMLElement
-    update({ garage: id, site: '', park: '', arch: '', road: '', gravel: '', dataset: 'garages', garageLayer: true })
+    update({ garage: id, site: '', park: '', arch: '', road: '', gravel: '', track: '', dataset: 'garages', garageLayer: true })
     setSheet('detail')
   }
 
   function selectGravel(id: string) {
     returnTo.current = document.activeElement as HTMLElement
     const view = filters.view === 'north-america' ? 'europe' : filters.view
-    update({ view, gravel: id, site: '', park: '', arch: '', road: '', garage: '', dataset: 'gravel', gravelLayer: true })
+    update({ view, gravel: id, site: '', park: '', arch: '', road: '', garage: '', track: '', dataset: 'gravel', gravelLayer: true })
     if (view !== filters.view) setRegionFitKey((current) => current + 1)
+    setSheet('detail')
+  }
+
+  function selectTrack(id: string) {
+    returnTo.current = document.activeElement as HTMLElement
+    update({ track: id, site: '', park: '', arch: '', road: '', garage: '', gravel: '', dataset: 'tracks', trackLayer: true })
     setSheet('detail')
   }
 
@@ -872,6 +940,9 @@ export default function App() {
     const archCountry = filters.archCountry && nextArchCountries.includes(filters.archCountry)
       ? filters.archCountry
       : ''
+    const trackCountry = filters.trackCountry && uniqueTrackCountries(tracksForView(tracks, view)).includes(filters.trackCountry)
+      ? filters.trackCountry
+      : ''
     const nextGarageCountries = uniqueGarageCountries(
       garages.filter((garage) => isGarageInView(garage, view)),
     )
@@ -879,10 +950,10 @@ export default function App() {
       ? filters.garageCountry
       : ''
     if (view === 'north-america' && (filters.dataset === 'parks' || filters.dataset === 'roads' || filters.dataset === 'gravel')) {
-      update({ view, country, archCountry, garageCountry, site: '', park: '', arch: '', road: '', garage: '', gravel: '', dataset: 'sites', roadLayer: false, gravelLayer: false })
+      update({ view, country, archCountry, garageCountry, trackCountry, site: '', park: '', arch: '', road: '', garage: '', gravel: '', track: '', dataset: 'sites', roadLayer: false, gravelLayer: false })
       return
     }
-    update({ view, country, archCountry, garageCountry, site: '', park: '', arch: '', road: '', garage: '', gravel: '' })
+    update({ view, country, archCountry, garageCountry, trackCountry, site: '', park: '', arch: '', road: '', garage: '', gravel: '', track: '' })
   }
 
   const legendSites = useMemo(() => {
@@ -928,6 +999,7 @@ export default function App() {
   const isRoads = dataset === 'roads'
   const isGarages = dataset === 'garages'
   const isGravel = dataset === 'gravel'
+  const isTracks = dataset === 'tracks'
   const showDetail = sheet === 'detail'
   const showList = !picking && !showDetail && (!mobile || sheet === 'list')
   const showInsights = isSites && filters.insights && showList && !planning && !tripsOpen && !offlineOpen
@@ -939,7 +1011,7 @@ export default function App() {
       entranceProvider: verifiedEntranceProvider,
     }).stale
   }, [personal.activeRoute, personal.travelState.trips, verifiedEntranceProvider])
-  const busy = isSites ? loading : isParks ? parksLoading : isRoads ? roadsLoading : isGarages ? garagesLoading : isGravel ? gravelLoading : archaeologyLoading
+  const busy = isSites ? loading : isParks ? parksLoading : isRoads ? roadsLoading : isGarages ? garagesLoading : isGravel ? gravelLoading : isTracks ? tracksLoading : archaeologyLoading
   const parkUnavailableMessage = parksRestricted
     ? 'National park records require private access and are excluded from the public atlas.'
     : 'Park records are missing from private storage. Run npm run ingest:parks, then reload.'
@@ -964,8 +1036,10 @@ export default function App() {
           ? visibleGarages.length
           : isGravel
             ? visibleGravel.length
-            : visibleArchaeology.length
-  const resultCount = `${total.toLocaleString()} ${isParks ? 'park' : isRoads ? 'road' : isGarages ? 'garage' : isGravel ? 'route' : 'site'}${total === 1 ? '' : 's'}`
+            : isTracks
+              ? visibleTracks.length
+              : visibleArchaeology.length
+  const resultCount = `${total.toLocaleString()} ${isParks ? 'park' : isRoads ? 'road' : isGarages ? 'garage' : isGravel ? 'route' : isTracks ? 'circuit' : 'site'}${total === 1 ? '' : 's'}`
   const locationCount = `${locationTotal.toLocaleString()} ${locationTotal === 1 ? 'location' : 'locations'}`
   const filtered = isSites
     ? Boolean(filters.q || filters.country || filters.category || filters.danger || filters.yearFrom || filters.yearTo)
@@ -979,6 +1053,8 @@ export default function App() {
             filters.roadSeason !== 'all' ||
             filters.roadEvidence,
           )
+        : isTracks
+          ? Boolean(filters.trackQ || filters.trackCountry || filters.trackRegion)
         : isGarages
           ? Boolean(filters.garageQ || filters.garageCountry || filters.garageKind !== 'all')
         : isGravel
@@ -995,7 +1071,7 @@ export default function App() {
       detail.current?.scrollTo(0, 0)
       detail.current?.querySelector('button')?.focus({ preventScroll: true })
     }
-  }, [showDetail, filters.site, filters.park, filters.arch, filters.road, filters.garage, filters.gravel, busy])
+  }, [showDetail, filters.site, filters.park, filters.arch, filters.road, filters.garage, filters.gravel, filters.track, busy])
 
   function openList() {
     setPicking(false)
@@ -1011,7 +1087,7 @@ export default function App() {
   function closeDetail() {
     const fromList = returnTo.current && index.current?.contains(returnTo.current)
     setGpxDownloadFailed(false)
-    update({ site: '', park: '', arch: '', road: '', garage: '', gravel: '' })
+    update({ site: '', park: '', arch: '', road: '', garage: '', gravel: '', track: '' })
     setSheet(mobile && !fromList && !planning ? 'map' : 'list')
     requestAnimationFrame(() => {
       if (fromList) returnTo.current?.focus()
@@ -1050,7 +1126,9 @@ export default function App() {
                   ? selectedGravel.representative
                   : selectedGravel?.start
                     ? selectedGravel.start
-                    : null
+                    : selectedTrack?.mapped && selectedTrack.lat != null && selectedTrack.lon != null
+                  ? { lat: selectedTrack.lat, lon: selectedTrack.lon }
+                  : null
 
     if (point && Number.isFinite(point.lat) && Number.isFinite(point.lon)) {
       setArea({
@@ -1065,11 +1143,12 @@ export default function App() {
           selectedRoad?.name ||
           selectedGarage?.name ||
           selectedGravel?.name ||
+          selectedTrack?.name ||
           'Map point',
       })
     }
     setPlanning(true)
-    update({ site: '', park: '', arch: '', road: '', garage: '', gravel: '' })
+    update({ site: '', park: '', arch: '', road: '', garage: '', gravel: '', track: '' })
     openList()
     index.current?.scrollTo(0, 0)
   }
@@ -1078,7 +1157,7 @@ export default function App() {
     setPlanning(false)
     setPicking(false)
     setArea(null)
-    update({ site: '', park: '', arch: '', road: '', garage: '', gravel: '', dataset: previousDataset.current })
+    update({ site: '', park: '', arch: '', road: '', garage: '', gravel: '', track: '', dataset: previousDataset.current })
     setSheet(mobile ? 'map' : 'list')
     setRegionFitKey((key) => key + 1)
     requestAnimationFrame(() => launch.current?.focus())
@@ -1091,7 +1170,7 @@ export default function App() {
     </div>
   ) : busy ? (
     <p className="notice" role="status">
-      {isSites ? 'Loading sites…' : isParks ? 'Loading parks…' : isRoads ? 'Loading roads…' : isGarages ? 'Loading garages…' : isGravel ? 'Loading gravel routes…' : 'Loading archaeological sites…'}
+      {isSites ? 'Loading sites…' : isParks ? 'Loading parks…' : isRoads ? 'Loading roads…' : isGarages ? 'Loading garages…' : isGravel ? 'Loading gravel routes…' : isTracks ? 'Loading circuits…' : 'Loading archaeological sites…'}
     </p>
   ) : null
 
@@ -1251,7 +1330,7 @@ export default function App() {
               onOpenAccount={() => setAccountOpen(true)}
               onClose={() => {
                 setTripsOpen(false)
-                if (filters.site || filters.park || filters.arch || filters.road || filters.garage || filters.gravel) setSheet('detail')
+                if (filters.site || filters.park || filters.arch || filters.road || filters.garage || filters.gravel || filters.track) setSheet('detail')
               }}
               onSelectSite={selectSite}
             />
@@ -1259,6 +1338,7 @@ export default function App() {
             archaeology={nearbyArchaeology}
             garages={nearbyGarages}
             roads={nearbyRoads}
+            tracks={nearbyTracks}
             tripRoads={roads}
             navigation={roadNavigation}
             mobile={mobile}
@@ -1270,6 +1350,7 @@ export default function App() {
             roadStatus={roadsLoading ? 'Loading roads…' : roadError || (roadsMissing ? roadUnavailableMessage : '')}
             gravel={nearbyGravel}
             gravelStatus={gravelLoading ? 'Loading gravel routes…' : gravelError || (gravelMissing ? gravelUnavailable : '')}
+            trackStatus={tracksLoading ? 'Loading circuits…' : tracksMissing ? (tracksMessage || 'Circuit records are unavailable.') : ''}
             online={personal.online}
             offlinePacks={offline.packs}
             offlineEstimate={areaOfflineEstimate}
@@ -1286,7 +1367,7 @@ export default function App() {
               setPicking(true)
               requestAnimationFrame(() => document.querySelector<HTMLElement>('.maplibregl-canvas')?.focus())
             }}
-            onClose={closePlanner} onSite={selectSite} onPark={selectPark} onArchaeology={selectArchaeology} onGarage={selectGarage} onRoad={selectRoad} onGravel={selectGravel}
+            onClose={closePlanner} onSite={selectSite} onPark={selectPark} onArchaeology={selectArchaeology} onGarage={selectGarage} onRoad={selectRoad} onGravel={selectGravel} onTrack={selectTrack}
             travelState={personal.travelState} onCommit={personal.commitTravelState}
             onGuidePins={personal.online ? setGuidePins : undefined} /> : <>
           <div className="dataset-switch" role="group" aria-label="Dataset">
@@ -1300,9 +1381,11 @@ export default function App() {
                 road: '',
                 garage: '',
                 gravel: '',
+                track: '',
                 ...(filters.dataset === 'roads' ? { roadLayer: false } : {}),
                 ...(filters.dataset === 'garages' ? { garageLayer: false } : {}),
                 ...(filters.dataset === 'gravel' ? { gravelLayer: false } : {}),
+                ...(filters.dataset === 'tracks' ? { trackLayer: false } : {}),
               })}
             >
               <Icon name="heritage" />
@@ -1320,9 +1403,11 @@ export default function App() {
                   road: '',
                   garage: '',
                   gravel: '',
+                  track: '',
                   ...(filters.dataset === 'roads' ? { roadLayer: false } : {}),
                   ...(filters.dataset === 'garages' ? { garageLayer: false } : {}),
                   ...(filters.dataset === 'gravel' ? { gravelLayer: false } : {}),
+                  ...(filters.dataset === 'tracks' ? { trackLayer: false } : {}),
                 })}
               >
                 <Icon name="park" />
@@ -1340,9 +1425,11 @@ export default function App() {
                 road: '',
                 garage: '',
                 gravel: '',
+                track: '',
                 ...(filters.dataset === 'roads' ? { roadLayer: false } : {}),
                 ...(filters.dataset === 'garages' ? { garageLayer: false } : {}),
                 ...(filters.dataset === 'gravel' ? { gravelLayer: false } : {}),
+                ...(filters.dataset === 'tracks' ? { trackLayer: false } : {}),
               })}
             >
               <Icon name="archaeology" />
@@ -1360,6 +1447,7 @@ export default function App() {
                   arch: '',
                   gravel: '',
                   garage: '',
+                  track: '', ...(filters.dataset === 'tracks' ? { trackLayer: false } : {}),
                   roadLayer: true,
                   ...(filters.dataset === 'gravel' ? { gravelLayer: false } : {}),
                   ...(filters.dataset === 'garages' ? { garageLayer: false } : {}),
@@ -1379,6 +1467,7 @@ export default function App() {
                 park: '',
                 arch: '',
                 road: '',
+                track: '', ...(filters.dataset === 'tracks' ? { trackLayer: false } : {}),
                 gravel: '',
                 garageLayer: true,
                 ...(filters.dataset === 'roads' ? { roadLayer: false } : {}),
@@ -1399,6 +1488,7 @@ export default function App() {
                   park: '',
                   arch: '',
                   road: '',
+                track: '', ...(filters.dataset === 'tracks' ? { trackLayer: false } : {}),
                   garage: '',
                   gravelLayer: true,
                   ...(filters.dataset === 'roads' ? { roadLayer: false } : {}),
@@ -1410,13 +1500,34 @@ export default function App() {
                 <span className="dataset-label-short">Gravel</span>
               </button>
             )}
+            <button
+              aria-pressed={isTracks}
+              aria-label="Race circuits"
+              onClick={() => update({
+                dataset: 'tracks',
+                site: '',
+                park: '',
+                arch: '',
+                road: '',
+                garage: '',
+                gravel: '',
+                ...(filters.dataset === 'garages' ? { garageLayer: false } : {}),
+                ...(filters.dataset === 'gravel' ? { gravelLayer: false } : {}),
+                trackLayer: true,
+                ...(filters.dataset === 'roads' ? { roadLayer: false } : {}),
+              })}
+            >
+              <Icon name="track" />
+              <span className="dataset-label-full">Race circuits</span>
+              <span className="dataset-label-short">Tracks</span>
+            </button>
           </div>
           <SearchFilters
             key={dataset}
             dataset={dataset}
             filters={filters}
-            countries={isSites ? countries : isParks ? parkCountries : isRoads ? roadCountries : isGarages ? garageCountries : isGravel ? gravelCountries : archaeologyCountries}
-            regions={isRoads ? roadRegions : []}
+            countries={isSites ? countries : isParks ? parkCountries : isRoads ? roadCountries : isGarages ? garageCountries : isGravel ? gravelCountries : isTracks ? trackCountries : archaeologyCountries}
+            regions={isRoads ? roadRegions : isTracks ? trackRegions : []}
             evidenceOptions={isRoads ? roadEvidenceOptions : []}
             bands={isGravel ? gravelBands : []}
             yearMin={years.min}
@@ -1476,10 +1587,10 @@ export default function App() {
             {isGarages && garagesMissing && (
               <p className="notice" role="status">{garagesMessage || 'Garage records are unavailable.'}</p>
             )}
-            {isGravel && gravelMissing && !(isGarages && garagesMissing) && (
+            {isGravel && gravelMissing && (
               <p className="notice" role="status">{gravelUnavailable}</p>
             )}
-            {!(isArch && archaeologyMissing) && !(isRoads && roadsMissing) && !(isGarages && garagesMissing) && !(isGravel && gravelMissing) && (
+            {!(isArch && archaeologyMissing) && !(isRoads && roadsMissing) && !(isGarages && garagesMissing) && !(isGravel && gravelMissing) && !(isTracks && tracksMissing) && (
               <div className="summary" role="status">
                 <h2>{resultCount}</h2>
                 {isSites && <span>{locationCount}</span>}
@@ -1496,6 +1607,8 @@ export default function App() {
                     ? { parkQ: '', parkCountry: '' }
                     : isRoads
                       ? { roadQ: '', roadCountry: '', roadRegion: '', roadSeason: 'all', roadEvidence: '' }
+                      : isTracks
+                        ? { trackQ: '', trackCountry: '', trackRegion: '' }
                       : isGarages
                         ? { garageQ: '', garageCountry: '', garageKind: 'all' }
                       : isGravel
@@ -1551,6 +1664,17 @@ export default function App() {
                     onSelect={selectGravel}
                   />
                 )
+              ) : isTracks ? (
+                <TrackList
+                  tracks={visibleTracks}
+                  selectedId={filters.track}
+                  savedKeys={savedKeySet(personal.travelState)}
+                  visitedKeys={visitedKeySet(personal.travelState)}
+                  distances={trackDistances}
+                  missing={tracksMissing}
+                  missingMessage={tracksMessage}
+                  onSelect={selectTrack}
+                />
               ) : (
                 <ArchaeologyList
                   sites={visibleArchaeology}
@@ -1578,10 +1702,10 @@ export default function App() {
         </aside>
         {showDetail && (
           <aside className="panel detail" ref={detail} aria-label="Place details">
-            {notice || !(isSites ? selected : isParks ? selectedPark : isRoads ? selectedRoad : isGarages ? selectedGarage : isGravel ? selectedGravel : selectedArchaeology) ? <>
+            {notice || !(isSites ? selected : isParks ? selectedPark : isRoads ? selectedRoad : isGarages ? selectedGarage : isGravel ? selectedGravel : isTracks ? selectedTrack : selectedArchaeology) ? <>
               <button className="return" onClick={closeDetail}>
                 <Icon name="back" />
-                {isSites ? 'Close site' : isParks ? 'Close park' : isRoads ? 'Close road' : isGarages ? 'Close garage' : isGravel ? 'Close gravel route' : 'Close archaeological site'}
+                {isSites ? 'Close site' : isParks ? 'Close park' : isRoads ? 'Close road' : isGarages ? 'Close garage' : isGravel ? 'Close gravel route' : isTracks ? 'Close circuit' : 'Close archaeological site'}
               </button>
               {notice ?? (
                 <p className="notice">
@@ -1589,11 +1713,13 @@ export default function App() {
                     ? archaeologyMessage || 'Archaeological site records are unavailable.'
                     : isRoads && roadsMissing
                       ? roadUnavailableMessage
+                      : isTracks && tracksMissing
+                        ? tracksMessage || 'Circuit records are unavailable.'
                       : isGarages && garagesMissing
                         ? garagesMessage || 'Garage records are unavailable.'
                         : isGravel && gravelMissing
                         ? gravelUnavailable
-                        : `This ${isParks ? 'park' : isRoads ? 'road' : isGravel ? 'route' : isGarages ? 'garage' : 'site'} is unavailable.`}
+                        : `This ${isParks ? 'park' : isRoads ? 'road' : isGravel ? 'route' : isGarages ? 'garage' : isTracks ? 'circuit' : 'site'} is unavailable.`}
                 </p>
               )}
               {isRoads && gpxDownloadFailed && !busy && !roadsRestricted && (
@@ -1648,6 +1774,14 @@ export default function App() {
                 onSelectSite={selectSite}
                 onSelectPark={selectPark}
               />
+            ) : isTracks ? (
+              <TrackDetail
+                key={selectedTrack?.id}
+                track={selectedTrack}
+                travelState={personal.travelState}
+                onCommit={personal.commitTravelState}
+                onClose={closeDetail}
+              />
             ) : (
               <ArchaeologyDetail
                 key={selectedArchaeology?.id}
@@ -1693,6 +1827,8 @@ export default function App() {
             gravelLines={visibleGravelLines}
             gravelPoints={visibleGravelPoints}
             selectedGravelId={filters.gravel}
+            tracks={mapTracks}
+            selectedTrackId={filters.track}
             activeDataset={dataset}
             showSites={showSiteLayers}
             showParks={area ? filters.parkLayer : showParkLayers}
@@ -1700,11 +1836,13 @@ export default function App() {
             showRoads={area ? filters.roadLayer && filters.view !== 'north-america' : showRoadLayers}
             showGarages={showGarageLayers}
             showGravel={area ? filters.gravelLayer && filters.view !== 'north-america' : showGravelLayers}
+            showTracks={showTrackLayers}
             onSelectPark={selectPark}
             onSelectArchaeology={selectArchaeology}
             onSelectRoad={selectRoad}
             onSelectGarage={selectGarage}
             onSelectGravel={selectGravel}
+            onSelectTrack={selectTrack}
             hasPanel={showList || showDetail}
             isMobile={mobile}
             mapShellRef={mapWrapRef}
@@ -1778,6 +1916,9 @@ export default function App() {
                 gravelLayer={filters.gravelLayer}
                 onToggleGravelLayer={() => update({ gravelLayer: !filters.gravelLayer })}
                 gravelUnavailable={Boolean(gravelMissing || gravelError)}
+                trackLayer={filters.trackLayer}
+                onToggleTrackLayer={() => update({ trackLayer: !filters.trackLayer })}
+                tracksUnavailable={tracksMissing}
                 showLocalFeatures={showLocalFeatures}
                 onToggleLocalFeatures={() => setShowLocalFeatures((value) => !value)}
                 terrain3d={terrain3d}
@@ -1828,9 +1969,10 @@ export default function App() {
             {showParkLayers && !parksMissing && !parkError && <span><i className="swatch park" />National park</span>}
             {showArchaeologyLayers && !archaeologyMissing && <span><i className="swatch archaeology" />Archaeology</span>}
             {showRoadLayers && !roadsMissing && !roadError && <span><i className="swatch road" />Driving roads</span>}
+            {showTrackLayers && !tracksMissing && <span><i className="swatch track" />Race circuits</span>}
             {showGarageLayers && !garagesMissing && <span><i className="swatch garage" />Garages</span>}
-            {showGravelLayers && !gravelMissing && !gravelError && (!showGarageLayers || garagesMissing) && <span><i className="swatch gravel" />Gravel routes</span>}
-            {!showSiteLayers && (!showParkLayers || parksMissing || parkError) && (!showArchaeologyLayers || archaeologyMissing) && (!showRoadLayers || roadsMissing || roadError) && (!showGravelLayers || gravelMissing || gravelError) && (!showGarageLayers || garagesMissing) && <span>No layers visible</span>}
+            {showGravelLayers && !gravelMissing && !gravelError && <span><i className="swatch gravel" />Gravel routes</span>}
+            {!showSiteLayers && (!showParkLayers || parksMissing || parkError) && (!showArchaeologyLayers || archaeologyMissing) && (!showRoadLayers || roadsMissing || roadError) && (!showGravelLayers || gravelMissing || gravelError) && (!showGarageLayers || garagesMissing) && (!showTrackLayers || tracksMissing) && <span>No layers visible</span>}
           </div>
           {mobile && !showList && !planning && (
             <div className="mobile-tools">
@@ -1839,7 +1981,7 @@ export default function App() {
               <button onClick={() => setListHeight((current) => current === 'peek' ? 'half' : current === 'half' ? 'full' : 'peek')}>
                 {listHeight === 'full' ? 'Peek list' : listHeight === 'half' ? 'Full list' : 'Half list'}
               </button>
-              {(selected || selectedPark || selectedArchaeology || selectedRoad || selectedGarage || selectedGravel) && <button onClick={() => setSheet(showDetail ? 'map' : 'detail')}>
+              {(selected || selectedPark || selectedArchaeology || selectedRoad || selectedGarage || selectedGravel || selectedTrack) && <button onClick={() => setSheet(showDetail ? 'map' : 'detail')}>
                 {showDetail ? 'Hide details' : 'Show details'}
               </button>}
             </div>
@@ -1863,7 +2005,7 @@ export default function App() {
             <Icon name="close" />
           </button>
         </header>
-        <p>Heritage sites, archaeological sites, national parks, garages, a private driving-roads ranking, and a private European gravel ranking</p>
+        <p>Heritage sites, archaeological sites, national parks, garages, worldwide race circuits, a private driving-roads ranking, and a private European gravel ranking</p>
         <p>
         World Heritage List facts and coordinates from the{' '}
         <a href="https://data.unesco.org/explore/dataset/whc001/">UNESCO Open Data Hub (whc001)</a>,
@@ -1885,6 +2027,10 @@ export default function App() {
         Nearby restaurants, accommodations, and tourism from the MICHELIN Guide.
         </p>
         {citation && <p>{citation}</p>}
+        <p>
+          Race circuit names, towns, lap lengths, and official websites are an independent public list.
+          Coordinates come from Wikidata and OpenStreetMap. This atlas is not affiliated with Porsche AG.
+        </p>
         <p>
         Map data and archaeological footprint geometry ©{' '}
         <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a> (<a href="https://opendatacommons.org/licenses/odbl/">ODbL 1.0</a>), © OpenMapTiles, OpenFreeMap. Offline regional vector packs use <a href="https://docs.protomaps.com/basemaps/downloads">Protomaps Basemaps v4</a> (ODbL 1.0 Produced Work).

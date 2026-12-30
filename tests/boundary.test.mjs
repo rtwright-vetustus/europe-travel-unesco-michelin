@@ -104,10 +104,16 @@ test('restricted public path rules flag Protected Planet, MICHELIN, env, and pri
   assert.equal(isRestrictedPublicPath('data/archaeology.core.json'), false)
   assert.equal(isRestrictedPublicPath('data/archaeology-report.json'), false)
   assert.equal(isRestrictedPublicPath('data/garages.core.json'), false)
+  assert.equal(isRestrictedPublicPath('data/tracks.core.json'), false)
+  assert.equal(isRestrictedPublicPath('data/tracks.geojson'), false)
+  assert.equal(isRestrictedPublicPath('data/tracks-report.json'), false)
   assert.equal(isRestrictedPublicPath('atlas.svg'), false)
   assert.ok(PUBLIC_DATA_ALLOWED_FILES.includes('archaeology.core.json'))
   assert.ok(PUBLIC_DATA_ALLOWED_FILES.includes('archaeology-report.json'))
   assert.ok(PUBLIC_DATA_ALLOWED_FILES.includes('garages.core.json'))
+  assert.ok(PUBLIC_DATA_ALLOWED_FILES.includes('tracks.core.json'))
+  assert.ok(PUBLIC_DATA_ALLOWED_FILES.includes('tracks.geojson'))
+  assert.ok(PUBLIC_DATA_ALLOWED_FILES.includes('tracks-report.json'))
 })
 
 test('findExposedViteSecrets catches server-only secrets accidentally prefixed with VITE_', () => {

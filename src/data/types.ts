@@ -92,7 +92,7 @@ export type Site = SiteCore & {
 
 export type MapView = 'europe' | 'north-america' | 'all'
 
-export type Dataset = 'sites' | 'parks' | 'archaeology' | 'roads' | 'garages' | 'gravel'
+export type Dataset = 'sites' | 'parks' | 'archaeology' | 'roads' | 'garages' | 'gravel' | 'tracks'
 
 export type Filters = {
   q: string
@@ -127,10 +127,15 @@ export type Filters = {
   gravelQ: string
   gravelCountry: string
   gravelBand: string
+  track: string
+  trackQ: string
+  trackCountry: string
+  trackRegion: string
   whLayer: boolean
   parkLayer: boolean
   archLayer: boolean
   roadLayer: boolean
   garageLayer: boolean
   gravelLayer: boolean
+  trackLayer: boolean
 }
