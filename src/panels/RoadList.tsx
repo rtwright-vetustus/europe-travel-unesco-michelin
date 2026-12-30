@@ -19,6 +19,8 @@ export function RoadList({ roads, selectedId, season, onSelect }: Props) {
     )
   }
 
+  const showRanking = roads.some((road) => road.rank != null || road.score != null)
+
   return (
     <ul className="site-list road-list">
       {roads.map((road) => {
@@ -32,7 +34,7 @@ export function RoadList({ roads, selectedId, season, onSelect }: Props) {
             >
               <span className="thumb road-thumb">
                 <Icon name="road" size={28} />
-                <span className="road-rank">{formatRoadRank(road.rank)}</span>
+                {road.rank != null ? <span className="road-rank">{formatRoadRank(road.rank)}</span> : null}
               </span>
               <span className="result-text">
                 <span className="site-name">{road.name}</span>
@@ -42,8 +44,8 @@ export function RoadList({ roads, selectedId, season, onSelect }: Props) {
                 </span>
                 <span className="classification">
                   <span className="swatch road" />
-                  {road.list === 'extra' ? roadListLabel(road.list) : null}
-                  {road.list !== 'extra' || road.score != null
+                  {showRanking && road.list === 'extra' ? roadListLabel(road.list) : null}
+                  {road.score != null
                     ? `${road.list === 'extra' ? ' · ' : ''}${formatOpinionScore(road.score)}`
                     : null}
                   {flag && (

@@ -29,7 +29,7 @@ export function GravelList({ routes, selectedId, onSelect }: Props) {
           >
             <span className="thumb gravel-thumb">
               <Icon name="route" size={28} />
-              <span className="gravel-rank">{route.rank}</span>
+              {route.rank != null ? <span className="gravel-rank">{route.rank}</span> : null}
             </span>
             <span className="result-text">
               <span className="site-name">{route.name}</span>
@@ -39,7 +39,7 @@ export function GravelList({ routes, selectedId, onSelect }: Props) {
               </span>
               <span className="classification">
                 <span className="swatch gravel" />
-                {formatGravelOpinionScore(route.score)}
+                {route.score != null ? formatGravelOpinionScore(route.score) : null}
                 {route.band ? <span className="year">{route.band}</span> : null}
               </span>
               {route.unconfirmed && <span className="meta">Unconfirmed gravel share</span>}

@@ -288,34 +288,13 @@ export default function App() {
 
   const personal = usePersonalTravel({
     entranceProvider: verifiedEntranceProvider,
-    onAuthChange: (user) => {
+    onAuthChange: () => {
       setParksLoading(true)
       setParkError('')
       setRoadsLoading(true)
       setRoadError('')
       setGravelLoading(true)
       setGravelError('')
-      if (!user) {
-        setParks([])
-        setParkPolygons(EMPTY)
-        setParkPoints(EMPTY)
-        setParkOutlines(EMPTY)
-        setParkTrails(EMPTY)
-        setTrailsParkId('')
-        setTrailsStatus('')
-        setParksRestricted(true)
-        setRoads([])
-        setRoadLines(EMPTY_ROAD_COLLECTION)
-        setRoadPoints(EMPTY_ROAD_COLLECTION)
-        setRoadsNotes(null)
-        setRoadNavigation([])
-        setRoadNavigationFailed(false)
-        setRoadsRestricted(true)
-        setGravel([])
-        setGravelLines(EMPTY_GRAVEL_COLLECTION)
-        setGravelPoints(EMPTY_GRAVEL_COLLECTION)
-        setGravelRestricted(true)
-      }
       setPrivateRefreshKey((key) => key + 1)
     },
   })
@@ -1058,7 +1037,7 @@ export default function App() {
   }, [personal.activeRoute, personal.travelState.trips, verifiedEntranceProvider])
   const busy = isSites ? loading : isParks ? parksLoading : isRoads ? roadsLoading : isGarages ? garagesLoading : isGravel ? gravelLoading : isTracks ? tracksLoading : archaeologyLoading
   const parkUnavailableMessage = parksRestricted
-    ? 'National park records require private access and are excluded from the public atlas.'
+    ? 'National park records are unavailable.'
     : 'Park records are missing from private storage. Run npm run ingest:parks, then reload.'
   const roadUnavailableMessage = roadsUnavailableMessage({ missing: roadsMissing, restricted: roadsRestricted })
   const gravelUnavailable = gravelUnavailableMessage({ missing: gravelMissing, restricted: gravelRestricted })
@@ -1388,7 +1367,7 @@ export default function App() {
             mobile={mobile}
             localFeatures={localFeatures}
             siteStatus={loading ? 'Loading sites…' : error}
-            parkStatus={parksLoading ? 'Loading parks…' : parkError || (parksMissing ? (parksRestricted ? 'European national parks require private access.' : 'European park records are unavailable.') : '')}
+            parkStatus={parksLoading ? 'Loading parks…' : parkError || (parksMissing ? 'European park records are unavailable.' : '')}
             archaeologyStatus={archaeologyLoading ? 'Loading archaeological sites…' : archaeologyMissing ? (archaeologyMessage || 'Archaeological site records are unavailable.') : ''}
             garageStatus={garagesLoading ? 'Loading garages…' : garagesMissing ? (garagesMessage || 'Garage records are unavailable.') : ''}
             roadStatus={roadsLoading ? 'Loading roads…' : roadError || (roadsMissing ? roadUnavailableMessage : '')}
@@ -2049,7 +2028,7 @@ export default function App() {
             <Icon name="close" />
           </button>
         </header>
-        <p>Heritage sites, archaeological sites, national parks, garages, worldwide race circuits, a private driving-roads ranking, and a private European gravel ranking</p>
+        <p>Heritage sites, archaeological sites, national parks, garages, worldwide race circuits, driving roads, and European gravel routes</p>
         <p>
         World Heritage List facts and coordinates from the{' '}
         <a href="https://data.unesco.org/explore/dataset/whc001/">UNESCO Open Data Hub (whc001)</a>,
@@ -2097,7 +2076,7 @@ export default function App() {
           <h3>Driving roads</h3>
           <p>
             The driving-roads ranking is a personal opinion list. Scores and sub-scores are judgement, not a measured rating.
-            A gap of 0.1 or 0.2 is not meaningful. The ranking stays in private storage and is excluded from the public atlas.
+            A gap of 0.1 or 0.2 is not meaningful. Personal scores, notes, and rankings appear after sign-in.
           </p>
           <p>
             Place search uses Nominatim. Driving lines use the public OSRM demo during ingest only.
@@ -2151,14 +2130,14 @@ export default function App() {
               </ul>
             </>
           ) : (
-            <p>Trip notes appear here when the private roads files include the Notes sheet.</p>
+            <p>Trip notes appear here after sign-in when the roads files include the Notes sheet.</p>
           )}
         </section>
         <section className="credits-roads">
           <h3>Gravel routes</h3>
           <p>
             The European gravel ranking is a personal opinion list. Scores are judgement, not a measured rating.
-            The ranking and publisher tracks stay in private storage and are excluded from the public atlas.
+            Personal scores, notes, and rankings appear after sign-in. Publisher tracks stay out of git and offline packs.
             Display lines are simplified and are not for navigation.
           </p>
           <p>

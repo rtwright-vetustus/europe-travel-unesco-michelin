@@ -109,7 +109,7 @@ function pointsFromParks(parks: readonly Park[]): FeatureCollection {
 /**
  * Loads rights-cleared OpenStreetMap `boundary=national_park` (ODbL 1.0) national parks
  * for the public atlas and offline region packs. Protected Planet (WDPCA) data never
- * enters `public/` and remains strictly private behind `/api/parks/*`.
+ * enters `public/` and is served through `/api/parks/*`.
  */
 export async function loadOpenParks(signal?: AbortSignal): Promise<ParksData | null> {
   try {

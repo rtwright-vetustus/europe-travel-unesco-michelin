@@ -148,7 +148,7 @@ test('loop navigation uses the ingest loop points', () => {
   assert.match(asset.roads[0].gpx, /<trk>/)
 })
 
-test('private roads API serves navigation and GPX without exposing scores', async () => {
+test('roads API serves navigation and GPX without sign-in and without exposing scores', async () => {
   const asset = buildNavigationAsset([susten, snow], {
     type: 'FeatureCollection',
     features: [{ properties: { id: 'susten-pass' }, geometry: sustenLine }],
@@ -169,7 +169,11 @@ test('private roads API serves navigation and GPX without exposing scores', asyn
 
   const unauth = makeRes()
   await handler(makeReq({ url: '/api/roads/navigation' }), unauth)
-  assert.equal(unauth.statusCode, 401)
+  assert.equal(unauth.statusCode, 200)
+  assert.equal(unauth.json().missing, false)
+  assert.equal(unauth.json().roads.length, 2)
+  assert.equal(JSON.stringify(unauth.json()).includes('score'), false)
+  assert.match(unauth.json().roads[0].mapsUrl, /google.com\/maps\/dir/)
 
   const navRes = makeRes()
   await handler(
@@ -183,19 +187,13 @@ test('private roads API serves navigation and GPX without exposing scores', asyn
   assert.equal(JSON.stringify(navRes.json()).includes('score'), false)
 
   const gpxRes = makeRes()
-  await handler(
-    makeReq({ url: '/api/roads/gpx?id=susten-pass', headers: { authorization: 'Bearer roads-token' } }),
-    gpxRes,
-  )
+  await handler(makeReq({ url: '/api/roads/gpx?id=susten-pass' }), gpxRes)
   assert.equal(gpxRes.statusCode, 200)
   assert.match(gpxRes.getHeader('content-type'), /gpx/)
   assert.match(gpxRes.text(), /<trkpt /)
 
   const routeRes = makeRes()
-  await handler(
-    makeReq({ url: '/api/roads/gpx?id=a93-a939-snow-roads', headers: { authorization: 'Bearer roads-token' } }),
-    routeRes,
-  )
+  await handler(makeReq({ url: '/api/roads/gpx?id=a93-a939-snow-roads' }), routeRes)
   assert.match(routeRes.text(), /<rtept /)
   assert.doesNotMatch(routeRes.text(), /<trk>/)
 })
@@ -644,8 +642,9 @@ test('GPX click errors redirect back to the road page', async () => {
 
   const unauth = makeRes()
   await handler(makeReq({ url: '/api/roads/gpx?id=susten-pass' }), unauth)
-  assert.equal(unauth.statusCode, 302)
-  assert.equal(unauth.getHeader('location'), '/?dataset=roads&road=susten-pass&gpxError=1')
+  assert.equal(unauth.statusCode, 200)
+  assert.match(unauth.getHeader('content-type'), /gpx/)
+  assert.match(unauth.text(), /<trkpt /)
 
   const missing = makeRes()
   await handler(
@@ -728,8 +727,8 @@ test('corrupt navigation.json does not fail the roads dataset when core files ar
   assert.match(gpxRes.text(), /<trkpt lat="46.7053798" lon="8.2286304">/)
 })
 
-test('a GPX 401 or persistent 502 still lands on the road page with the GPX error flag', async () => {
-  const unauth = makeRes()
+test('a missing GPX or persistent 502 still lands on the road page with the GPX error flag', async () => {
+  const missingGpx = makeRes()
   const handler = createRoadsHandler({
     env: { PRIVATE_API_TOKEN: 'roads-token' },
     store: createMemoryPrivateStore({
@@ -741,13 +740,19 @@ test('a GPX 401 or persistent 502 still lands on the road page with the GPX erro
     }),
     allowLocalDev: false,
   })
-  await handler(makeReq({ url: '/api/roads/gpx?id=susten-pass' }), unauth)
-  assert.equal(unauth.statusCode, 302)
-  assert.equal(unauth.getHeader('location'), '/?dataset=roads&road=susten-pass&gpxError=1')
+  await handler(makeReq({ url: '/api/roads/gpx?id=missing-road' }), missingGpx)
+  assert.equal(missingGpx.statusCode, 302)
+  assert.equal(missingGpx.getHeader('location'), '/?dataset=roads&road=missing-road&gpxError=1')
 
-  const datasetAfter401 = makeRes()
-  await handler(makeReq({ url: '/api/roads/dataset' }), datasetAfter401)
-  assert.equal(datasetAfter401.statusCode, 401)
+  const publicGpx = makeRes()
+  await handler(makeReq({ url: '/api/roads/gpx?id=susten-pass' }), publicGpx)
+  assert.equal(publicGpx.statusCode, 200)
+  assert.match(publicGpx.text(), /<trkpt /)
+
+  const datasetPublic = makeRes()
+  await handler(makeReq({ url: '/api/roads/dataset' }), datasetPublic)
+  assert.equal(datasetPublic.statusCode, 200)
+  assert.equal(datasetPublic.json().roads[0].score, null)
 
   const failing = createRoadsHandler({
     env: { PRIVATE_API_TOKEN: 'roads-token' },

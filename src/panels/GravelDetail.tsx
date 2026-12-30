@@ -56,7 +56,7 @@ export function GravelDetail({ route, sites, parks, onClose, onSelectSite, onSel
   if (!route) {
     return (
       <div className="detail-body">
-        <p className="empty">Select a gravel route in the list to see its ranking, surface, and notes.</p>
+        <p className="empty">Select a gravel route in the list to see its surface and route notes.</p>
       </div>
     )
   }
@@ -76,11 +76,12 @@ export function GravelDetail({ route, sites, parks, onClose, onSelectSite, onSel
       </button>
       <h2>{route.name}</h2>
       <p className="meta">
-        Rank {route.rank}
-        {' · '}
+        {route.rank != null ? `Rank ${route.rank} · ` : ''}
         {[route.country, route.region].filter(Boolean).join(' · ')}
       </p>
-      <p>{formatGravelOpinionScore(route.score)}. Scores are a personal opinion, not a measured rating.</p>
+      {route.score != null ? (
+        <p>{formatGravelOpinionScore(route.score)}. Scores are a personal opinion, not a measured rating.</p>
+      ) : null}
       <p className="notice gravel-warning" role="status">
         <Icon name="warning" />
         Not for navigation. Publisher tracks are simplified for atlas display only.
@@ -173,13 +174,15 @@ export function GravelDetail({ route, sites, parks, onClose, onSelectSite, onSel
         </section>
       ) : null}
 
-      <section>
-        <h3>Opinion sub-scores</h3>
-        <p>Riding quality: {listed(route.ridingQuality)} / 45</p>
-        <p>Scenery: {listed(route.scenery)} / 25</p>
-        <p>Low traffic: {listed(route.lowTraffic)} / 15</p>
-        <p>Reliability: {listed(route.reliability)} / 15</p>
-      </section>
+      {route.ridingQuality != null || route.scenery != null || route.lowTraffic != null || route.reliability != null ? (
+        <section>
+          <h3>Opinion sub-scores</h3>
+          <p>Riding quality: {listed(route.ridingQuality)} / 45</p>
+          <p>Scenery: {listed(route.scenery)} / 25</p>
+          <p>Low traffic: {listed(route.lowTraffic)} / 15</p>
+          <p>Reliability: {listed(route.reliability)} / 15</p>
+        </section>
+      ) : null}
 
       <section>
         <h3>Nearby heritage</h3>
