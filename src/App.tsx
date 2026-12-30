@@ -1116,11 +1116,10 @@ export default function App() {
           ? selectedPark.representative
           : selectedArchaeology
             ? { lat: selectedArchaeology.lat, lon: selectedArchaeology.lon }
-            : selectedRoad?.representative
-              ? selectedRoad.representative
-              : selectedRoad?.start
-                ? selectedRoad.start
-                : selectedGarage?.mapped && selectedGarage.lat != null && selectedGarage.lon != null
+            : selectedRoad
+              ? [selectedRoad.representative, selectedRoad.start, selectedRoad.end, ...(selectedRoad.via ?? []), ...(selectedRoad.routePoints ?? [])]
+                  .find((point) => point && Number.isFinite(point.lat) && Number.isFinite(point.lon)) ?? null
+              : selectedGarage?.mapped && selectedGarage.lat != null && selectedGarage.lon != null
                   ? { lat: selectedGarage.lat, lon: selectedGarage.lon }
                   : selectedGravel?.representative
                   ? selectedGravel.representative

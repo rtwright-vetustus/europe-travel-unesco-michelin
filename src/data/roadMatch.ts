@@ -45,6 +45,17 @@ export function formatOpinionScore(score: number | null | undefined): string {
   return `Opinion score ${score}`
 }
 
+export function formatRoadRank(rank: number | null | undefined): string {
+  if (rank == null || Number.isNaN(rank)) return '—'
+  return String(rank)
+}
+
+export function roadListLabel(list: Road['list'] | undefined): string {
+  if (list === 'justMissed') return 'Just missed'
+  if (list === 'extra') return 'Unranked extra'
+  return ''
+}
+
 export function roadDirectionsUrl(
   road: Pick<Road, 'start' | 'end' | 'via' | 'startName' | 'endName' | 'country'>,
   { mobile = false }: { mobile?: boolean } = {},
@@ -110,5 +121,9 @@ export function roadTripHref(
 }
 
 export function sortRoadsByRank(roads: readonly Road[]): Road[] {
-  return [...roads].sort((a, b) => a.rank - b.rank || a.name.localeCompare(b.name))
+  return [...roads].sort((a, b) => {
+    const rankA = a.rank == null ? Number.POSITIVE_INFINITY : a.rank
+    const rankB = b.rank == null ? Number.POSITIVE_INFINITY : b.rank
+    return rankA - rankB || a.name.localeCompare(b.name)
+  })
 }

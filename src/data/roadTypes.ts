@@ -2,7 +2,7 @@ export type RoadSeason = 'spring' | 'summer' | 'autumn' | 'winter'
 
 export type RoadSeasonFlag = 'best' | 'care' | 'avoid'
 
-export type RoadListKind = 'top100' | 'justMissed'
+export type RoadListKind = 'top100' | 'justMissed' | 'extra'
 
 export type RoadPoint = {
   name: string | null
@@ -14,7 +14,7 @@ export type RoadSeasons = Record<RoadSeason, RoadSeasonFlag | null>
 
 export type Road = {
   id: string
-  rank: number
+  rank: number | null
   name: string
   country: string
   countries: string[]
@@ -49,6 +49,14 @@ export type Road = {
   mapped: boolean
   loop: boolean
   list: RoadListKind
+  highPoint?: string
+  drivingTime?: string
+  toll?: string
+  seasonWindow?: string
+  notes?: string
+  officialUrl?: string
+  porscheTrailsUrl?: string
+  relatedRankedIds?: string[]
 }
 
 export type RoadsReport = {

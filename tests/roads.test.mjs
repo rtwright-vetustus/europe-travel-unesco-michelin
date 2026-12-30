@@ -12,12 +12,12 @@ import {
 } from '../src/data/filters.ts'
 import { loadRoads, MISSING_ROADS_MESSAGE, RESTRICTED_ROADS_MESSAGE } from '../src/data/loadRoads.ts'
 import { applyRoadFilters, uniqueRoadCountries } from '../src/data/roadFilters.ts'
-import { matchUniqueRoadName, roadDirectionsUrl } from '../src/data/roadMatch.ts'
+import { matchUniqueRoadName, roadDirectionsUrl, sortRoadsByRank } from '../src/data/roadMatch.ts'
 import { parseSeasonFlag, parseStartEndRoute, splitRoadCountries } from '../src/data/roadParse.ts'
 import { mapClickPriority } from '../src/map/clickPriority.ts'
 import { computeRoadFraming } from '../src/map/framing.ts'
 import { typedSearch } from '../src/data/typedSearch.ts'
-import { roadLineCollection, roadPointCollection } from '../src/map/overlays.ts'
+import { roadLineCollection, roadPointCollection, selectedLabelCollection } from '../src/map/overlays.ts'
 import { ROAD_COLOR } from '../src/map/symbols.ts'
 
 function makeReq({ method = 'GET', url = '/', headers = {}, query } = {}) {
@@ -91,6 +91,45 @@ const sampleRoad = {
   loop: false,
   list: 'top100',
 }
+
+test('sortRoadsByRank puts unranked extras after ranks 1 to 113', () => {
+  const extra = {
+    ...sampleRoad,
+    id: 'stelvio-pass',
+    name: 'Stelvio Pass',
+    rank: null,
+    score: null,
+    list: 'extra',
+  }
+  const justMissed = { ...sampleRoad, id: 'just-missed', name: 'Just missed road', rank: 113, list: 'justMissed' }
+  const sorted = sortRoadsByRank([extra, justMissed, sampleRoad])
+  assert.deepEqual(sorted.map((road) => road.id), ['susten-pass', 'just-missed', 'stelvio-pass'])
+})
+
+test('season filter still shows extras that have best or care flags', () => {
+  const extra = {
+    ...sampleRoad,
+    id: 'sa-calobra',
+    name: 'Sa Calobra',
+    rank: null,
+    score: null,
+    list: 'extra',
+    seasons: { spring: 'best', summer: 'care', autumn: 'best', winter: 'care' },
+  }
+  const closedWinter = {
+    ...sampleRoad,
+    id: 'stelvio-pass',
+    name: 'Stelvio Pass',
+    rank: null,
+    score: null,
+    list: 'extra',
+    seasons: { spring: 'care', summer: 'best', autumn: 'care', winter: 'avoid' },
+  }
+  assert.deepEqual(
+    applyRoadFilters([sampleRoad, extra, closedWinter], { ...DEFAULT_FILTERS, roadSeason: 'winter' }).map((road) => road.id),
+    ['sa-calobra'],
+  )
+})
 
 test('nearby advice links only when the whole text matches one road name', () => {
   const roads = [
@@ -497,6 +536,93 @@ test('unmapped road framing skips a null start and uses a finite end or via', ()
   assert.ok(viaOnly)
   assert.ok(viaOnly.bounds.west < 8.4 && viaOnly.bounds.east > 8.4)
   assert.ok(viaOnly.bounds.south < 46.3 && viaOnly.bounds.north > 46.3)
+})
+
+test('unmapped extra with null start and end still plots the representative marker', () => {
+  const extra = {
+    ...sampleRoad,
+    id: 'stelvio-pass',
+    name: 'Stelvio Pass',
+    rank: null,
+    score: null,
+    list: 'extra',
+    mapped: false,
+    start: { name: 'Prato allo Stelvio', lat: null, lon: null },
+    end: { name: 'Bormio', lat: null, lon: null },
+    via: [],
+    representative: { lat: 46.5286, lon: 10.453 },
+  }
+  const points = roadPointCollection([extra], { type: 'FeatureCollection', features: [] }, '')
+  assert.equal(points.features.length, 1)
+  assert.equal(points.features[0].properties?.id, 'stelvio-pass')
+  assert.equal(points.features[0].properties?.kind, 'representative')
+  assert.deepEqual(points.features[0].geometry, {
+    type: 'Point',
+    coordinates: [10.453, 46.5286],
+  })
+
+  const unlabeled = selectedLabelCollection(
+    [],
+    '',
+    null,
+    [],
+    '',
+    [],
+    '',
+    [{ ...extra, representative: null }],
+    'stelvio-pass',
+  )
+  assert.equal(unlabeled.features.length, 0)
+
+  const labeled = selectedLabelCollection([], '', null, [], '', [], '', [extra], 'stelvio-pass')
+  assert.equal(labeled.features.length, 1)
+  assert.equal(labeled.features[0].properties?.id, 'stelvio-pass')
+  assert.deepEqual(labeled.features[0].geometry, {
+    type: 'Point',
+    coordinates: [10.453, 46.5286],
+  })
+})
+
+test('unmapped road with a finite via still frames around that via', () => {
+  const via = { name: 'Passo dello Stelvio', lat: 46.5286, lon: 10.453 }
+  const road = {
+    ...sampleRoad,
+    id: 'stelvio-pass',
+    name: 'Stelvio Pass',
+    mapped: false,
+    start: { name: 'Prato allo Stelvio', lat: null, lon: null },
+    end: { name: 'Bormio', lat: null, lon: null },
+    via: [via],
+    routePoints: [],
+    representative: null,
+  }
+  const framing = computeRoadFraming(road, { type: 'FeatureCollection', features: [] })
+  assert.ok(framing)
+  assert.equal(framing.source, 'road-fallback')
+  assert.ok(framing.bounds.west < via.lon && via.lon < framing.bounds.east)
+  assert.ok(framing.bounds.south < via.lat && via.lat < framing.bounds.north)
+})
+
+test('selected label uses a finite via when start, end, and representative are missing', () => {
+  const via = { name: 'Passo dello Stelvio', lat: 46.5286, lon: 10.453 }
+  const road = {
+    ...sampleRoad,
+    id: 'stelvio-pass',
+    name: 'Stelvio Pass',
+    mapped: false,
+    start: { name: 'Prato allo Stelvio', lat: null, lon: null },
+    end: { name: 'Bormio', lat: null, lon: null },
+    via: [via],
+    routePoints: [],
+    representative: null,
+  }
+  const labeled = selectedLabelCollection([], '', null, [], '', [], '', [road], 'stelvio-pass')
+  assert.equal(labeled.features.length, 1)
+  assert.equal(labeled.features[0].properties?.id, 'stelvio-pass')
+  assert.deepEqual(labeled.features[0].geometry, {
+    type: 'Point',
+    coordinates: [10.453, 46.5286],
+  })
 })
 
 test('missing road overlay collections stay empty and do not throw', () => {

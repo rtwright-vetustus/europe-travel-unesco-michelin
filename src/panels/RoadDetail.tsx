@@ -2,8 +2,10 @@ import { useEffect, useState } from 'react'
 import { Icon } from '../Icon'
 import {
   formatOpinionScore,
+  formatRoadRank,
   matchUniqueRoadName,
   roadDirectionsUrl,
+  roadListLabel,
   roadSeasonFlagLabel,
 } from '../data/roadMatch'
 import { ROAD_SEASONS, type Road, type RoadNavigation } from '../data/roadTypes'
@@ -105,12 +107,18 @@ export function RoadDetail({
       </button>
       <h2>{road.name}</h2>
       <p className="meta">
-        Rank {road.rank}
+        {road.list === 'extra' ? roadListLabel(road.list) : `Rank ${formatRoadRank(road.rank)}`}
         {road.list === 'justMissed' ? ' · Just missed' : ''}
         {' · '}
         {[road.country, road.region].filter(Boolean).join(' · ')}
       </p>
-      <p>{formatOpinionScore(road.score)}. Scores are a personal opinion, not a measured rating.</p>
+      {road.score != null ? (
+        <p>{formatOpinionScore(road.score)}. Scores are a personal opinion, not a measured rating.</p>
+      ) : road.list === 'extra' ? (
+        <p className="meta">This coverage road is unranked and has no personal opinion score.</p>
+      ) : (
+        <p>{formatOpinionScore(road.score)}. Scores are a personal opinion, not a measured rating.</p>
+      )}
       {!road.sourceChecked && (
         <p className="notice road-warning" role="status">
           <Icon name="warning" />
@@ -128,6 +136,14 @@ export function RoadDetail({
           {road.lengthEstimated ? ' (estimate)' : ''}
         </p>
         {road.loop && <p className="meta">This is a loop.</p>}
+        {road.list === 'extra' && (
+          <>
+            <p>High point: {listed(road.highPoint)}</p>
+            <p>Driving time: {listed(road.drivingTime)}</p>
+            <p>Toll: {listed(road.toll)}</p>
+            <p>Season window: {listed(road.seasonWindow)}</p>
+          </>
+        )}
       </section>
 
       <section>
@@ -184,6 +200,13 @@ export function RoadDetail({
         ))}
       </section>
 
+      {road.list === 'extra' && road.notes ? (
+        <section>
+          <h3>Coverage notes</h3>
+          <p>{road.notes}</p>
+        </section>
+      ) : null}
+
       <section>
         <h3>Driving notes</h3>
         <p>Character: {listed(road.character)}</p>
@@ -198,27 +221,54 @@ export function RoadDetail({
         <p>Pairs with: {listed(road.pairsWith)}</p>
       </section>
 
-      <section>
-        <h3>Opinion sub-scores</h3>
-        <p>Driving: {listed(road.drivingScore)} / 10</p>
-        <p>Low traffic: {listed(road.trafficScore)} / 10</p>
-        <p>Surface: {listed(road.surfaceScore)} / 10</p>
-        <p>Scenery: {listed(road.sceneryScore)} / 10</p>
-        <p className="meta">A gap of 0.1 or 0.2 is not meaningful.</p>
-      </section>
+      {road.drivingScore != null || road.trafficScore != null || road.surfaceScore != null || road.sceneryScore != null ? (
+        <section>
+          <h3>Opinion sub-scores</h3>
+          <p>Driving: {listed(road.drivingScore)} / 10</p>
+          <p>Low traffic: {listed(road.trafficScore)} / 10</p>
+          <p>Surface: {listed(road.surfaceScore)} / 10</p>
+          <p>Scenery: {listed(road.sceneryScore)} / 10</p>
+          <p className="meta">A gap of 0.1 or 0.2 is not meaningful.</p>
+        </section>
+      ) : null}
 
       <section>
         <h3>Sources</h3>
         <p>Evidence: {listed(road.evidence)}</p>
-        {road.sourceUrl ? (
+        {road.officialUrl || road.sourceUrl ? (
           <p>
-            <a href={road.sourceUrl} target="_blank" rel="noreferrer">
-              Source page
+            <a href={road.officialUrl || road.sourceUrl} target="_blank" rel="noreferrer">
+              Official source
             </a>
           </p>
         ) : (
           <p>Source page: Not listed</p>
         )}
+        {road.porscheTrailsUrl ? (
+          <p>
+            <a href={road.porscheTrailsUrl} target="_blank" rel="noreferrer">
+              Porsche Trails page
+            </a>
+          </p>
+        ) : null}
+        {road.relatedRankedIds?.length ? (
+          <p>
+            Related ranked roads:{' '}
+            {road.relatedRankedIds.map((id, index) => {
+              const related = roads.find((item) => item.id === id)
+              return (
+                <span key={id}>
+                  {index ? ', ' : ''}
+                  {related ? (
+                    <button type="button" className="road-link" onClick={() => onSelectRoad(related.id)}>
+                      {related.name}
+                    </button>
+                  ) : id}
+                </span>
+              )
+            })}
+          </p>
+        ) : null}
       </section>
     </article>
   )
