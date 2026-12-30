@@ -70,11 +70,17 @@ import {
 } from './overlays'
 import {
   DEFAULT_BASE_STYLE,
-  MAPTERHORN_HILLSHADE_SOURCE_ID,
-  SATELLITE_SOURCE_ID,
   getBaseStyle,
   type BaseStyleId,
 } from './styles'
+import {
+  TILE_RETRY_LIMIT,
+  isBasemapTileSource,
+  isProviderMetadataFailure,
+  shouldCountTileFailure,
+  shouldShowTileNotice,
+  tileUnavailableNotice,
+} from './tileNotice'
 import { registerMapSymbols } from './symbolIcons'
 import { summarizeCluster } from './symbols'
 import {
@@ -425,6 +431,9 @@ export function HeritageMap({
   const prevRegionFitKeyRef = useRef(regionFitKey)
   const prevAreaSigRef = useRef(areaSignature(area))
   const currentStyleRef = useRef<BaseStyleId>(baseStyle)
+  const tileFailureCountRef = useRef(0)
+  const tileRetryCountRef = useRef(0)
+  const tileRetryTimerRef = useRef<number | null>(null)
   const currentOfflineStyleKeyRef = useRef<string>(
     offlineStyleResult ? `${offlineStyleResult.mode}:${offlineStyleResult.effectiveStyleId}` : 'online',
   )
@@ -791,8 +800,37 @@ export function HeritageMap({
 
     map.on('style.load', syncStyleOverlays)
 
-    // Graceful degradation on tile/provider outages without disrupting markers or boundaries
-    let tileFailureCount = 0
+    const clearTileRetryTimer = () => {
+      if (tileRetryTimerRef.current != null) {
+        window.clearTimeout(tileRetryTimerRef.current)
+        tileRetryTimerRef.current = null
+      }
+    }
+
+    const markBasemapHealthy = () => {
+      tileFailureCountRef.current = 0
+      tileRetryCountRef.current = 0
+      clearTileRetryTimer()
+      setProviderNotice('')
+    }
+
+    const scheduleTileRetry = (sourceId: string) => {
+      if (!sourceId || tileRetryCountRef.current >= TILE_RETRY_LIMIT) return
+      if (tileRetryTimerRef.current != null) return
+      const attempt = tileRetryCountRef.current + 1
+      tileRetryTimerRef.current = window.setTimeout(() => {
+        tileRetryTimerRef.current = null
+        tileRetryCountRef.current = attempt
+        if (!map.getSource(sourceId)) return
+        try {
+          map.refreshTiles(sourceId)
+        } catch {
+          // Style may have changed before the retry ran.
+        }
+      }, 350 * attempt)
+    }
+
+    // Retry transient tile failures. Show the outage banner only after repeated errors.
     map.on('error', (event) => {
       const sourceId = 'sourceId' in event ? String(event.sourceId ?? '') : ''
       if (sourceId === MAPTERHORN_TERRAIN_SOURCE_ID && effective3DRef.current.terrain) {
@@ -801,21 +839,29 @@ export function HeritageMap({
         )
         return
       }
-      const errMessage = event.error instanceof Error ? event.error.message : String(event.error ?? '')
       if (
-        sourceId === SATELLITE_SOURCE_ID ||
-        sourceId === MAPTERHORN_HILLSHADE_SOURCE_ID ||
-        sourceId === 'openmaptiles' ||
-        (!sourceId && /fetch|network|tile|style|load|failed/i.test(errMessage))
+        !shouldCountTileFailure({
+          sourceId,
+          error: event.error,
+          styleId: currentStyleRef.current,
+        })
       ) {
-        tileFailureCount += 1
-        if (tileFailureCount >= 1) {
-          const styleLabel = getBaseStyle(currentStyleRef.current).label
-          setProviderNotice(
-            `${styleLabel} map tiles are temporarily unavailable. Heritage markers and boundaries remain active — switch styles or retry later.`,
-          )
-        }
+        return
       }
+      tileFailureCountRef.current += 1
+      if (sourceId) scheduleTileRetry(sourceId)
+      const metadataFailure = isProviderMetadataFailure(sourceId, event.error)
+      const retriesExhausted = Boolean(sourceId) && tileRetryCountRef.current >= TILE_RETRY_LIMIT
+      if (shouldShowTileNotice(tileFailureCountRef.current, metadataFailure || retriesExhausted)) {
+        setProviderNotice(tileUnavailableNotice(getBaseStyle(currentStyleRef.current).label))
+      }
+    })
+
+    map.on('sourcedata', (event) => {
+      if (event.dataType !== 'source' || !event.tile) return
+      if (!isBasemapTileSource(String(event.sourceId ?? ''), currentStyleRef.current)) return
+      if (tileFailureCountRef.current === 0 && tileRetryCountRef.current === 0) return
+      markBasemapHealthy()
     })
 
     map.on('load', () => {
@@ -1169,6 +1215,10 @@ export function HeritageMap({
 
     return () => {
       map.off('style.load', syncStyleOverlays)
+      if (tileRetryTimerRef.current != null) {
+        window.clearTimeout(tileRetryTimerRef.current)
+        tileRetryTimerRef.current = null
+      }
       map.remove()
       mapRef.current = null
     }
@@ -1190,6 +1240,13 @@ export function HeritageMap({
     currentStyleRef.current = baseStyle
     currentOfflineStyleKeyRef.current = nextOfflineKey
     cameraHoldRef.current = true
+    tileFailureCountRef.current = 0
+    tileRetryCountRef.current = 0
+    if (tileRetryTimerRef.current != null) {
+      window.clearTimeout(tileRetryTimerRef.current)
+      tileRetryTimerRef.current = null
+    }
+    setProviderNotice('')
     if (offlineStyleResult) {
       map.setStyle(offlineStyleResult.style)
       return

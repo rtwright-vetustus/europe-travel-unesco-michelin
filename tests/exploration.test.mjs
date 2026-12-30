@@ -9,6 +9,7 @@ import {
   MAPTERHORN_HILLSHADE_SOURCE_ID,
   MAPTERHORN_TILE_URL,
   SATELLITE_SOURCE_ID,
+  buildAtlasStyle,
   buildHistoricalStyle,
   buildSatelliteStyle,
   buildTerrainStyle,
@@ -17,6 +18,13 @@ import {
   listBaseStyles,
   resolveSatelliteConfig,
 } from '../src/map/styles.ts'
+import {
+  isAbortedTileError,
+  isProviderMetadataFailure,
+  shouldCountTileFailure,
+  shouldShowTileNotice,
+  tileUnavailableNotice,
+} from '../src/map/tileNotice.ts'
 import {
   apply3DViewState,
   detect3DCapability,
@@ -167,6 +175,56 @@ test('Satellite, Terrain (Mapterhorn), and Historical style transforms produce v
   const histPoi = historical.layers.find((l) => l.id === 'historical-poi-landmarks')
   assert.ok(histPoi, 'historical POI landmark layer injected')
   assert.ok(histPoi.minzoom >= 11, 'historical landmarks zoom-gated')
+
+  const atlas = buildAtlasStyle({
+    ...input,
+    sources: {
+      ...input.sources,
+      ne2_shaded: {
+        type: 'raster',
+        tiles: ['https://tiles.openfreemap.org/natural_earth/ne2sr/{z}/{x}/{y}.png'],
+        maxzoom: 8,
+      },
+    },
+  })
+  assert.equal(atlas.sources.ne2_shaded.maxzoom, 6)
+  assert.equal(atlas.layers.find((layer) => layer.id === 'natural_earth').maxzoom, 6)
+})
+
+test('tile failure notice ignores aborted requests and waits for repeated basemap errors', () => {
+  assert.equal(isAbortedTileError(Object.assign(new Error('AbortError'), { name: 'AbortError' })), true)
+  assert.equal(
+    shouldCountTileFailure({
+      sourceId: 'openmaptiles',
+      error: Object.assign(new Error('The user aborted a request.'), { name: 'AbortError' }),
+      styleId: 'terrain',
+    }),
+    false,
+  )
+  assert.equal(
+    shouldCountTileFailure({
+      sourceId: 'satellite-imagery',
+      error: new Error('AJAXError: Failed to fetch'),
+      styleId: 'satellite',
+    }),
+    true,
+  )
+  assert.equal(
+    shouldCountTileFailure({
+      sourceId: 'satellite-imagery',
+      error: new Error('AJAXError: Failed to fetch'),
+      styleId: 'historical',
+    }),
+    false,
+  )
+  assert.equal(
+    isProviderMetadataFailure('', new Error('AJAXError: Failed to fetch (0): https://tiles.openfreemap.org/styles/liberty')),
+    true,
+  )
+  assert.equal(shouldShowTileNotice(1), false)
+  assert.equal(shouldShowTileNotice(1, true), true)
+  assert.equal(shouldShowTileNotice(3), true)
+  assert.match(tileUnavailableNotice('Historical'), /Historical map tiles are temporarily unavailable/)
 })
 
 test('Optional 3D terrain and 3D buildings capability detection and reliable 2D fallback', () => {
