@@ -333,6 +333,22 @@ test('garage picker rejects a same-name city in another state', () => {
   assert.equal(pickGarageNominatimHit([cityOnlyCleveland], georgiaExpected).name, 'Cleveland')
 })
 
+test('garage city match rejects a London Road hit in Guildford', () => {
+  const guildford = {
+    display_name: 'Porsche Centre, London Road, Guildford, Surrey, United Kingdom',
+    name: 'Porsche Centre',
+    address: {
+      city: 'Guildford',
+      road: 'London Road',
+      county: 'Surrey',
+      country: 'United Kingdom',
+      country_code: 'gb',
+    },
+  }
+  assert.equal(garageHitMatchesCity(guildford, 'London'), false)
+  assert.equal(garageHitMatchesCity(guildford, 'Guildford'), true)
+})
+
 test('garage city match accepts Lisboa and rejects a same-name hit in another town', () => {
   assert.equal(garageHitMatchesCity({
     display_name: 'Porsche, Lisbon, Portugal',
@@ -1628,6 +1644,42 @@ test('street lookup falls back to Photon when Nominatim has no house-number hit'
   assert.equal(result.house_number, '1')
   assert.equal(result.lat, 51.4098794)
   assert.equal(result.lon, 12.2953368)
+})
+
+test('nearby city-mismatched business stays the town city-only pin', async () => {
+  const seed = {
+    id: 'porsche-centre-mayfair',
+    name: 'Porsche Centre Mayfair',
+    city: 'London',
+    country: 'United Kingdom',
+    countryCode: 'gb',
+    countryNames: ['United Kingdom'],
+  }
+  const result = await geocodeSeed(seed, false, {
+    searchGaragePlace: async () => ({
+      ok: true,
+      cityMatch: false,
+      businessMatch: true,
+      listingMatch: true,
+      lat: 51.52,
+      lon: -0.16,
+      displayName: 'Porsche Centre, Guildford, United Kingdom',
+      precision: 'city-only',
+    }),
+    searchGarageStreetAddress: async () => ({ ok: false, reason: 'no street address hit' }),
+    searchGarageTown: async () => ({
+      ok: true,
+      cityMatch: true,
+      lat: 51.5074,
+      lon: -0.1278,
+      displayName: 'London, United Kingdom',
+    }),
+  })
+  assert.equal(result.geo.ok, true)
+  assert.equal(result.geo.precision, 'city-only')
+  assert.equal(result.geo.lat, 51.5074)
+  assert.equal(result.geo.lon, -0.1278)
+  assert.notEqual(result.geo.lat, 51.52)
 })
 
 test('nearby named business keeps its coordinates when the street text is missing', async () => {

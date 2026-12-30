@@ -127,37 +127,33 @@ export function garageHitMatchesHouseNumber(hit, housenumber) {
   return poiHasToken(hay, expected)
 }
 
-function hitCityText(hit) {
-  return normalizeText([
-    hit?.display_name,
-    hit?.name,
+function cityPlaceFields(hit) {
+  return [
     hit?.address?.city,
     hit?.address?.town,
     hit?.address?.village,
     hit?.address?.municipality,
-    hit?.address?.suburb,
-    hit?.address?.county,
-  ].filter(Boolean).join(' '))
+  ].filter(Boolean)
+}
+
+function cityNameMatchesValue(value, expected) {
+  const raw = String(value || '')
+  if ((CITY_NATIVE_ALIASES[expected] || []).some((alias) => raw.includes(alias))) return true
+  const hay = normalizeText(value)
+  if (!hay) return false
+  const aliases = [expected, ...(CITY_ALIASES[expected] || [])]
+  return aliases.some((alias) => hay === alias || ` ${hay} `.includes(` ${alias} `))
 }
 
 export function garageHitMatchesCity(hit, city) {
   const expected = normalizeText(city)
   if (!expected) return true
-  const hay = hitCityText(hit)
-  if (hay.includes(expected)) return true
-  if ((CITY_ALIASES[expected] || []).some((alias) => hay.includes(alias))) return true
-  const raw = [
-    hit?.display_name,
-    hit?.name,
-    hit?.address?.city,
-    hit?.address?.town,
-    hit?.address?.village,
-    hit?.address?.municipality,
-    hit?.address?.suburb,
-    hit?.address?.county,
-    hit?.address?.state,
-  ].filter(Boolean).join(' ')
-  return (CITY_NATIVE_ALIASES[expected] || []).some((alias) => raw.includes(alias))
+  const placeFields = cityPlaceFields(hit)
+  if (placeFields.length) {
+    return [...placeFields, hit?.address?.suburb].some((value) => cityNameMatchesValue(value, expected))
+  }
+  return [hit?.display_name, hit?.name, hit?.address?.suburb]
+    .some((value) => cityNameMatchesValue(value, expected))
 }
 
 function hitRegionValues(hit) {
