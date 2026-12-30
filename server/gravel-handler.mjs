@@ -1,12 +1,12 @@
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import {
-  authorizePrivateRequest,
   readServerEnv,
   sanitizeErrorMessage,
   sendJson,
 } from './boundary.mjs'
 import { createPrivateStoreFromEnv } from './private-storage.mjs'
+import { includePrivateDatasetFields, toPublicFeatureCollection, toPublicGravelRoutes } from './public-dataset.mjs'
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..')
 const EMPTY_COLLECTION = Object.freeze({ type: 'FeatureCollection', features: [] })
@@ -58,12 +58,6 @@ export function createGravelHandler(options = {}) {
       return true
     }
 
-    const auth = await authorizePrivateRequest(req, { env, allowLocalDev, verifySession })
-    if (!auth.ok) {
-      sendJson(res, auth.status, { error: auth.error, code: auth.code })
-      return true
-    }
-
     if (store.driver === 'unconfigured') {
       sendJson(res, 503, {
         error: 'Private storage is not configured on this deployment.',
@@ -85,10 +79,13 @@ export function createGravelHandler(options = {}) {
           })
           return true
         }
+        const includePrivate = await includePrivateDatasetFields(req, { env, allowLocalDev, verifySession })
+        const lines = sources.lines || EMPTY_COLLECTION
+        const points = sources.points || EMPTY_COLLECTION
         sendJson(res, 200, {
-          routes: sources.routes,
-          lines: sources.lines || EMPTY_COLLECTION,
-          points: sources.points || EMPTY_COLLECTION,
+          routes: includePrivate ? sources.routes : toPublicGravelRoutes(sources.routes),
+          lines: includePrivate ? lines : toPublicFeatureCollection(lines),
+          points: includePrivate ? points : toPublicFeatureCollection(points),
           report: sources.report,
           missing: false,
         })

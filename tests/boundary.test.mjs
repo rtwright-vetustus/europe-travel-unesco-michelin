@@ -308,7 +308,7 @@ test('private storage adapters validate keys, isolate filesystem paths, and supp
   assert.deepEqual(await kvStore.getJson('parks/report.json'), { parkCount: 12 })
 })
 
-test('parks API handler and Vercel endpoint enforce fail-closed auth, private headers, validation, and secret redaction', async () => {
+test('parks API handler and Vercel endpoint serve park data without sign-in, keep private headers, validation, and secret redaction', async () => {
   const store = createMemoryPrivateStore({
     'parks/core.json': [{ id: '101', name: 'Vanoise', countries: ['France'] }],
     'parks/polygons.geojson': { type: 'FeatureCollection', features: [] },
@@ -325,10 +325,12 @@ test('parks API handler and Vercel endpoint enforce fail-closed auth, private he
     },
   })
 
-  // Unauthenticated request fails closed with 401 and no-store/noindex headers.
+  // Signed-out visitors can load park records. Responses stay no-store/noindex.
   const unauthRes = makeRes()
   await handler(makeReq({ url: '/api/parks/dataset' }), unauthRes)
-  assert.equal(unauthRes.statusCode, 401)
+  assert.equal(unauthRes.statusCode, 200)
+  assert.equal(unauthRes.json().missing, false)
+  assert.equal(unauthRes.json().parks.length, 1)
   assert.equal(unauthRes.getHeader('cache-control'), 'private, no-store, max-age=0')
   assert.equal(unauthRes.getHeader('x-robots-tag'), 'noindex, nofollow')
 
@@ -349,28 +351,28 @@ test('parks API handler and Vercel endpoint enforce fail-closed auth, private he
 
   // Invalid park ID rejected.
   const badIdRes = makeRes()
-  await handler(
-    makeReq({ url: '/api/parks/europeana?id=../etc', headers: { authorization: 'Bearer parks-token' } }),
-    badIdRes,
-  )
+  await handler(makeReq({ url: '/api/parks/europeana?id=../etc' }), badIdRes)
   assert.equal(badIdRes.statusCode, 400)
 
   // Error message redacts server-side secret key.
   const errRes = makeRes()
-  await handler(
-    makeReq({ url: '/api/parks/europeana?id=101', headers: { authorization: 'Bearer parks-token' } }),
-    errRes,
-  )
+  await handler(makeReq({ url: '/api/parks/europeana?id=101' }), errRes)
   assert.equal(errRes.statusCode, 502)
   assert.ok(!errRes.text().includes('eu-secret-key-999'))
   assert.ok(errRes.text().includes('[REDACTED]'))
 
-  // Vercel dynamic endpoint wrapper fails closed when unconfigured.
-  const vercelEndpoint = createVercelParksEndpoint({ env: { VERCEL: '1' }, store })
+  // Hosted park routes still fail closed when private storage is missing.
+  const vercelEndpoint = createVercelParksEndpoint({ env: { VERCEL: '1' } })
   const vercelRes = makeRes()
   await vercelEndpoint(makeReq({ url: '/dataset', query: { route: 'dataset' } }), vercelRes)
   assert.equal(vercelRes.statusCode, 503)
   assert.equal(vercelRes.getHeader('cache-control'), 'private, no-store, max-age=0')
+
+  const vercelPublic = createVercelParksEndpoint({ env: { VERCEL: '1' }, store })
+  const vercelPublicRes = makeRes()
+  await vercelPublic(makeReq({ url: '/dataset', query: { route: 'dataset' } }), vercelPublicRes)
+  assert.equal(vercelPublicRes.statusCode, 200)
+  assert.equal(vercelPublicRes.json().parks[0].id, '101')
 })
 
 test('michelin API handler and Vercel endpoint allow public live lookups, validate IDs, and redact secrets', async () => {

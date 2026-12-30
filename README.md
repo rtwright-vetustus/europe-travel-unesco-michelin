@@ -1,10 +1,10 @@
 # Wright Travel Guide
 
-Wright Travel Guide maps UNESCO World Heritage sites in Europe and North America, with live MICHELIN Guide lookups served through `/api/michelin/*` and optional private national park, driving-roads, and European gravel-route features kept behind a server-side API boundary.
+Wright Travel Guide maps UNESCO World Heritage sites in Europe and North America, with live MICHELIN Guide lookups served through `/api/michelin/*`. National parks, driving roads, and European gravel routes load without sign-in. Personal scores, notes, and rankings stay behind a signed-in session.
 
 ## Public vs private data boundary
 
-The repository is public and designed to deploy as a static public atlas on Vercel alongside server-side API routes (`api/michelin/[route].mjs` for live Guide lookups, and `api/parks/[route].mjs` for private park data).
+The repository is public and designed to deploy as a static public atlas on Vercel alongside server-side API routes (`api/michelin/[route].mjs` for live Guide lookups, `api/parks/[route].mjs` for park data, `api/roads/[route].mjs` for driving roads, and `api/gravel/[route].mjs` for gravel routes).
 
 ### Public assets (`public/` and `dist/`)
 Only cleared public atlas data is stored in `public/data/` and emitted into `dist/`:
@@ -16,23 +16,23 @@ Only cleared public atlas data is stored in `public/data/` and emitted into `dis
 
 ### Restricted / private data (excluded from `public/`, `dist/`, git, and offline packs)
 The following sources are never committed to git, never written to `public/`, never copied into `dist/`, and must be excluded from any downloadable offline packs:
-- **Protected Planet / WDPCA park records and geometry** (`parks/core.json`, `parks/polygons.geojson`, `parks/points.geojson`, `parks/report.json`): written only to private storage (`data/private/` locally or Vercel Blob/KV), never to `public/data/`. Protected Planet terms prohibit non-commercial redistribution, sub-licensing, and offering WDPCA records as downloads.
-- **Personal driving-roads ranking** (`roads.core.json`, `roads.geojson`, `roads.points.geojson`, `roads-report.json`, `roads.notes.json`; served as `roads/core.json`, `roads/lines.geojson`, `roads/points.geojson`, `roads/report.json`, `roads/notes.json`): written only to private storage and served through `/api/roads/*`. Personal scores, GT3 notes, the ranking, and the source workbook stay out of git, `public/data`, and a public `dist/`. Missing road files leave an empty roads dataset and a non-blocking notice; sites, parks, and archaeology still load. Scores in the ranking are a personal opinion.
-- **Personal European gravel ranking** (`gravel/core.json`, `gravel/lines.geojson`, `gravel/points.geojson`, `gravel/report.json`): written only to private storage and served through `/api/gravel/*`. Opinion scores, ranking, climate tables, simplified publisher tracks, GPX, `img.js`, and the source CSV/xlsx stay out of git, `public/data`, `dist/`, and offline packs. Members-only ranks 1, 6, 32, and 34 keep the catalogue row and publisher link only. Missing gravel files leave an empty gravel dataset and a private-access notice; the rest of the atlas still loads. Display lines are simplified and are not for navigation.
+- **Protected Planet / WDPCA park records and geometry** (`parks/core.json`, `parks/polygons.geojson`, `parks/points.geojson`, `parks/report.json`): written only to private storage (`data/private/` locally or Vercel Blob/KV), never to `public/data/`. The running app serves these records through `/api/parks/*` without sign-in. Protected Planet terms prohibit non-commercial redistribution, sub-licensing, and offering WDPCA records as downloads.
+- **Driving roads** (`roads.core.json`, `roads.geojson`, `roads.points.geojson`, `roads-report.json`, `roads.notes.json`; served as `roads/core.json`, `roads/lines.geojson`, `roads/points.geojson`, `roads/report.json`, `roads/notes.json`): written only to private storage and served through `/api/roads/*`. Signed-out visitors receive names, routes, seasons, map geometry, GPX, and Google Maps links. Personal scores, notes, and rankings are included only for a signed-in session or API token. The source workbook stays out of git, `public/data`, and a public `dist/`. Missing road files leave an empty roads dataset and a non-blocking notice; sites, parks, and archaeology still load. Scores in the ranking are a personal opinion.
+- **European gravel routes** (`gravel/core.json`, `gravel/lines.geojson`, `gravel/points.geojson`, `gravel/report.json`): written only to private storage and served through `/api/gravel/*`. Signed-out visitors receive catalogue rows, simplified display lines, and climate tables. Personal scores, notes, and rankings are included only for a signed-in session or API token. GPX, `img.js`, and the source CSV/xlsx stay out of git, `public/data`, `dist/`, and offline packs. Members-only ranks 1, 6, 32, and 34 keep the catalogue row and publisher link only. Missing gravel files leave an empty gravel dataset and a non-blocking notice; the rest of the atlas still loads. Display lines are simplified and are not for navigation.
 - **MICHELIN Guide catalogue and caches** (`michelin/catalogue.json`, `michelin/<siteId>.json`, raw downloads in `data/raw/michelin-bulk/`): stored only in private storage, never written to `public/` or `dist/`, and never packed for offline download. The public atlas reads live Guide restaurants, accommodations, and tourism through `/api/michelin/*`. Each listing links to the official Guide, Tablet, or travel-guide page.
-- **Europeana park picture lookups** (`/api/parks/europeana`) and **park trail/outline caches** (`parks/osm-outlines.geojson`, `osm/trails/<parkId>.json`): served only through `/api/parks/*` using server-side keys and private storage.
+- **Europeana park picture lookups** (`/api/parks/europeana`) and **park trail/outline caches** (`parks/osm-outlines.geojson`, `osm/trails/<parkId>.json`): served through `/api/parks/*` using server-side keys and private storage.
 - **Unlicensed or non-commercial/no-derivatives photos**: rejected during ingestion (`scripts/sources/commons.mjs` and `scripts/sources/europeana.mjs`).
 
 A Vite build safeguard (`public-boundary-guard` in `vite.config.ts`) fails the build if restricted files appear in `public/` or `dist/` or if any server-side secret is prefixed with `VITE_`.
 
 ### API behaviour
 - `/api/michelin/nearby` and `/api/michelin/cached` are public routes. They return `Cache-Control: private, no-store, max-age=0` and `X-Robots-Tag: noindex, nofollow`. They need hosted private storage. When `michelin/catalogue.json` is present, they answer from it with up to 8 restaurants and 5 accommodations per site and spend no Anakin credits. Without it, `ANAKIN_API_KEY` is needed when a cache miss requires a live Anakin lookup.
-- `/api/michelin/area?lat=&lon=&km=` searches the catalogue around any point, up to 200 km. It returns the top 150 restaurants and 60 accommodations with full totals. It needs the same sign-in as the private routes below and fails closed in the same way. Signed-out visitors, and deployments without a catalogue, fall back to the per-site lookups.
+- `/api/michelin/area?lat=&lon=&km=` searches the catalogue around any point, up to 200 km. It returns the top 150 restaurants and 60 accommodations with full totals. It requires a valid bearer token or signed `wtg_session` cookie, and returns `401` without one or `503` when private authentication is not configured. In local `vite dev`, loopback requests are permitted when no auth secret is set unless `PUBLIC_BOUNDARY_STRICT=1` is enabled. Signed-out visitors, and deployments without a catalogue, fall back to the per-site lookups.
 - All `/api/parks/*`, `/api/roads/*`, and `/api/gravel/*` routes return `Cache-Control: private, no-store, max-age=0` and `X-Robots-Tag: noindex, nofollow`.
-- On hosted deployments (Vercel) and in `vite preview`, private park, road, and gravel routes **fail closed**:
-  - HTTP `503` when private authentication (`PRIVATE_API_TOKEN` or `PRIVATE_SESSION_SECRET`) or hosted private storage is not configured.
-  - HTTP `401` when authentication is configured and the request does not provide a valid bearer token (`Authorization: Bearer ...` / `x-private-access-token`) or signed `wtg_session` cookie.
-- In local `vite dev`, loopback requests (`127.0.0.1` / `localhost` without forwarding headers) are permitted when no auth secret is set unless `PUBLIC_BOUNDARY_STRICT=1` is enabled.
+- `/api/parks/*`, `/api/roads/dataset`, `/api/roads/navigation`, `/api/roads/gpx`, and `/api/gravel/dataset` load without sign-in when hosted private storage is configured.
+- Personal scores, notes, and rankings on `/api/roads/dataset` and `/api/gravel/dataset` are included only when the request provides a valid bearer token (`Authorization: Bearer ...` / `x-private-access-token`) or signed `wtg_session` cookie.
+- On hosted deployments (Vercel) and in `vite preview`, these routes return HTTP `503` when hosted private storage is not configured.
+- `/api/trips/*` and `/api/routes/*` still require a signed-in session.
 
 ## Local setup
 
@@ -76,13 +76,13 @@ The archaeological sites layer covers Europe and North America and stays non-blo
 
 ## Vercel deployment and environment variables
 
-Deploying the public UNESCO atlas to Vercel requires **no environment variables** — static assets build cleanly into `dist/`, and private park routes fail closed (`503`) while the UI stays functional.
+Deploying the public UNESCO atlas to Vercel requires **no environment variables** — static assets build cleanly into `dist/`. Park, road, and gravel API routes return `503` until hosted private storage is configured, and the rest of the UI stays functional.
 
-To enable live MICHELIN Guide lookups and private park routes on Vercel, configure **server-side** environment variables in the Vercel project settings (never prefix any of these with `VITE_`):
+To enable live MICHELIN Guide lookups and park, road, and gravel routes on Vercel, configure **server-side** environment variables in the Vercel project settings (never prefix any of these with `VITE_`):
 
 | Variable | Scope | Purpose |
 | --- | --- | --- |
-| `PRIVATE_API_TOKEN` | Server only | Bearer / `x-private-access-token` secret for `/api/parks/*`, `/api/roads/*`, and `/api/gravel/*`. |
+| `PRIVATE_API_TOKEN` | Server only | Bearer / `x-private-access-token` secret that unlocks personal scores, notes, and rankings on `/api/roads/*` and `/api/gravel/*`, and grants access to `/api/michelin/area`. |
 | `PRIVATE_SESSION_SECRET` | Server only | HMAC-SHA256 signing secret for `HttpOnly` `wtg_session` cookies. |
 | `PRIVATE_STORAGE_DRIVER` | Server only | `auto` (default), `vercel-blob`, `vercel-kv`, or `fs` (dev only). |
 | `BLOB_READ_WRITE_TOKEN` | Server only | Vercel Blob token (private blobs) when using `vercel-blob`. |
@@ -106,9 +106,9 @@ To enable live MICHELIN Guide lookups and private park routes on Vercel, configu
 - **Wikipedia**: Site extracts and article links under [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/), with links to each source article.
 - **Wikimedia Commons**: Site photos filtered to open, reusable licences; author, licence link, and Commons file URL are shown on each site panel.
 - **OpenFreeMap / OpenMapTiles / OpenStreetMap**: Basemap tiles, archaeological footprint areas and fill records, and local POI / trail queries. Map data `© OpenStreetMap contributors` ([ODbL](https://www.openstreetmap.org/copyright)), `© OpenMapTiles`, `OpenFreeMap`.
-- **Protected Planet (WDPCA)** *(private only — excluded from public builds and offline packs)*: Non-commercial use only; no redistribution or download access. Displays the required UNEP-WCMC & IUCN citation with release month/year and link to `https://www.protectedplanet.net`.
+- **Protected Planet (WDPCA)** *(served through `/api/parks/*`; excluded from `public/`, `dist/`, and offline packs)*: Non-commercial use only; no redistribution or download access. Displays the required UNEP-WCMC & IUCN citation with release month/year and link to `https://www.protectedplanet.net`.
 - **MICHELIN Guide via Anakin** *(`/api/michelin/*` lookups — catalogue and caches excluded from public builds and offline packs)*: Restaurants, accommodations, and tourism listings link to `https://guide.michelin.com`, the official Tablet hotel page, or the city travel-guide page.
 - **GeoNames**: Town coordinates used to place MICHELIN Guide listings, from [GeoNames](https://www.geonames.org/) under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
 - **Europeana** *(private API route)*: Metadata is CC0; images are filtered to `reusability=open` (Public Domain, CC0, CC BY, CC BY-SA) excluding `previewNoDistribute`, with provider, rights URL, and Europeana record link displayed.
-- **Personal driving-roads ranking** *(private only — excluded from public builds and offline packs)*: Opinion scores, season flags, and trip notes from a local workbook. Place names are resolved with [Nominatim](https://nominatim.org/) and driving lines with the public [OSRM](https://project-osrm.org/) demo during ingest only. The running app does not call those services. Keep one thread, an identifying User-Agent, and at most 1 request per second. Map data © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright); see [openstreetmap.org/fixthemap](https://www.openstreetmap.org/fixthemap).
-- **Personal European gravel ranking** *(private only — excluded from public builds and offline packs)*: Opinion scores and catalogue notes from a local CSV. Publisher tracks and photos belong to the route publishers. The atlas does not copy photos or GPX files. Unmapped starts are resolved with [Nominatim](https://nominatim.org/) during ingest only. Display lines are simplified and are not for navigation.
+- **Driving roads** *(served through `/api/roads/*`; excluded from public builds and offline packs)*: Names, routes, season flags, GPX, and Google Maps links load without sign-in. Opinion scores, rankings, and trip notes from a local workbook appear after sign-in. Place names are resolved with [Nominatim](https://nominatim.org/) and driving lines with the public [OSRM](https://project-osrm.org/) demo during ingest only. The running app does not call those services. Keep one thread, an identifying User-Agent, and at most 1 request per second. Map data © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright); see [openstreetmap.org/fixthemap](https://www.openstreetmap.org/fixthemap).
+- **European gravel routes** *(served through `/api/gravel/*`; excluded from public builds and offline packs)*: Catalogue rows and simplified display lines load without sign-in. Opinion scores, rankings, and personal notes appear after sign-in. Publisher tracks and photos belong to the route publishers. The atlas does not copy photos or GPX files. Unmapped starts are resolved with [Nominatim](https://nominatim.org/) during ingest only. Display lines are simplified and are not for navigation.

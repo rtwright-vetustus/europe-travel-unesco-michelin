@@ -2,12 +2,12 @@ import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import {
   applyPrivateHeaders,
-  authorizePrivateRequest,
   readServerEnv,
   sanitizeErrorMessage,
   sendJson,
 } from './boundary.mjs'
 import { createPrivateStoreFromEnv } from './private-storage.mjs'
+import { includePrivateDatasetFields, toPublicFeatureCollection, toPublicRoads } from './public-dataset.mjs'
 import { toAppNotes, toAppReport, toAppRoads } from '../scripts/roads-app-shape.mjs'
 import { displayLineCollection } from '../scripts/roads-display-lines.mjs'
 import {
@@ -232,16 +232,6 @@ export function createRoadsHandler(options = {}) {
       return true
     }
 
-    const auth = await authorizePrivateRequest(req, { env, allowLocalDev, verifySession })
-    if (!auth.ok) {
-      if (gpxRequest) {
-        redirectGpxFailure(res, gpxId)
-        return true
-      }
-      sendJson(res, auth.status, { error: auth.error, code: auth.code })
-      return true
-    }
-
     if (store.driver === 'unconfigured') {
       if (gpxRequest) {
         redirectGpxFailure(res, gpxId)
@@ -269,12 +259,16 @@ export function createRoadsHandler(options = {}) {
           return true
         }
         const lineCollection = sources.lines || EMPTY_COLLECTION
+        const includePrivate = await includePrivateDatasetFields(req, { env, allowLocalDev, verifySession })
+        const roads = toAppRoads(sources.rawRoads, lineCollection)
+        const lines = displayLineCollection(lineCollection)
+        const points = sources.points || EMPTY_COLLECTION
         sendJson(res, 200, {
-          roads: toAppRoads(sources.rawRoads, lineCollection),
-          lines: displayLineCollection(lineCollection),
-          points: sources.points || EMPTY_COLLECTION,
+          roads: includePrivate ? roads : toPublicRoads(roads),
+          lines: includePrivate ? lines : toPublicFeatureCollection(lines),
+          points: includePrivate ? points : toPublicFeatureCollection(points),
           report: toAppReport(sources.report),
-          notes: sources.notes ? toAppNotes(sources.notes) : null,
+          notes: includePrivate && sources.notes ? toAppNotes(sources.notes) : null,
           missing: false,
         })
         return true

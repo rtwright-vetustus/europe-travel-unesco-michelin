@@ -23,7 +23,11 @@ export function uniqueGravelBands(routes: readonly GravelRoute[]): string[] {
 }
 
 export function sortGravelByRank(routes: readonly GravelRoute[]): GravelRoute[] {
-  return [...routes].sort((a, b) => a.rank - b.rank || a.name.localeCompare(b.name))
+  return [...routes].sort((a, b) => {
+    const rankA = a.rank == null ? Number.POSITIVE_INFINITY : a.rank
+    const rankB = b.rank == null ? Number.POSITIVE_INFINITY : b.rank
+    return rankA - rankB || a.name.localeCompare(b.name)
+  })
 }
 
 export function formatGravelOpinionScore(score: number | null | undefined): string {

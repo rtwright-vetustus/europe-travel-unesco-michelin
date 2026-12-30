@@ -331,7 +331,7 @@ test('loadRoads treats missing, unauthorized, and invalid private files as an em
     globalThis.fetch = originalFetch
   }
   assert.match(MISSING_ROADS_MESSAGE, /ingest:roads/)
-  assert.match(RESTRICTED_ROADS_MESSAGE, /private access/)
+  assert.match(RESTRICTED_ROADS_MESSAGE, /unavailable/)
 })
 
 test('roads API handler returns missing private files without failing closed for the rest of the atlas', async () => {
@@ -341,7 +341,8 @@ test('roads API handler returns missing private files without failing closed for
 
   const unauthRes = makeRes()
   await handler(makeReq({ url: '/api/roads/dataset' }), unauthRes)
-  assert.equal(unauthRes.statusCode, 401)
+  assert.equal(unauthRes.statusCode, 200)
+  assert.equal(unauthRes.json().missing, true)
   assert.equal(unauthRes.getHeader('cache-control'), 'private, no-store, max-age=0')
 
   const missingRes = makeRes()
@@ -355,12 +356,40 @@ test('roads API handler returns missing private files without failing closed for
 
   const filled = createMemoryPrivateStore({
     'roads/core.json': [sampleRoad],
-    'roads/lines.geojson': { type: 'FeatureCollection', features: [] },
-    'roads/points.geojson': { type: 'FeatureCollection', features: [] },
+    'roads/lines.geojson': {
+      type: 'FeatureCollection',
+      features: [{
+        type: 'Feature',
+        properties: { id: 'susten-pass', name: 'Susten Pass', rank: 1 },
+        geometry: { type: 'LineString', coordinates: [[8.23, 46.7], [8.6, 46.7]] },
+      }],
+    },
+    'roads/points.geojson': {
+      type: 'FeatureCollection',
+      features: [{
+        type: 'Feature',
+        properties: { id: 'susten-pass', name: 'Susten Pass', rank: 1, role: 'start' },
+        geometry: { type: 'Point', coordinates: [8.23, 46.7] },
+      }],
+    },
     'roads/report.json': { roadCount: 1 },
     'roads/notes.json': { method: [], overhyped: [], notes: [] },
   })
   const filledHandler = createRoadsHandler({ env, store: filled, allowLocalDev: false })
+  const publicRes = makeRes()
+  await filledHandler(makeReq({ url: '/api/roads/dataset' }), publicRes)
+  assert.equal(publicRes.statusCode, 200)
+  assert.equal(publicRes.json().missing, false)
+  assert.equal(publicRes.json().roads[0].id, 'susten-pass')
+  assert.equal(publicRes.json().roads[0].name, 'Susten Pass')
+  assert.equal(publicRes.json().roads[0].rank, null)
+  assert.equal(publicRes.json().roads[0].score, null)
+  assert.equal(publicRes.json().roads[0].drivingScore, null)
+  assert.equal(publicRes.json().notes, null)
+  assert.equal(publicRes.json().lines.features[0].properties.rank, undefined)
+  assert.equal(publicRes.json().points.features[0].properties.rank, undefined)
+  assert.equal(publicRes.json().lines.features[0].properties.id, 'susten-pass')
+
   const okRes = makeRes()
   await filledHandler(
     makeReq({ url: '/api/roads/dataset', headers: { authorization: 'Bearer roads-token' } }),
@@ -369,6 +398,10 @@ test('roads API handler returns missing private files without failing closed for
   assert.equal(okRes.statusCode, 200)
   assert.equal(okRes.json().missing, false)
   assert.equal(okRes.json().roads[0].id, 'susten-pass')
+  assert.equal(okRes.json().roads[0].rank, 1)
+  assert.equal(okRes.json().roads[0].score, 9.1)
+  assert.equal(okRes.json().lines.features[0].properties.rank, 1)
+  assert.equal(okRes.json().points.features[0].properties.rank, 1)
 
   const ingestShaped = createMemoryPrivateStore({
     'roads.core.json': [{
@@ -424,7 +457,9 @@ test('roads API handler returns missing private files without failing closed for
   const vercelEndpoint = createVercelRoadsEndpoint({ env: { VERCEL: '1' }, store: filled })
   const vercelRes = makeRes()
   await vercelEndpoint(makeReq({ url: '/dataset', query: { route: 'dataset' } }), vercelRes)
-  assert.equal(vercelRes.statusCode, 503)
+  assert.equal(vercelRes.statusCode, 200)
+  assert.equal(vercelRes.json().roads[0].id, 'susten-pass')
+  assert.equal(vercelRes.json().roads[0].score, null)
 })
 
 test('map click priority keeps site then park then road, and roads win in the roads dataset', () => {

@@ -13,7 +13,7 @@ export type GravelClimateMonth = {
 
 export type GravelRoute = {
   id: string
-  rank: number
+  rank: number | null
   name: string
   country: string
   region: string
@@ -97,4 +97,4 @@ export const MISSING_GRAVEL_MESSAGE =
   'Gravel route records are missing from private storage. Run npm run ingest:gravel, then reload.'
 
 export const RESTRICTED_GRAVEL_MESSAGE =
-  'Gravel route records require private access and are excluded from the public atlas.'
+  'Gravel route records are unavailable.'
