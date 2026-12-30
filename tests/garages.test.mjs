@@ -1663,9 +1663,49 @@ test('nearby named business keeps its coordinates when the street text is missin
     }),
   })
   assert.equal(result.geo.ok, true)
+  assert.equal(result.geo.precision, 'city-only')
   assert.equal(result.geo.lat, 52.5210208)
   assert.equal(result.geo.lon, 13.3264885)
   assert.notEqual(result.geo.lat, 52.52)
+})
+
+test('unmatched street listing stays city-only at the business coordinates', async () => {
+  const seed = {
+    id: 'porsche-zentrum-berlin',
+    name: 'Porsche Zentrum Berlin',
+    city: 'Berlin',
+    street: 'Franklinstraße',
+    district: 'Charlottenburg',
+    country: 'Germany',
+    countryCode: 'de',
+    countryNames: ['Germany'],
+  }
+  const result = await geocodeSeed(seed, false, {
+    searchGaragePlace: async () => ({
+      ok: true,
+      precision: 'city-only',
+      cityMatch: true,
+      businessMatch: true,
+      listingMatch: false,
+      countryMismatch: false,
+      lat: 52.457,
+      lon: 13.523,
+      displayName: 'Porsche Zentrum Berlin, Other Street, Berlin, Germany',
+    }),
+    searchGarageStreetAddress: async () => ({ ok: false, reason: 'no street address hit' }),
+    searchGarageTown: async () => ({
+      ok: true,
+      cityMatch: true,
+      lat: 52.52,
+      lon: 13.405,
+      displayName: 'Berlin, Germany',
+    }),
+  })
+  assert.equal(result.geo.ok, true)
+  assert.equal(result.geo.precision, 'city-only')
+  assert.equal(result.geo.lat, 52.457)
+  assert.equal(result.geo.lon, 13.523)
+  assert.notEqual(result.geo.precision, 'confirmed')
 })
 
 test('city-matched business geocode survives a country-mismatched town fallback', async () => {
