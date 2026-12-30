@@ -159,10 +159,10 @@ export async function loadOpenParks(signal?: AbortSignal): Promise<ParksData | n
   }
 }
 
-export async function loadParks(): Promise<ParksData> {
-  const response = await fetch('/api/parks/dataset', { credentials: 'same-origin' })
+export async function loadParks(signal?: AbortSignal): Promise<ParksData> {
+  const response = await fetch('/api/parks/dataset', { credentials: 'same-origin', signal })
   if (response.status === 401 || response.status === 403 || response.status === 503 || response.status === 404) {
-    const open = await loadOpenParks()
+    const open = await loadOpenParks(signal)
     if (open) return open
     return {
       parks: [],
@@ -176,15 +176,16 @@ export async function loadParks(): Promise<ParksData> {
     }
   }
   if (!response.ok) {
-    const open = await loadOpenParks()
+    const open = await loadOpenParks(signal)
     if (open) return open
     throw new Error('Could not load park data.')
   }
   let body: Partial<ParksData>
   try {
     body = (await response.json()) as Partial<ParksData>
-  } catch {
-    const open = await loadOpenParks()
+  } catch (error) {
+    if (error instanceof Error && error.name === 'AbortError') throw error
+    const open = await loadOpenParks(signal)
     if (open) return open
     return {
       parks: [],
@@ -198,7 +199,7 @@ export async function loadParks(): Promise<ParksData> {
     }
   }
   if (body.missing || !Array.isArray(body.parks) || !body.polygons || !body.points) {
-    const open = await loadOpenParks()
+    const open = await loadOpenParks(signal)
     if (open) return open
     return {
       parks: [],
