@@ -155,26 +155,18 @@ export async function geocodeSeed(seed, refresh, lookups = DEFAULT_LOOKUPS) {
     }
   }
 
-  if (business.countryMismatch && !business.ok) {
-    const town = await townFallback(seed, refresh, searchTown)
-    if (town.ok && town.cityMatch) {
-      return { geo: { ...town, precision: 'city-only' }, fallback: true, mismatch: false }
-    }
-    return { geo: business, fallback: false, mismatch: true }
-  }
-
   const town = await townFallback(seed, refresh, searchTown)
-  if (business.ok && business.businessMatch && business.listingMatch !== false && town.ok && town.cityMatch && garageHitNearPoint(business, town)) {
-    return { geo: await snapConfirmedToStreetAddress(seed, { ...business, precision: 'confirmed', cityMatch: true }, refresh), fallback: false, mismatch: false }
-  }
   if (town.ok && town.cityMatch) {
+    if (business.ok && business.businessMatch && business.listingMatch !== false && garageHitNearPoint(business, town)) {
+      return { geo: await snapConfirmedToStreetAddress(seed, { ...business, precision: 'confirmed', cityMatch: true }, refresh), fallback: false, mismatch: false }
+    }
     return { geo: { ...town, precision: 'city-only' }, fallback: true, mismatch: false }
-  }
-  if (business.countryMismatch || town.countryMismatch) {
-    return { geo: town.countryMismatch ? town : business, fallback: false, mismatch: true }
   }
   if (business.ok && business.cityMatch) {
     return { geo: { ...business, precision: 'city-only' }, fallback: true, mismatch: false }
+  }
+  if (business.countryMismatch || town.countryMismatch) {
+    return { geo: town.countryMismatch ? town : business, fallback: false, mismatch: true }
   }
   return {
     geo: { ok: false, reason: town.reason || business.reason || 'no city-matched geocode' },

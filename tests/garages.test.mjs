@@ -1608,6 +1608,103 @@ test('street lookup falls back to Photon when Nominatim has no house-number hit'
   assert.equal(result.lon, 12.2953368)
 })
 
+test('city-matched business geocode survives a country-mismatched town fallback', async () => {
+  const seed = {
+    id: 'porsche-zentrum-berlin',
+    name: 'Porsche Zentrum Berlin',
+    city: 'Berlin',
+    street: 'Franklinstraße',
+    district: 'Charlottenburg',
+    country: 'Germany',
+    countryCode: 'de',
+    countryNames: ['Germany'],
+  }
+  const result = await geocodeSeed(seed, false, {
+    searchGaragePlace: async () => ({
+      ok: true,
+      precision: 'city-only',
+      cityMatch: true,
+      businessMatch: true,
+      listingMatch: true,
+      countryMismatch: false,
+      lat: 52.5210208,
+      lon: 13.3264885,
+    }),
+    searchGarageStreetAddress: async () => ({ ok: false, reason: 'no street address hit' }),
+    searchGarageTown: async () => ({
+      ok: false,
+      countryMismatch: true,
+      cityMatch: false,
+      reason: 'no hit matched the expected country',
+    }),
+  })
+  assert.equal(result.mismatch, false)
+  assert.equal(result.geo.ok, true)
+  assert.equal(result.geo.precision, 'city-only')
+  assert.equal(result.geo.lat, 52.5210208)
+  assert.equal(result.geo.lon, 13.3264885)
+})
+
+test('business geocode without a seed city match is not kept', async () => {
+  const seed = {
+    id: 'porsche-zentrum-berlin',
+    name: 'Porsche Zentrum Berlin',
+    city: 'Berlin',
+    country: 'Germany',
+    countryCode: 'de',
+    countryNames: ['Germany'],
+  }
+  const result = await geocodeSeed(seed, false, {
+    searchGaragePlace: async () => ({
+      ok: true,
+      precision: 'city-only',
+      cityMatch: false,
+      businessMatch: true,
+      listingMatch: true,
+      countryMismatch: false,
+      lat: 52.4,
+      lon: 13.1,
+    }),
+    searchGarageStreetAddress: async () => ({ ok: false, reason: 'no street address hit' }),
+    searchGarageTown: async () => ({
+      ok: false,
+      countryMismatch: false,
+      cityMatch: false,
+      reason: 'no town hit',
+    }),
+  })
+  assert.equal(result.mismatch, false)
+  assert.equal(result.geo.ok, false)
+})
+
+test('failed business country mismatch still unmaps when town fallback fails', async () => {
+  const seed = {
+    id: 'porsche-zentrum-berlin',
+    name: 'Porsche Zentrum Berlin',
+    city: 'Berlin',
+    country: 'Germany',
+    countryCode: 'de',
+    countryNames: ['Germany'],
+  }
+  const result = await geocodeSeed(seed, false, {
+    searchGaragePlace: async () => ({
+      ok: false,
+      countryMismatch: true,
+      cityMatch: false,
+      reason: 'no hit matched the expected country',
+    }),
+    searchGarageStreetAddress: async () => ({ ok: false, reason: 'no street address hit' }),
+    searchGarageTown: async () => ({
+      ok: false,
+      countryMismatch: true,
+      cityMatch: false,
+      reason: 'no hit matched the expected country',
+    }),
+  })
+  assert.equal(result.mismatch, true)
+  assert.equal(result.geo.ok, false)
+})
+
 test('failed street-address lookup stays city-only', async () => {
   const seed = {
     id: 'porsche-centre-perth',
