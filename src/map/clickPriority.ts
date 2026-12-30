@@ -6,7 +6,8 @@ import type { Dataset } from '../data/types.ts'
  * sites and parks so existing heritage clicks stay stable.
  */
 export function mapClickPriority(active: Dataset): Dataset[] {
-  if (active === 'roads') return ['roads', 'sites', 'archaeology', 'parks']
-  const fallback: Dataset[] = ['sites', 'archaeology', 'parks', 'roads']
+  if (active === 'roads') return ['roads', 'sites', 'archaeology', 'parks', 'garages']
+  if (active === 'garages') return ['garages', 'sites', 'archaeology', 'parks', 'roads']
+  const fallback: Dataset[] = ['sites', 'archaeology', 'parks', 'roads', 'garages']
   return [active, ...fallback.filter((item) => item !== active)]
 }

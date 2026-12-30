@@ -41,14 +41,17 @@ export function SearchFilters({
   const parks = dataset === 'parks'
   const archaeology = dataset === 'archaeology'
   const roads = dataset === 'roads'
+  const garages = dataset === 'garages'
   const country = parks
     ? filters.parkCountry
     : archaeology
       ? filters.archCountry
       : roads
         ? filters.roadCountry
-        : filters.country
-  const query = parks ? filters.parkQ : archaeology ? filters.archQ : roads ? filters.roadQ : filters.q
+        : garages
+          ? filters.garageCountry
+          : filters.country
+  const query = parks ? filters.parkQ : archaeology ? filters.archQ : roads ? filters.roadQ : garages ? filters.garageQ : filters.q
   const count = parks
     ? Number(Boolean(country))
     : archaeology
@@ -64,7 +67,9 @@ export function SearchFilters({
             filters.roadSeason !== 'all',
             filters.roadEvidence,
           ].filter(Boolean).length
-        : [country, filters.category, filters.yearFrom, filters.yearTo, filters.danger].filter(Boolean).length
+        : garages
+          ? [country, filters.garageKind !== 'all'].filter(Boolean).length
+          : [country, filters.category, filters.yearFrom, filters.yearTo, filters.danger].filter(Boolean).length
 
   return (
     <form className="filters" onSubmit={(event) => event.preventDefault()}>
@@ -80,14 +85,18 @@ export function SearchFilters({
                   ? 'Search archaeological sites'
                   : roads
                     ? 'Search driving roads'
-                    : 'Search sites'
+                    : garages
+                      ? 'Search garages'
+                      : 'Search sites'
             }
             placeholder={
               archaeology
                 ? 'Name, country, culture, or Pleiades'
                 : roads
                   ? 'Name, country, or region'
-                  : 'Name or country'
+                  : garages
+                    ? 'Name, town, or country'
+                    : 'Name or country'
             }
             value={query}
             onChange={(event) =>
@@ -98,7 +107,9 @@ export function SearchFilters({
                     ? { archQ: event.target.value }
                     : roads
                       ? { roadQ: event.target.value }
-                      : { q: event.target.value },
+                      : garages
+                        ? { garageQ: event.target.value }
+                        : { q: event.target.value },
               )
             }
           />
@@ -138,7 +149,9 @@ export function SearchFilters({
                   ? { archCountry: event.target.value }
                   : roads
                     ? { roadCountry: event.target.value }
-                    : { country: event.target.value },
+                    : garages
+                      ? { garageCountry: event.target.value }
+                      : { country: event.target.value },
             )
           }
         >
@@ -239,7 +252,21 @@ export function SearchFilters({
           </select>
         </label>
       </>}
-      {!parks && !archaeology && !roads && <>
+      {garages && <>
+        <label className="field">
+          <span>Kind</span>
+          <select
+            aria-label="Garage kind"
+            value={filters.garageKind}
+            onChange={(event) => onChange({ garageKind: event.target.value as Filters['garageKind'] })}
+          >
+            <option value="all">All kinds</option>
+            <option value="official">Official</option>
+            <option value="specialist">Independent</option>
+          </select>
+        </label>
+      </>}
+      {!parks && !archaeology && !roads && !garages && <>
       <label className="field">
         <span>Category</span>
         <select value={filters.category} onChange={(event) => onChange({ category: event.target.value })}>
