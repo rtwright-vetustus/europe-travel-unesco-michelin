@@ -2,6 +2,7 @@ import type { ArchaeologySite } from './archaeologyTypes.ts'
 import type { Garage } from './garageTypes.ts'
 import type { Park } from './loadParks'
 import type { NearbyMichelin } from './loadMichelin'
+import type { GravelRoute } from './gravelTypes'
 import type { Road } from './roadTypes'
 import type { Site } from './types'
 
@@ -138,6 +139,58 @@ export function roadMatchPoints(road: Pick<Road, 'start' | 'end' | 'via' | 'rout
   for (const via of road.via ?? []) push(via)
   for (const sample of road.routePoints ?? []) push(sample)
   return points
+}
+
+function linePointsFromGeometry(geometry: { type?: string; coordinates?: unknown } | null | undefined): Point[] {
+  const points: Point[] = []
+  const pushPair = (pair: unknown) => {
+    if (!Array.isArray(pair) || pair.length < 2) return
+    const lon = Number(pair[0])
+    const lat = Number(pair[1])
+    if (!Number.isFinite(lat) || !Number.isFinite(lon)) return
+    points.push({ lat, lon })
+  }
+  if (!geometry) return points
+  if (geometry.type === 'LineString' && Array.isArray(geometry.coordinates)) {
+    for (const pair of geometry.coordinates) pushPair(pair)
+  }
+  if (geometry.type === 'MultiLineString' && Array.isArray(geometry.coordinates)) {
+    for (const line of geometry.coordinates) {
+      if (!Array.isArray(line)) continue
+      for (const pair of line) pushPair(pair)
+    }
+  }
+  return points
+}
+
+export function gravelMatchPoints(
+  route: Pick<GravelRoute, 'id' | 'start' | 'end' | 'representative'>,
+  lines?: { features?: Array<{ properties?: Record<string, unknown> | null; geometry?: { type?: string; coordinates?: unknown } }> } | null,
+): Point[] {
+  const points: Point[] = []
+  const push = (point: { lat: number; lon: number } | null | undefined) => {
+    if (!point || !Number.isFinite(point.lat) || !Number.isFinite(point.lon)) return
+    points.push({ lat: point.lat, lon: point.lon })
+  }
+  push(route.start)
+  push(route.end)
+  push(route.representative)
+  const feature = lines?.features?.find((item) => String(item.properties?.id ?? '') === route.id)
+  for (const point of linePointsFromGeometry(feature?.geometry)) push(point)
+  return points
+}
+
+export function gravelInArea(
+  routes: readonly GravelRoute[],
+  area: Area,
+  lines?: { features?: Array<{ properties?: Record<string, unknown> | null; geometry?: { type?: string; coordinates?: unknown } }> } | null,
+) {
+  return routes.flatMap((route) => {
+    if (!route.mapped) return []
+    const nearest = nearestLocation(area, gravelMatchPoints(route, lines))
+    if (!nearest || nearest.distance > area.km) return []
+    return [{ ...route, distance: nearest.distance }]
+  }).sort((a, b) => a.distance - b.distance)
 }
 
 export function roadsInArea(roads: readonly Road[], area: Area) {

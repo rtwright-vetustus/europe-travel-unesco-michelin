@@ -24,6 +24,7 @@ import {
 import type { Site } from '../data/types'
 import type { Park } from '../data/loadParks'
 import { roadTripHref, roadTripMapsUrl } from '../data/roadMatch'
+import type { GravelRoute } from '../data/gravelTypes'
 import type { Road, RoadNavigation } from '../data/roadTypes'
 import {
   addStopToTrip,
@@ -51,6 +52,7 @@ type Props = {
   archaeology: (ArchaeologySite & { distance: number })[]
   garages: (Garage & { distance: number })[]
   roads: (Road & { distance: number })[]
+  gravel: (GravelRoute & { distance: number })[]
   tripRoads?: readonly Road[]
   navigation?: readonly RoadNavigation[]
   mobile?: boolean
@@ -60,6 +62,7 @@ type Props = {
   archaeologyStatus: string
   garageStatus: string
   roadStatus: string
+  gravelStatus: string
   online?: boolean
   offlinePacks?: readonly PublicRegionPack[]
   offlineEstimate?: PackSizeEstimate | null
@@ -77,6 +80,7 @@ type Props = {
   onArchaeology: (id: string) => void
   onGarage: (id: string) => void
   onRoad: (id: string) => void
+  onGravel: (id: string) => void
   travelState: PersonalTravelState
   onCommit: (
     updater: (current: PersonalTravelState) => PersonalTravelState,
@@ -137,7 +141,7 @@ function ChooseArea({ sites, onArea, onPick, siteStatus, active: visible }: Prop
 
   return <div className="planner-body">
     <h2>Where are you headed?</h2>
-    <p className="meta">Choose a base to find UNESCO sites, archaeological sites, parks, driving roads, garages, restaurants, accommodations, and tourism nearby.</p>
+    <p className="meta">Choose a base to find UNESCO sites, archaeological sites, parks, driving roads, garages, gravel routes, restaurants, accommodations, and tourism nearby.</p>
     <div className="base-actions">
       <button className="primary" onClick={() => { setLocation(''); onPick() }}><Icon name="pin" size={17} />Pick on map</button>
       <button onClick={locate} disabled={location === 'Finding your location…'}><Icon name="target" size={17} />Near me</button>
@@ -237,6 +241,7 @@ const sections = [
   ['Parks', 'park'],
   ['Roads', 'road'],
   ['Garages', 'car'],
+  ['Gravel', 'route'],
   ['Access', 'pin'],
   ['Restaurants', 'food'],
   ['Accommodations', 'bed'],
@@ -293,6 +298,7 @@ function Overview({
   archaeology,
   garages,
   roads,
+  gravel,
   navigation = [],
   mobile = false,
   localFeatures = [],
@@ -301,6 +307,7 @@ function Overview({
   archaeologyStatus,
   garageStatus,
   roadStatus,
+  gravelStatus,
   online = true,
   offlinePacks = [],
   offlineEstimate = null,
@@ -316,6 +323,7 @@ function Overview({
   onArchaeology,
   onGarage,
   onRoad,
+  onGravel,
   onGuidePins,
   trip,
 }: Props & { area: Area; trip: Trip }) {
@@ -416,6 +424,7 @@ function Overview({
     parkStatus ? '—' : parks.length,
     roadStatus ? '—' : roads.length,
     garageStatus ? '—' : garages.length,
+    gravelStatus ? '—' : gravel.length,
     nearbyAccess.length || (liveAccess ? 0 : '—'),
     ...['Restaurant', 'Hotel', 'Tourism'].map((type) => {
       const total = guide.filter((item) => item.kind === type).length + Math.min(12, local?.filter((item) => item.kind === type).length ?? 0)
@@ -737,6 +746,19 @@ function Overview({
             <span>{road.name}<small>{formatKm(road.distance)} · {road.country}{road.region && ` · ${road.region}`}{road.score != null && ` · Opinion score ${road.score}`}</small></span>
           </button>
           <Save trip={trip} stop={stop} />
+        </div>
+      })}
+    </>}
+    {tab === 'Gravel' && <>
+      <h3>Gravel routes</h3>
+      <p className="meta" role="status">{gravelStatus || (gravel.length
+        ? `${gravel.length} gravel ${gravel.length === 1 ? 'route' : 'routes'} within ${area.km} km. Distances are to the nearest start, finish, or marker. Not for navigation.`
+        : 'No mapped gravel routes within this radius. Coverage is limited to Europe. Unmapped routes stay out of this list.')}</p>
+      {gravel.map((route) => {
+        return <div className="stop-row" key={route.id}>
+          <button className="stop-copy" onClick={() => onGravel(route.id)}>
+            <span>{route.name}<small>{formatKm(route.distance)} · {route.country}{route.region ? ` · ${route.region}` : ''}{route.score != null ? ` · Opinion score ${route.score}` : ''}</small></span>
+          </button>
         </div>
       })}
     </>}

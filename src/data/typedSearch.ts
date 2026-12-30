@@ -1,11 +1,12 @@
 import type { ArchaeologySite } from './archaeologyTypes'
 import type { Garage } from './garageTypes'
+import type { GravelRoute } from './gravelTypes'
 import type { Park } from './loadParks'
 import type { Road } from './roadTypes'
 import type { Dataset, Site } from './types'
 
 export type SearchHit = {
-  type: 'UNESCO site' | 'component' | 'park' | 'archaeology' | 'garage' | 'road' | 'country'
+  type: 'UNESCO site' | 'component' | 'park' | 'archaeology' | 'garage' | 'road' | 'Gravel' | 'country'
   id: string
   label: string
   detail: string
@@ -25,6 +26,7 @@ export function typedSearch(
   countryNames?: readonly string[],
   roads: readonly Pick<Road, 'id' | 'name' | 'country' | 'region'>[] = [],
   dataset?: Dataset,
+  gravel: readonly GravelRoute[] = [],
 ): SearchHit[] {
   const q = normal(query.trim())
   if (q.length < 1) return []
@@ -35,6 +37,7 @@ export function typedSearch(
     archaeology: [],
     garage: [],
     road: [],
+    Gravel: [],
     country: [],
   }
   const countries = new Set<string>()
@@ -109,6 +112,12 @@ export function typedSearch(
     }
   }
 
+  for (const route of gravel) {
+    if (buckets.Gravel.length < perType && normal(`${route.name} ${route.country} ${route.region}`).includes(q)) {
+      buckets.Gravel.push({ type: 'Gravel', id: route.id, label: route.name, detail: route.country })
+    }
+  }
+
   for (const country of countries) {
     if (buckets.country.length < perType) {
       buckets.country.push({ type: 'country', id: country, label: country, detail: 'Filter by country' })
@@ -117,7 +126,7 @@ export function typedSearch(
 
   const order: SearchHit['type'][] = roadsOnly
     ? ['road', 'country']
-    : ['UNESCO site', 'component', 'park', 'archaeology', 'garage', 'country']
+    : ['UNESCO site', 'component', 'park', 'archaeology', 'garage', 'Gravel', 'country']
   const hits: SearchHit[] = []
   let added = true
   while (hits.length < limit && added) {

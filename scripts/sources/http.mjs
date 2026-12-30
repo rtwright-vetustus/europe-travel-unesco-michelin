@@ -36,8 +36,9 @@ export async function fetchWithRetry(url, options = {}, retries = 4) {
     try {
       const response = await fetch(url, options)
       if (response.status === 429 || response.status === 629 || response.status >= 500) {
-        const retryAfter = Number(response.headers.get('retry-after'))
-        const waitMs = Number.isFinite(retryAfter) ? retryAfter * 1000 : 2000 * (attempt + 1)
+        const retryAfterHeader = response.headers.get('retry-after')
+        const retryAfter = retryAfterHeader == null || retryAfterHeader === '' ? Number.NaN : Number(retryAfterHeader)
+        const waitMs = Number.isFinite(retryAfter) && retryAfter > 0 ? retryAfter * 1000 : 2000 * (attempt + 1)
         await sleep(waitMs)
         lastError = new Error(`HTTP ${response.status} for ${url}`)
         continue

@@ -22,6 +22,10 @@ type Props = {
   garageLayer: boolean
   onToggleGarageLayer: () => void
   garagesUnavailable: boolean
+  showGravelToggle: boolean
+  gravelLayer: boolean
+  onToggleGravelLayer: () => void
+  gravelUnavailable: boolean
   showLocalFeatures: boolean
   onToggleLocalFeatures: () => void
   terrain3d: boolean
@@ -52,6 +56,10 @@ export function MapStyleControls({
   garageLayer,
   onToggleGarageLayer,
   garagesUnavailable,
+  showGravelToggle,
+  gravelLayer,
+  onToggleGravelLayer,
+  gravelUnavailable,
   showLocalFeatures,
   onToggleLocalFeatures,
   terrain3d,
@@ -132,6 +140,14 @@ export function MapStyleControls({
           </button>
           {garagesUnavailable ? (
             <p className="meta">Garage data unavailable</p>
+          ) : null}
+          {showGravelToggle && (
+            <button type="button" className="layer-toggle" aria-pressed={gravelLayer} onClick={onToggleGravelLayer}>
+              <Icon name="route" />Gravel routes
+            </button>
+          )}
+          {showGravelToggle && gravelUnavailable ? (
+            <p className="meta">Gravel data unavailable</p>
           ) : null}
           <button
             type="button"

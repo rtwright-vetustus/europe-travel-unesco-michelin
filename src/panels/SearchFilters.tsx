@@ -16,6 +16,7 @@ type Props = {
   countries: string[]
   regions?: string[]
   evidenceOptions?: string[]
+  bands?: string[]
   yearMin: number
   yearMax: number
   suggestions?: SearchHit[]
@@ -31,6 +32,7 @@ export function SearchFilters({
   countries,
   regions = [],
   evidenceOptions = [],
+  bands = [],
   yearMin,
   yearMax,
   suggestions = [],
@@ -42,6 +44,7 @@ export function SearchFilters({
   const archaeology = dataset === 'archaeology'
   const roads = dataset === 'roads'
   const garages = dataset === 'garages'
+  const gravel = dataset === 'gravel'
   const country = parks
     ? filters.parkCountry
     : archaeology
@@ -50,8 +53,10 @@ export function SearchFilters({
         ? filters.roadCountry
         : garages
           ? filters.garageCountry
-          : filters.country
-  const query = parks ? filters.parkQ : archaeology ? filters.archQ : roads ? filters.roadQ : garages ? filters.garageQ : filters.q
+          : gravel
+            ? filters.gravelCountry
+            : filters.country
+  const query = parks ? filters.parkQ : archaeology ? filters.archQ : roads ? filters.roadQ : garages ? filters.garageQ : gravel ? filters.gravelQ : filters.q
   const count = parks
     ? Number(Boolean(country))
     : archaeology
@@ -69,6 +74,8 @@ export function SearchFilters({
           ].filter(Boolean).length
         : garages
           ? [country, filters.garageKind !== 'all'].filter(Boolean).length
+        : gravel
+          ? [country, filters.gravelBand].filter(Boolean).length
           : [country, filters.category, filters.yearFrom, filters.yearTo, filters.danger].filter(Boolean).length
 
   return (
@@ -87,6 +94,8 @@ export function SearchFilters({
                     ? 'Search driving roads'
                     : garages
                       ? 'Search garages'
+                    : gravel
+                      ? 'Search gravel routes'
                       : 'Search sites'
             }
             placeholder={
@@ -96,7 +105,9 @@ export function SearchFilters({
                   ? 'Name, country, or region'
                   : garages
                     ? 'Name, town, or country'
-                    : 'Name or country'
+                    : gravel
+                      ? 'Name, country, or region'
+                      : 'Name or country'
             }
             value={query}
             onChange={(event) =>
@@ -109,6 +120,8 @@ export function SearchFilters({
                       ? { roadQ: event.target.value }
                       : garages
                         ? { garageQ: event.target.value }
+                      : gravel
+                        ? { gravelQ: event.target.value }
                         : { q: event.target.value },
               )
             }
@@ -151,6 +164,8 @@ export function SearchFilters({
                     ? { roadCountry: event.target.value }
                     : garages
                       ? { garageCountry: event.target.value }
+                    : gravel
+                      ? { gravelCountry: event.target.value }
                       : { country: event.target.value },
             )
           }
@@ -266,7 +281,22 @@ export function SearchFilters({
           </select>
         </label>
       </>}
-      {!parks && !archaeology && !roads && !garages && <>
+      {gravel && (
+        <label className="field">
+          <span>Distance band</span>
+          <select
+            aria-label="Distance band"
+            value={filters.gravelBand}
+            onChange={(event) => onChange({ gravelBand: event.target.value })}
+          >
+            <option value="">All bands</option>
+            {bands.map((item) => (
+              <option key={item} value={item}>{item}</option>
+            ))}
+          </select>
+        </label>
+      )}
+      {!parks && !archaeology && !roads && !garages && !gravel && <>
       <label className="field">
         <span>Category</span>
         <select value={filters.category} onChange={(event) => onChange({ category: event.target.value })}>

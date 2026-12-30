@@ -102,6 +102,7 @@ h1 { font-size: 29px; letter-spacing: -1px; white-space: nowrap; }
   gap: 0 20px;
   padding: 0 var(--gutter);
   border-bottom: 1px solid var(--line);
+  flex-shrink: 0;
 }
 .dataset-switch button {
   height: 54px;
@@ -203,7 +204,7 @@ input::placeholder { color: #627380; opacity: 1; }
 .location, .classification { color: var(--muted); }
 .classification { flex-wrap: wrap; }
 .classification strong { color: #a52134; }
-.year::before { content: "·"; margin-right: 6px; }
+.year::before { content: "·"; margin: 0 6px; }
 .swatch { width: 10px; height: 10px; border-radius: 50%; flex: none; }
 .cultural { background: var(--cultural); }
 .natural { background: var(--natural); }
@@ -214,6 +215,11 @@ input::placeholder { color: #627380; opacity: 1; }
 .swatch.garage { background: var(--garage); }
 .road-thumb { color: var(--road); gap: 4px; }
 .road-rank { font: 650 13px var(--font-ui); }
+.swatch.gravel { background: var(--gravel); }
+.gravel-thumb { color: var(--gravel); gap: 4px; }
+.gravel-rank { font: 650 13px var(--font-ui); }
+.gravel-warning { padding: 12px 0; }
+.gravel-profile { width: 100%; max-width: 280px; height: 64px; color: var(--gravel); }
 .road-link {
   display: inline;
   min-height: 0;
@@ -547,10 +553,19 @@ dialog p { margin-top: 16px; color: var(--muted); font-size: 15px; }
   .legend b { display: none; }
   .map-wrap { --zoom-gap: 176px; }
 }
+@container (max-width: 520px) {
+  .dataset-switch {
+    flex-wrap: nowrap;
+    gap: 0 8px;
+  }
+  .dataset-label-full { display: none; }
+  .dataset-label-short { display: inline; }
+  .dataset-switch button { font-size: 13px; gap: 4px; }
+  .dataset-switch button svg { display: none; }
+}
 @container (max-width: 410px) {
-  .dataset-switch { gap: 8px; }
+  .dataset-switch { gap: 0 8px; }
   .dataset-switch button { font-size: 13px; }
-  .dataset-switch button[aria-pressed] svg { width: 16px; }
   .site-list button { grid-template-columns: 26% minmax(0,1fr) 12px; gap: 10px; }
   .search { gap: 6px; padding: 0 8px; }
   .filter-toggle { padding: 0 8px; gap: 4px; }
