@@ -1,8 +1,10 @@
 import { readFile } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { CATALOGUE_KEY, isCatalogue, queryCatalogue } from '../scripts/michelin-catalogue.mjs'
 import { isCompleteGuideCache, loadNearbyMichelin } from '../scripts/sources/michelin.mjs'
 import {
+  authorizePrivateRequest,
   readServerEnv,
   sanitizeErrorMessage,
   sendJson,
@@ -11,6 +13,52 @@ import { createPrivateStoreFromEnv } from './private-storage.mjs'
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..')
 const NUMERIC_ID_PATTERN = /^\d+$/
+const CATALOGUE_TTL_MS = 10 * 60 * 1000
+// Town centres can sit a few kilometres from a venue, so small radii still search 5 km.
+const MIN_TOWN_RADIUS_KM = 5
+const MAX_AREA_RADIUS_KM = 200
+let sharedCatalogue = null
+
+function createCatalogueReader(store, shared) {
+  let local = null
+  return async function readCatalogue() {
+    const hit = shared ? sharedCatalogue : local
+    if (hit && Date.now() - hit.at < CATALOGUE_TTL_MS) return hit.value
+    let value = null
+    try {
+      const stored = await store.getJson(CATALOGUE_KEY)
+      value = isCatalogue(stored) ? stored : null
+    } catch (error) {
+      // A storage error must not trigger paid live lookups.
+      if (hit) return hit.value
+      throw error
+    }
+    const entry = { at: Date.now(), value }
+    if (shared) sharedCatalogue = entry
+    else local = entry
+    return value
+  }
+}
+
+function siteFromCatalogue(catalogue, site, componentIndex) {
+  const origin = (componentIndex != null ? site.components?.[componentIndex] : null) || site.representative
+  if (!origin) return null
+  const limits = { restaurants: 8, hotels: 5, tourism: 4, siteId: site.id }
+  const close = queryCatalogue(catalogue, { lat: origin.lat, lon: origin.lon, km: 15 }, limits)
+  const hasListings = ({ totals }) => totals.restaurants || totals.hotels
+  if (hasListings(close)) return close
+  const wide = queryCatalogue(catalogue, { lat: origin.lat, lon: origin.lon, km: 50 }, limits)
+  return hasListings(wide) ? wide : { ...wide, note: 'No MICHELIN Guide listings within 50 km of this site.' }
+}
+
+function areaFromParams(params) {
+  const read = (name) => (params.get(name)?.trim() ? Number(params.get(name)) : Number.NaN)
+  const lat = read('lat')
+  const lon = read('lon')
+  const km = read('km')
+  if (!(Math.abs(lat) <= 90 && Math.abs(lon) <= 180 && km > 0 && km <= MAX_AREA_RADIUS_KM)) return null
+  return { lat, lon, km: Math.max(km, MIN_TOWN_RADIUS_KM) }
+}
 
 async function defaultReadSites() {
   const path = join(root, 'public', 'data', 'sites.core.json')
@@ -24,11 +72,13 @@ export function createMichelinHandler(options = {}) {
     store: providedStore = null,
     readSites = defaultReadSites,
     loadNearbyMichelinImpl = loadNearbyMichelin,
+    allowLocalDev = false,
   } = options
 
   const config = readServerEnv(env)
   const effectiveApiKey = apiKey ?? config.anakinApiKey
   const store = providedStore || createPrivateStoreFromEnv(env, { rootDir: root })
+  const readCatalogue = createCatalogueReader(store, !providedStore && store.driver !== 'fs')
   const secrets = [
     effectiveApiKey,
     config.privateApiToken,
@@ -41,7 +91,8 @@ export function createMichelinHandler(options = {}) {
     const url = new URL(req.url || '/', 'http://127.0.0.1')
     const cached = url.pathname === '/api/michelin/cached'
     const nearby = url.pathname === '/api/michelin/nearby'
-    if (!cached && !nearby) {
+    const area = url.pathname === '/api/michelin/area'
+    if (!cached && !nearby && !area) {
       if (typeof next === 'function') next()
       return false
     }
@@ -59,6 +110,28 @@ export function createMichelinHandler(options = {}) {
       return true
     }
 
+    if (area) {
+      // The full catalogue covers whole regions, so it stays behind sign-in.
+      const auth = await authorizePrivateRequest(req, { env, allowLocalDev })
+      if (!auth.ok) {
+        sendJson(res, auth.status, { error: auth.error, code: auth.code })
+        return true
+      }
+      const target = areaFromParams(url.searchParams)
+      if (!target) {
+        sendJson(res, 400, { error: 'Pass lat, lon and km (up to 200).' })
+        return true
+      }
+      try {
+        const catalogue = await readCatalogue()
+        if (!catalogue) sendJson(res, 404, { error: 'No MICHELIN catalogue is loaded.', code: 'NO_CATALOGUE' })
+        else sendJson(res, 200, queryCatalogue(catalogue, target))
+      } catch (error) {
+        sendJson(res, 500, { error: sanitizeErrorMessage(error, 'Could not read the MICHELIN catalogue.', secrets) })
+      }
+      return true
+    }
+
     if (cached) {
       const rawIds = (url.searchParams.get('ids') || '').trim()
       if (!rawIds) {
@@ -71,6 +144,13 @@ export function createMichelinHandler(options = {}) {
         return true
       }
       try {
+        const catalogue = await readCatalogue()
+        if (catalogue) {
+          const sites = await readSites()
+          const byId = new Map((Array.isArray(sites) ? sites : []).map((site) => [String(site.id), site]))
+          sendJson(res, 200, ids.map((id) => byId.has(id) && siteFromCatalogue(catalogue, byId.get(id), null)).filter(Boolean))
+          return true
+        }
         const guides = await Promise.all(ids.map((id) => store.getJson(`michelin/${id}.json`)))
         sendJson(res, 200, guides.filter((guide) => isCompleteGuideCache(guide)))
       } catch (error) {
@@ -108,6 +188,12 @@ export function createMichelinHandler(options = {}) {
         (!Array.isArray(site.components) || !site.components[componentIndex])
       ) {
         sendJson(res, 400, { error: 'Unknown component index.' })
+        return true
+      }
+      const catalogue = await readCatalogue()
+      const stored = catalogue && siteFromCatalogue(catalogue, site, componentIndex)
+      if (stored) {
+        sendJson(res, 200, stored)
         return true
       }
       const result = await loadNearbyMichelinImpl({

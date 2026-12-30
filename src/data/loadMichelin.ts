@@ -19,6 +19,7 @@ export type MichelinHotel = {
   country: string
   distinction: string
   url: string
+  distanceKm?: number | null
 }
 
 export type MichelinTourism = {
@@ -29,6 +30,7 @@ export type MichelinTourism = {
   city: string
   country: string
   url: string
+  distanceKm?: number | null
 }
 
 export type NearbyMichelin = {
@@ -38,6 +40,8 @@ export type NearbyMichelin = {
   hotels: MichelinHotel[]
   tourism?: MichelinTourism[]
   lookupVersion?: number
+  totals?: { restaurants: number; hotels: number }
+  radiusKm?: number
   retrievedAt: string
   source: string
   license?: string
