@@ -114,6 +114,6 @@ export const MISSING_ROADS_MESSAGE =
   'Road records are missing from private storage. Run npm run ingest:roads, then reload.'
 
 export const RESTRICTED_ROADS_MESSAGE =
-  'Driving road records require private access and are excluded from the public atlas.'
+  'Driving road records are unavailable.'
 
 export const ROAD_SEASONS: readonly RoadSeason[] = ['spring', 'summer', 'autumn', 'winter']

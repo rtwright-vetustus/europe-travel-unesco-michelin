@@ -50,8 +50,9 @@ function isCollection(value: unknown): value is RoadFeatureCollection {
 }
 
 /**
- * Loads the personal driving-roads ranking from private storage.
- * Road files never enter `public/` and stay behind `/api/roads/*`, matching parks.
+ * Loads driving roads from `/api/roads/*`.
+ * Personal scores, notes, and rankings are included only for a signed-in session.
+ * Road files never enter `public/`.
  */
 export async function loadRoads(signal?: AbortSignal): Promise<RoadsData> {
   let response: Response

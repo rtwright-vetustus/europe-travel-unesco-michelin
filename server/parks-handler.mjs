@@ -3,7 +3,6 @@ import { fileURLToPath } from 'node:url'
 import { loadParkImage } from '../scripts/sources/europeana.mjs'
 import { loadParkTrails } from '../scripts/sources/osm-trails.mjs'
 import {
-  authorizePrivateRequest,
   readServerEnv,
   sanitizeErrorMessage,
   sendJson,
@@ -35,8 +34,6 @@ export function createParksHandler(options = {}) {
     env = process.env,
     europeanaKey,
     store: providedStore = null,
-    allowLocalDev = false,
-    verifySession = null,
     loadParkImageImpl = loadParkImage,
     loadParkTrailsImpl = loadParkTrails,
   } = options
@@ -62,12 +59,6 @@ export function createParksHandler(options = {}) {
 
     if (req.method !== 'GET') {
       sendJson(res, 405, { error: 'Use GET.' })
-      return true
-    }
-
-    const auth = await authorizePrivateRequest(req, { env, allowLocalDev, verifySession })
-    if (!auth.ok) {
-      sendJson(res, auth.status, { error: auth.error, code: auth.code })
       return true
     }
 

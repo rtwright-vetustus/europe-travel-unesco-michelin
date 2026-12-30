@@ -510,17 +510,18 @@ test('loadGravel fetches /api/gravel/dataset with same-origin credentials and ne
     globalThis.fetch = originalFetch
   }
   assert.match(MISSING_GRAVEL_MESSAGE, /ingest:gravel/)
-  assert.match(RESTRICTED_GRAVEL_MESSAGE, /private access/)
+  assert.match(RESTRICTED_GRAVEL_MESSAGE, /unavailable/)
 })
 
-test('gravel API handler fails closed without a session and serves private files when authorised', async () => {
+test('gravel API handler serves public route data without a session and keeps scores private', async () => {
   const emptyStore = createMemoryPrivateStore()
   const env = { PRIVATE_API_TOKEN: 'gravel-token' }
   const handler = createGravelHandler({ env, store: emptyStore, allowLocalDev: false })
 
   const unauthRes = makeRes()
   await handler(makeReq({ url: '/api/gravel/dataset' }), unauthRes)
-  assert.equal(unauthRes.statusCode, 401)
+  assert.equal(unauthRes.statusCode, 200)
+  assert.equal(unauthRes.json().missing, true)
   assert.equal(unauthRes.getHeader('cache-control'), 'private, no-store, max-age=0')
 
   const missingRes = makeRes()
@@ -538,14 +539,35 @@ test('gravel API handler fails closed without a session and serves private files
       type: 'FeatureCollection',
       features: [{
         type: 'Feature',
-        properties: { id: 'gravel-2' },
+        properties: { id: 'gravel-2', name: 'Slovenia West Loop', rank: 2 },
         geometry: { type: 'LineString', coordinates: [[13.552, 46.338], [13.6, 46.4]] },
       }],
     },
-    'gravel/points.geojson': { type: 'FeatureCollection', features: [] },
+    'gravel/points.geojson': {
+      type: 'FeatureCollection',
+      features: [{
+        type: 'Feature',
+        properties: { id: 'gravel-2', name: 'Slovenia West Loop', rank: 2, role: 'start' },
+        geometry: { type: 'Point', coordinates: [13.552, 46.338] },
+      }],
+    },
     'gravel/report.json': { recordCount: 1, lineCount: 1 },
   })
   const filledHandler = createGravelHandler({ env, store: filled, allowLocalDev: false })
+  const publicRes = makeRes()
+  await filledHandler(makeReq({ url: '/api/gravel/dataset' }), publicRes)
+  assert.equal(publicRes.statusCode, 200)
+  assert.equal(publicRes.json().missing, false)
+  assert.equal(publicRes.json().routes[0].id, 'gravel-2')
+  assert.equal(publicRes.json().routes[0].name, 'Slovenia West Loop')
+  assert.equal(publicRes.json().routes[0].rank, null)
+  assert.equal(publicRes.json().routes[0].score, null)
+  assert.equal(publicRes.json().routes[0].reason, '')
+  assert.equal(publicRes.json().lines.features.length, 1)
+  assert.equal(publicRes.json().lines.features[0].properties.rank, undefined)
+  assert.equal(publicRes.json().points.features[0].properties.rank, undefined)
+  assert.equal(publicRes.json().lines.features[0].properties.id, 'gravel-2')
+
   const okRes = makeRes()
   await filledHandler(
     makeReq({ url: '/api/gravel/dataset', headers: { authorization: 'Bearer gravel-token' } }),
@@ -554,14 +576,20 @@ test('gravel API handler fails closed without a session and serves private files
   assert.equal(okRes.statusCode, 200)
   assert.equal(okRes.json().missing, false)
   assert.equal(okRes.json().routes[0].id, 'gravel-2')
+  assert.equal(okRes.json().routes[0].rank, 2)
+  assert.equal(okRes.json().routes[0].score, 82)
   assert.equal(okRes.json().lines.features.length, 1)
+  assert.equal(okRes.json().lines.features[0].properties.rank, 2)
+  assert.equal(okRes.json().points.features[0].properties.rank, 2)
 
   const vercelEndpoint = createVercelGravelEndpoint({ env: { VERCEL: '1' }, store: filled })
   const vercelRes = makeRes()
   await vercelEndpoint(makeReq({ url: '/dataset', query: { route: 'dataset' } }), vercelRes)
-  assert.equal(vercelRes.statusCode, 503)
+  assert.equal(vercelRes.statusCode, 200)
+  assert.equal(vercelRes.json().routes[0].id, 'gravel-2')
+  assert.equal(vercelRes.json().routes[0].score, null)
 
-  const unconfigured = createGravelHandler({ env: {}, store: emptyStore, allowLocalDev: false })
+  const unconfigured = createGravelHandler({ env: { VERCEL: '1' }, allowLocalDev: false })
   const unconfiguredRes = makeRes()
   await unconfigured(makeReq({ url: '/api/gravel/dataset' }), unconfiguredRes)
   assert.equal(unconfiguredRes.statusCode, 503)

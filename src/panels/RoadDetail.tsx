@@ -87,7 +87,7 @@ export function RoadDetail({
   if (!road) {
     return (
       <div className="detail-body">
-        <p className="empty">Select a driving road in the list to see its ranking, seasons, and notes.</p>
+        <p className="empty">Select a driving road in the list to see its seasons and route notes.</p>
       </div>
     )
   }
@@ -98,6 +98,12 @@ export function RoadDetail({
   const mobileMapsUrl = navigation?.mapsUrlMobile || roadDirectionsUrl(road, { mobile: true })
   const showBothMaps = Boolean(navigation?.mobileSafe || (fullMapsUrl && mobileMapsUrl && fullMapsUrl !== mobileMapsUrl))
   const route = [road.startName, ...(road.viaNames ?? []), road.endName].filter(Boolean).join(' → ')
+  const rankLabel = road.rank != null
+    ? (road.list === 'extra' ? roadListLabel(road.list) : `Rank ${formatRoadRank(road.rank)}`)
+    : ''
+  const justMissedLabel = road.list === 'justMissed' && road.rank != null ? 'Just missed' : ''
+  const placeLabel = [road.country, road.region].filter(Boolean).join(' · ')
+  const headingMeta = [rankLabel, justMissedLabel, placeLabel].filter(Boolean).join(' · ')
 
   return (
     <article className="detail-body">
@@ -106,19 +112,12 @@ export function RoadDetail({
         Close road
       </button>
       <h2>{road.name}</h2>
-      <p className="meta">
-        {road.list === 'extra' ? roadListLabel(road.list) : `Rank ${formatRoadRank(road.rank)}`}
-        {road.list === 'justMissed' ? ' · Just missed' : ''}
-        {' · '}
-        {[road.country, road.region].filter(Boolean).join(' · ')}
-      </p>
+      <p className="meta">{headingMeta}</p>
       {road.score != null ? (
         <p>{formatOpinionScore(road.score)}. Scores are a personal opinion, not a measured rating.</p>
-      ) : road.list === 'extra' ? (
+      ) : road.list === 'extra' && road.rank != null ? (
         <p className="meta">This coverage road is unranked and has no personal opinion score.</p>
-      ) : (
-        <p>{formatOpinionScore(road.score)}. Scores are a personal opinion, not a measured rating.</p>
-      )}
+      ) : null}
       {!road.sourceChecked && (
         <p className="notice road-warning" role="status">
           <Icon name="warning" />

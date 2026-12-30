@@ -887,19 +887,23 @@ test('Two-account isolation on sign-out and anonymous access blocked on private 
     unbindCleanup()
   }
 
-  // Anonymous access remains strictly blocked (401 + private, no-store) on all private API endpoints
+  // Personal trip and route APIs stay blocked without a session. Park records load signed out.
   const env = {
     VERCEL: '1',
     PRIVATE_SESSION_SECRET: 'test-session-secret-offline-3b',
     PRIVATE_API_TOKEN: 'test-api-token-offline-3b',
   }
   const store = createMemoryPrivateStore()
+  const parksPublic = makeRes()
+  await createVercelParksEndpoint({ env, store })(
+    makeReq({ url: '/dataset', query: { route: 'dataset' } }),
+    parksPublic,
+  )
+  assert.equal(parksPublic.statusCode, 200)
+  assert.equal(parksPublic.json().missing, true)
+  assert.equal(parksPublic.getHeader('cache-control'), 'private, no-store, max-age=0')
+
   const endpoints = [
-    {
-      name: '/api/parks/dataset',
-      fn: createVercelParksEndpoint({ env, store }),
-      req: makeReq({ url: '/dataset', query: { route: 'dataset' } }),
-    },
     {
       name: '/api/trips/state',
       fn: createVercelTripsEndpoint({ env, store }),

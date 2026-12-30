@@ -32,8 +32,9 @@ function isCollection(value: unknown): value is GravelFeatureCollection {
 }
 
 /**
- * Loads the personal European gravel ranking from private storage.
- * Gravel files never enter `public/` and stay behind `/api/gravel/*`, matching roads.
+ * Loads European gravel routes from `/api/gravel/*`.
+ * Personal scores, notes, and rankings are included only for a signed-in session.
+ * Gravel files never enter `public/`.
  */
 export async function loadGravel(signal?: AbortSignal): Promise<GravelData> {
   let response: Response
