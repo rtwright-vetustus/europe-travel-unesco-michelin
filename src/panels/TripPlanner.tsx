@@ -234,6 +234,7 @@ export function TripPlanner({
           : undefined,
         url: garage.website || '',
         subtitle: `${garage.city}, ${garage.country}`,
+        city: garage.city,
         locationPrecision: garage.mapped ? garage.coordinatePrecision : 'city-only',
       }))
     return [...siteHits, ...parkHits, ...archaeologyHits, ...garageHits]
@@ -611,6 +612,7 @@ export function TripPlanner({
                               point: item.point,
                               confirmedEntrance: entrance,
                               url: item.url,
+                              city: 'city' in item ? item.city : undefined,
                               locationPrecision: item.locationPrecision,
                             }),
                           'add-stop',

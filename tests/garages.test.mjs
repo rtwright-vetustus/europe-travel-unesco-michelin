@@ -21,6 +21,8 @@ import { geocodeSeed } from '../scripts/ingest-garages.mjs'
 import { garageCollection, selectedLabelCollection } from '../src/map/overlays.ts'
 import { GARAGE_COLOR } from '../src/map/symbols.ts'
 import { sanitizeTravelState } from '../server/trips-handler.mjs'
+import { addStopToTrip, createEmptyPersonalState, createTrip } from '../src/data/trips.ts'
+import { buildExternalStopLinks } from '../src/data/routing.ts'
 
 const brusselsBusiness = {
   display_name: 'Porsche Centre Brussels, Drogenbos, Belgium',
@@ -1710,6 +1712,28 @@ test('trip keys and server sanitizer keep Garage stops', () => {
     ],
   })
   assert.equal(cityOnly.trips[0].stops[0].locationPrecision, 'city-only')
+})
+
+test('garage trip-search add keeps city, city-only precision, and town maps query', () => {
+  let state = createEmptyPersonalState()
+  const created = createTrip(state, 'Perth run')
+  state = addStopToTrip(created.state, created.trip.id, {
+    key: garagePlaceKey('porsche-centre-perth'),
+    name: 'Porsche Centre Perth',
+    kind: 'Garage',
+    city: 'Perth',
+    point: { lat: -31.9558967, lon: 115.8605784 },
+    url: '',
+    locationPrecision: 'city-only',
+  })
+  const stop = state.trips[0].stops[0]
+  assert.equal(stop.city, 'Perth')
+  assert.equal(stop.locationPrecision, 'city-only')
+  assert.equal(state.savedPlaces[0].city, 'Perth')
+  const links = buildExternalStopLinks(stop)
+  assert.match(links.googleMaps, /Porsche%20Centre%20Perth%2C%20Perth/)
+  assert.match(links.appleMaps, /Porsche%20Centre%20Perth%2C%20Perth/)
+  assert.match(links.openStreetMap, /Porsche%20Centre%20Perth%2C%20Perth/)
 })
 
 test('selected road labels skip non-finite coordinates', () => {
