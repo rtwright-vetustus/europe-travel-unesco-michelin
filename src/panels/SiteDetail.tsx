@@ -157,7 +157,12 @@ function NearbyGuide({
       {!loading && !error && nearby?.note ? <p className="empty">{nearby.note}</p> : null}
       {!loading && !error && nearby && !nearby.note ? (
         <>
-          {nearby.place?.city ? (
+          {nearby.radiusKm ? (
+            <p className="meta">
+              Top listings within {nearby.radiusKm} km
+              {nearby.totals ? ` (${nearby.totals.restaurants} restaurants, ${nearby.totals.hotels} accommodations in range)` : ''}. Distances are approximate, measured to the town centre. Town locations from <a href="https://www.geonames.org" target="_blank" rel="noreferrer">GeoNames</a>.
+            </p>
+          ) : nearby.place?.city ? (
             <p className="meta">
               Listings for {placeLabel(nearby.place)}. These are Guide entries for that city, not a walking route from the site.
             </p>
@@ -175,7 +180,7 @@ function NearbyGuide({
                   {item.url ? <a href={item.url}>{label}</a> : <span>{label}</span>}
                   <p className="meta">
                     {item.distinction ? <span className="guide-badge">{guideBadge(item.distinction)}</span> : null}{' '}
-                    {[item.cuisine, item.price, item.distanceKm != null ? `${item.distanceKm} km` : '', item.lat == null ? 'City-level suggestion' : '']
+                    {[item.cuisine, item.price, item.lat == null && item.distanceKm != null ? item.city : '', item.distanceKm != null ? `${item.distanceKm} km` : '', item.lat == null ? 'City-level suggestion' : '']
                       .filter(Boolean)
                       .join(' · ')}
                   </p>
@@ -207,7 +212,7 @@ function NearbyGuide({
                   {item.url ? <a href={item.url}>{item.name}</a> : <span>{item.name}</span>}
                   <p className="meta">
                     {item.distinction ? <span className="guide-badge">{guideBadge(item.distinction)}</span> : null}{' '}
-                    {placeLabel(item)}
+                    {[placeLabel(item), item.distanceKm != null ? `${item.distanceKm} km` : ''].filter(Boolean).join(' · ')}
                   </p>
                   <PlaceActions
                     place={{

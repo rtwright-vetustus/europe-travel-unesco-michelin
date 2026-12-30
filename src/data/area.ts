@@ -25,6 +25,8 @@ export type Listing = Stop & {
   coordinatePrecision?: CoordinatePrecision
   distinction?: string
   guideId?: string
+  /** Approximate distance to the town centre of a city-level listing. */
+  townKm?: number
 }
 export const radii = [2, 10, 25, 50, 100, 200]
 const radians = Math.PI / 180
@@ -264,10 +266,13 @@ export function guideListings(guides: NearbyMichelin[], area: Area) {
       const guideKind = kind === 'Restaurant' ? 'restaurant' : kind === 'Hotel' ? 'hotel' : 'tourism'
       const guideId = String(item.id || item.url || `${item.name}:${city}`)
       const key = `guide:${guideKind}:${guideId}`
+      // Only the area search measures from this area's centre.
+      const townKm = !point && guide.siteId === 'area' && item.distanceKm != null ? item.distanceKm : undefined
       const distinction = 'distinction' in item ? String(item.distinction || '') : ''
       const detail = [
         distinction,
         'category' in item ? item.category : '',
+        townKm != null && 'excerpt' in item ? item.excerpt : '',
         restaurant && 'cuisine' in item ? item.cuisine : '',
         restaurant && 'price' in item ? item.price : '',
       ].filter(Boolean).join(' · ')
@@ -284,6 +289,7 @@ export function guideListings(guides: NearbyMichelin[], area: Area) {
         coordinatePrecision,
         distinction,
         guideId,
+        ...(townKm != null ? { townKm } : {}),
       })
     }
   }
@@ -317,7 +323,8 @@ export function splitListingsByPrecision(listings: readonly Listing[]): {
     }
   }
   confirmed.sort((a, b) => (a.distance ?? Infinity) - (b.distance ?? Infinity))
-  cityOnly.sort((a, b) => a.name.localeCompare(b.name))
+  // Catalogue listings arrive ranked by distinction and distance.
+  if (!cityOnly.some((item) => item.townKm != null)) cityOnly.sort((a, b) => a.name.localeCompare(b.name))
   return { confirmed, cityOnly }
 }
 

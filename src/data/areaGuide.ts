@@ -1,4 +1,4 @@
-import { distance, type Listing, type Point } from './area.ts'
+import { distance, type Area, type Listing, type Point } from './area.ts'
 import { loadNearbyMichelin, type NearbyMichelin } from './loadMichelin.ts'
 import type { LocalFeature, LocalFeatureKind } from './localFeatures.ts'
 
@@ -24,18 +24,31 @@ export async function cachedGuides(ids: string[], signal: AbortSignal) {
   return guides
 }
 
+/** Reads every listing around a point from the stored catalogue. Returns null when it is unavailable. */
+export async function areaCatalogue(area: Area, signal: AbortSignal): Promise<NearbyMichelin | null> {
+  const params = new URLSearchParams({ lat: String(area.lat), lon: String(area.lon), km: String(Math.min(area.km, 200)) })
+  const response = await fetch(`/api/michelin/area?${params}`, { signal, credentials: 'same-origin' })
+  if ([404, 503].includes(response.status)) return null
+  if (!response.ok) throw new Error('Guide unavailable')
+  const guide = await response.json().catch(() => null) as NearbyMichelin | null
+  return guide && Array.isArray(guide.restaurants) ? guide : null
+}
+
 export async function liveGuides(ids: string[], signal: AbortSignal) {
   const guides = (await cachedGuides(ids, signal)).filter((guide) => Array.isArray(guide.tourism) && guide.lookupVersion === 2)
   const have = new Set(guides.map((guide) => String(guide.siteId)))
   const missing = ids.filter((id) => !have.has(String(id))).slice(0, 8)
+  let failure: unknown = null
   for (const id of missing) {
     if (signal.aborted) throw new DOMException('Aborted', 'AbortError')
     try {
       guides.push(await loadNearbyMichelin(id, signal))
     } catch (error) {
       if (error instanceof Error && error.name === 'AbortError') throw error
+      failure = error
     }
   }
+  if (failure && !guides.length) throw failure
   return guides
 }
 

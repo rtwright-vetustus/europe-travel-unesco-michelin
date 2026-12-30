@@ -15,7 +15,8 @@ import {
 import { ARCHAEOLOGY_ERA_LABELS, type ArchaeologySite } from '../data/archaeologyTypes'
 import type { Garage } from '../data/garageTypes'
 import { garagePlaceKey } from '../data/placeKeys'
-import { findLocal, findLocalFeatures, liveGuides } from '../data/areaGuide'
+import { areaCatalogue, findLocal, findLocalFeatures, liveGuides } from '../data/areaGuide'
+import type { NearbyMichelin } from '../data/loadMichelin'
 import {
   getPreferredRoutingPoint,
   localFeaturesNearPoint,
@@ -337,8 +338,9 @@ function Overview({
 }: Props & { area: Area; trip: Trip }) {
 
   const [tab, setTab] = useState<string>('UNESCO')
-  const [result, setResult] = useState<{ area: Area; listings: Listing[]; error: string } | null>(null)
+  const [result, setResult] = useState<{ area: Area; listings: Listing[]; error: string; catalogue?: NearbyMichelin | null } | null>(null)
   const guide = result?.area === area ? result.listings : EMPTY_GUIDE_LISTINGS
+  const catalogue = result?.area === area ? result.catalogue ?? null : null
   const status = !online
     ? ONLINE_ONLY_NOTICES.privateMichelin
     : result?.area === area
@@ -358,9 +360,10 @@ function Overview({
     if (!active || !online) return
     const controller = new AbortController()
     const ids = guideSites(sites, area).map((s) => s.id)
-    liveGuides(ids, controller.signal).then((guides) => {
+    areaCatalogue(area, controller.signal).then(async (stored) => {
+      const guides = stored ? [stored] : await liveGuides(ids, controller.signal)
       if (controller.signal.aborted) return
-      setResult({ area, listings: guideListings(guides, area), error: '' })
+      setResult({ area, listings: guideListings(guides, area), error: '', catalogue: stored })
     }).catch(() => {
       if (!controller.signal.aborted) setResult({ area, listings: [], error: 'The local MICHELIN Guide could not be loaded.' })
     })
@@ -426,6 +429,7 @@ function Overview({
   const nearbyOsm = local?.filter((item) => item.kind === kind).slice(0, 12) ?? []
   const confirmedVenues = splitListingsByPrecision([...nearbyOsm, ...splitGuide.confirmed]).confirmed
   const cityOnlySuggestions = splitGuide.cityOnly
+  const guideTotal = (dining ? catalogue?.totals?.restaurants : catalogue?.totals?.hotels) ?? cityOnlySuggestions.length
   const counts = [
     siteStatus ? '—' : matches.length,
     archaeologyStatus ? '—' : archaeology.length,
@@ -436,15 +440,16 @@ function Overview({
     trackStatus ? '—' : tracks.length,
     nearbyAccess.length || (liveAccess ? 0 : '—'),
     ...['Restaurant', 'Hotel', 'Tourism'].map((type) => {
-      const total = guide.filter((item) => item.kind === type).length + Math.min(12, local?.filter((item) => item.kind === type).length ?? 0)
-      return total || (status || !local ? '—' : 0)
+      const listed = type === 'Restaurant' ? catalogue?.totals?.restaurants : type === 'Hotel' ? catalogue?.totals?.hotels : undefined
+      const total = (listed ?? guide.filter((item) => item.kind === type).length) + Math.min(12, local?.filter((item) => item.kind === type).length ?? 0)
+      return total || ((status || !local) && !catalogue ? '—' : 0)
     }),
   ]
   function listing(item: Listing) {
     const isConfirmed = item.coordinatePrecision === 'confirmed' || Boolean(item.point)
     const duplicates = guide.filter((other) => other.name === item.name).length > 1
     const label = duplicates
-      ? `${item.name} · ${[item.detail, item.guideId].filter(Boolean).join(' · ')}`
+      ? `${item.name} · ${(item.townKm != null && item.city ? [item.city] : [item.detail, item.guideId]).filter(Boolean).join(' · ')}`
       : item.name
     const badge = item.distinction
       ? item.distinction.toLowerCase().includes('bib')
@@ -466,6 +471,7 @@ function Overview({
           {isConfirmed ? 'Confirmed location' : 'City-level suggestion'}
           {item.city ? ` · ${item.city}` : ''}
           {isConfirmed && item.distance != null ? ` · ${formatKm(item.distance)}` : ''}
+          {item.townKm != null ? ` · about ${Math.max(1, Math.round(item.townKm))} km` : ''}
           {item.detail ? ` · ${item.detail}` : ''}
         </small>
         {isConfirmed && item.point && <a className="map-link" href={mapLink(item)} target="_blank" rel="noreferrer">Open in Maps</a>}
@@ -808,19 +814,23 @@ function Overview({
       <h3>City-level suggestions (confirmation required)</h3>
       <p className="meta" role="status">
         <span className="precision-badge is-city-only">City-only</span>{' '}
-        {status || (cityOnlySuggestions.length
+        {status || (catalogue
+          ? cityOnlySuggestions.length
+            ? `${guideTotal > cityOnlySuggestions.length ? `Top ${cityOnlySuggestions.length} of ${guideTotal.toLocaleString()} ` : ''}MICHELIN Guide listings within ${catalogue.radiusKm ?? area.km} km, ranked by distinction. Distances are to the town centre. Confirm the address before routing.`
+            : `No MICHELIN Guide listings within ${catalogue.radiusKm ?? area.km} km. Try a larger radius.`
+          : cityOnlySuggestions.length
           ? 'MICHELIN Guide city suggestions without exact venue coordinates. Confirm the address before routing.'
           : 'No city-only MICHELIN Guide suggestions here. Open a site to check its Guide coverage.')}
       </p>
       {cityOnlySuggestions.map(listing)}
-      <p className="meta">MICHELIN Guide via Anakin. © <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a>.</p>
+      <p className="meta">MICHELIN Guide via Anakin.{catalogue ? <> Town locations from <a href="https://www.geonames.org" target="_blank" rel="noreferrer">GeoNames</a>.</> : null} © <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a>.</p>
     </>}
     {touring && <>
       <h3>MICHELIN Guide tourism</h3>
       <p className="meta" role="status">
         {status || (cityOnlySuggestions.length
-          ? 'Travel guides and destination notes for cities in this area.'
-          : 'No MICHELIN Guide tourism notes here yet. Open a site to load its city coverage.')}
+          ? catalogue ? 'Towns in this area with the most MICHELIN Guide restaurants.' : 'Travel guides and destination notes for cities in this area.'
+          : catalogue ? 'No MICHELIN Guide towns in this area. Try a larger radius.' : 'No MICHELIN Guide tourism notes here yet. Open a site to load its city coverage.')}
       </p>
       {cityOnlySuggestions.map(listing)}
       <p className="meta">MICHELIN Guide via Anakin. Open a name to read the official page.</p>
