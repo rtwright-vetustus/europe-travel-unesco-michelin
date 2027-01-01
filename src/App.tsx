@@ -921,7 +921,7 @@ export default function App() {
 
   function selectArchaeology(id: string) {
     returnTo.current = document.activeElement as HTMLElement
-    update({ arch: id, site: '', park: '', road: '', garage: '', gravel: '', track: '', dataset: 'archaeology' })
+    update({ arch: id, site: '', park: '', road: '', garage: '', gravel: '', track: '', dataset: 'archaeology', archLayer: true })
     setSheet('detail')
   }
 
@@ -1407,6 +1407,7 @@ export default function App() {
                 garage: '',
                 gravel: '',
                 track: '',
+                ...(filters.dataset === 'archaeology' ? { archLayer: false } : {}),
                 ...(filters.dataset === 'roads' ? { roadLayer: false } : {}),
                 ...(filters.dataset === 'garages' ? { garageLayer: false } : {}),
                 ...(filters.dataset === 'gravel' ? { gravelLayer: false } : {}),
@@ -1429,6 +1430,7 @@ export default function App() {
                   garage: '',
                   gravel: '',
                   track: '',
+                  ...(filters.dataset === 'archaeology' ? { archLayer: false } : {}),
                   ...(filters.dataset === 'roads' ? { roadLayer: false } : {}),
                   ...(filters.dataset === 'garages' ? { garageLayer: false } : {}),
                   ...(filters.dataset === 'gravel' ? { gravelLayer: false } : {}),
@@ -1451,6 +1453,7 @@ export default function App() {
                 garage: '',
                 gravel: '',
                 track: '',
+                archLayer: true,
                 ...(filters.dataset === 'roads' ? { roadLayer: false } : {}),
                 ...(filters.dataset === 'garages' ? { garageLayer: false } : {}),
                 ...(filters.dataset === 'gravel' ? { gravelLayer: false } : {}),
@@ -1474,6 +1477,7 @@ export default function App() {
                   garage: '',
                   track: '', ...(filters.dataset === 'tracks' ? { trackLayer: false } : {}),
                   roadLayer: true,
+                  ...(filters.dataset === 'archaeology' ? { archLayer: false } : {}),
                   ...(filters.dataset === 'gravel' ? { gravelLayer: false } : {}),
                   ...(filters.dataset === 'garages' ? { garageLayer: false } : {}),
                 })}
@@ -1495,6 +1499,7 @@ export default function App() {
                 track: '', ...(filters.dataset === 'tracks' ? { trackLayer: false } : {}),
                 gravel: '',
                 garageLayer: true,
+                ...(filters.dataset === 'archaeology' ? { archLayer: false } : {}),
                 ...(filters.dataset === 'roads' ? { roadLayer: false } : {}),
                 ...(filters.dataset === 'gravel' ? { gravelLayer: false } : {}),
               })}
@@ -1516,6 +1521,7 @@ export default function App() {
                 track: '', ...(filters.dataset === 'tracks' ? { trackLayer: false } : {}),
                   garage: '',
                   gravelLayer: true,
+                  ...(filters.dataset === 'archaeology' ? { archLayer: false } : {}),
                   ...(filters.dataset === 'roads' ? { roadLayer: false } : {}),
                   ...(filters.dataset === 'garages' ? { garageLayer: false } : {}),
                 })}
@@ -1536,6 +1542,7 @@ export default function App() {
                 road: '',
                 garage: '',
                 gravel: '',
+                ...(filters.dataset === 'archaeology' ? { archLayer: false } : {}),
                 ...(filters.dataset === 'garages' ? { garageLayer: false } : {}),
                 ...(filters.dataset === 'gravel' ? { gravelLayer: false } : {}),
                 trackLayer: true,

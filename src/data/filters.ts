@@ -135,7 +135,9 @@ export function filtersFromSearch(search: string): Filters {
     trackRegion: params.get('trackRegion') ?? '',
     whLayer: params.get('whLayer') !== '0',
     parkLayer: params.get('parkLayer') !== '0',
-    archLayer: params.get('archLayer') === '1',
+    archLayer:
+      params.get('archLayer') === '1' ||
+      (dataset === 'archaeology' && params.get('archLayer') !== '0'),
     roadLayer:
       params.get('roadLayer') === '1' ||
       (dataset === 'roads' && params.get('roadLayer') !== '0'),
@@ -191,7 +193,11 @@ export function searchFromFilters(filters: Filters): string {
   if (filters.trackRegion) params.set('trackRegion', filters.trackRegion)
   if (!filters.whLayer) params.set('whLayer', '0')
   if (!filters.parkLayer) params.set('parkLayer', '0')
-  if (filters.archLayer) params.set('archLayer', '1')
+  if (filters.dataset === 'archaeology') {
+    if (!filters.archLayer) params.set('archLayer', '0')
+  } else if (filters.archLayer) {
+    params.set('archLayer', '1')
+  }
   if (filters.dataset === 'roads') {
     if (!filters.roadLayer) params.set('roadLayer', '0')
   } else if (filters.roadLayer) {

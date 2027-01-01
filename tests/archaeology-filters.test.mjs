@@ -436,6 +436,23 @@ test('URL state and dataset rules keep archLayer default off and allow archaeolo
   assert.equal(archaeologyVisible(defaults), false)
   assert.equal(searchFromFilters(defaults), '')
 
+  const archaeologyDataset = filtersFromSearch('?dataset=archaeology')
+  assert.equal(archaeologyDataset.dataset, 'archaeology')
+  assert.equal(archaeologyDataset.archLayer, true)
+  assert.equal(archaeologyVisible(archaeologyDataset), true)
+  assert.equal(searchFromFilters(archaeologyDataset), '?dataset=archaeology')
+  assert.deepEqual(filtersFromSearch(searchFromFilters(archaeologyDataset)), archaeologyDataset)
+
+  const archaeologyHidden = filtersFromSearch('?dataset=archaeology&archLayer=0')
+  assert.equal(archaeologyHidden.archLayer, false)
+  assert.equal(archaeologyVisible(archaeologyHidden), false)
+  assert.equal(searchFromFilters(archaeologyHidden), '?dataset=archaeology&archLayer=0')
+
+  const archaeologyByHand = filtersFromSearch('?archLayer=1')
+  assert.equal(archaeologyByHand.dataset, 'sites')
+  assert.equal(archaeologyByHand.archLayer, true)
+  assert.equal(archaeologyVisible(archaeologyByHand), true)
+
   // North America hides parks but allows archaeology
   const naParks = filtersFromSearch('?view=north-america&dataset=parks&park=101')
   assert.equal(naParks.dataset, 'sites')
