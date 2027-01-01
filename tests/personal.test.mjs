@@ -9,7 +9,7 @@ import { createVercelTripsEndpoint } from '../api/trips/[route].mjs'
 import { createAuthHandler, hashPassword, verifyPassword } from '../server/auth-handler.mjs'
 import { findExposedViteSecrets } from '../server/boundary.mjs'
 import { createMemoryPrivateStore } from '../server/private-storage.mjs'
-import { createRoutingHandler, decodePolyline6 } from '../server/routing-handler.mjs'
+import { createRoutingHandler, decodePolyline6, ORS_DIRECTIONS_BASE, ROUTING_UNAVAILABLE_MESSAGE } from '../server/routing-handler.mjs'
 import { createTripsHandler } from '../server/trips-handler.mjs'
 import {
   ACTIVE_USER_STORAGE_KEY,
@@ -29,11 +29,13 @@ import {
   computeRouteBounds,
   computeStraightLineSummary,
   createLocalFeaturesEntranceProvider,
+  fetchRoutingAvailability,
   findUnconfirmedStops,
   isRouteStale,
   resolveStopRoutingPoint,
   routeToGeoJSON,
   saveRoute,
+  visitorRouteErrorMessage,
   writeCachedUserRoutes,
 } from '../src/data/routing.ts'
 import {
@@ -802,6 +804,7 @@ test('online routing prefers verified entrances, requires city-only confirmation
 
   // Confirm ORS received verified entrance coordinates (2.1219, 48.8044), not generic centroid (2.1204, 48.8049)!
   assert.equal(orsRequests.length, 1)
+  assert.equal(orsRequests[0].url, `${ORS_DIRECTIONS_BASE}/foot-walking/geojson`)
   assert.equal(orsRequests[0].headers.Authorization, 'ors-super-secret-token-42')
   assert.deepEqual(orsRequests[0].body.coordinates[0], [2.1219, 48.8044])
 
@@ -1032,7 +1035,8 @@ test('Stage 2 verified entrances from local-features.json wire directly into Sta
   const routingHandler = createRoutingHandler({
     env,
     store,
-    fetchImpl: async (_url, init) => {
+    fetchImpl: async (url, init) => {
+      assert.equal(url, `${ORS_DIRECTIONS_BASE}/driving-car/geojson`)
       const parsed = JSON.parse(init.body)
       sentCoords.push(parsed.coordinates)
       return new Response(
@@ -1092,4 +1096,90 @@ test('Stage 2 verified entrances from local-features.json wire directly into Sta
   ])
   assert.equal(route.legs[0].fromSource, 'verified-entrance')
   assert.equal(route.legs[0].toSource, 'verified-entrance')
+})
+
+test('unconfigured routing stays private, reports availability without a key, and returns a visitor sentence', async () => {
+  const store = createMemoryPrivateStore()
+  const env = {
+    PRIVATE_SESSION_SECRET: 'unconfigured-route-secret',
+    INVITE_CODES: 'ROUTE-OFF',
+  }
+  const authHandler = createAuthHandler({ env, store })
+  const routingHandler = createRoutingHandler({ env, store })
+  const vercelRoutes = createVercelRoutesEndpoint({ env, store })
+
+  const statusRes = makeRes()
+  await routingHandler(makeReq({ method: 'GET', url: '/api/routes/status' }), statusRes)
+  assert.equal(statusRes.statusCode, 200)
+  assert.equal(statusRes.json().available, false)
+  assert.equal(JSON.stringify(statusRes.json()).includes('ORS_API_KEY'), false)
+  assert.equal(JSON.stringify(statusRes.json()).includes('VALHALLA_URL'), false)
+
+  const vercelStatus = makeRes()
+  await vercelRoutes(makeReq({ method: 'GET', url: '/status', query: { route: 'status' } }), vercelStatus)
+  assert.equal(vercelStatus.statusCode, 200)
+  assert.equal(vercelStatus.json().available, false)
+
+  const available = await fetchRoutingAvailability({
+    fetchImpl: async (url) => {
+      const res = makeRes()
+      await routingHandler(makeReq({ method: 'GET', url: String(url) }), res)
+      return new Response(res.text(), { status: res.statusCode, headers: { 'Content-Type': 'application/json' } })
+    },
+  })
+  assert.equal(available, false)
+
+  const mapped = visitorRouteErrorMessage(
+    'Online routing is not configured. Set ORS_API_KEY (OpenRouteService, CC BY 4.0) or VALHALLA_URL on the server.',
+    { status: 503, code: 'ROUTING_UNCONFIGURED' },
+  )
+  assert.equal(mapped, ROUTING_UNAVAILABLE_MESSAGE)
+  assert.equal(mapped.includes('ORS_API_KEY'), false)
+  assert.equal(mapped.includes('VALHALLA_URL'), false)
+
+  const regRes = makeRes()
+  await authHandler(
+    makeReq({
+      method: 'POST',
+      url: '/api/auth/register',
+      body: { email: 'offline-route@example.com', password: 'password123', inviteCode: 'ROUTE-OFF' },
+    }),
+    regRes,
+  )
+  const cookie = extractCookiePair(regRes.getHeader('set-cookie'))
+  const calcRes = makeRes()
+  await routingHandler(
+    makeReq({
+      method: 'POST',
+      url: '/api/routes/calculate',
+      headers: { cookie },
+      body: {
+        mode: 'walking',
+        stops: [
+          { key: 'site:131', name: 'City of Valletta', point: { lat: 35.90056, lon: 14.51444 } },
+          { key: 'site:130', name: 'Ħal Saflieni Hypogeum', point: { lat: 35.86959, lon: 14.5068833733 } },
+        ],
+      },
+    }),
+    calcRes,
+  )
+  assert.equal(calcRes.statusCode, 503)
+  assert.equal(calcRes.json().code, 'ROUTING_UNCONFIGURED')
+  assert.equal(calcRes.json().error, ROUTING_UNAVAILABLE_MESSAGE)
+  assert.equal(calcRes.text().includes('ORS_API_KEY'), false)
+  assert.equal(calcRes.text().includes('VALHALLA_URL'), false)
+})
+
+test('configured routing status is public and does not reveal the key', async () => {
+  const store = createMemoryPrivateStore()
+  const env = {
+    PRIVATE_SESSION_SECRET: 'configured-route-secret',
+    ORS_API_KEY: 'ors-status-secret-key',
+  }
+  const routingHandler = createRoutingHandler({ env, store })
+  const statusRes = makeRes()
+  await routingHandler(makeReq({ method: 'GET', url: '/api/routes/status' }), statusRes)
+  assert.equal(statusRes.statusCode, 200)
+  assert.equal(statusRes.json().available, true)
+  assert.equal(statusRes.text().includes(env.ORS_API_KEY), false)
 })

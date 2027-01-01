@@ -34,6 +34,11 @@ export const VALHALLA_ATTRIBUTION = Object.freeze({
   savePermitted: true,
 })
 
+export const ROUTING_UNAVAILABLE_MESSAGE =
+  'Walking and driving routes cannot be calculated on this site right now. The straight-line estimate and the map links still work.'
+
+export const ORS_DIRECTIONS_BASE = 'https://api.heigit.org/openrouteservice/v2/directions'
+
 export function haversineKm(a, b) {
   const h =
     Math.sin(((a.lat - b.lat) * RADIANS) / 2) ** 2 +
@@ -173,7 +178,7 @@ export function decodePolyline6(encoded, precision = 1e6) {
 
 async function fetchOpenRouteService({ resolvedStops, mode, apiKey, fetchImpl }) {
   const profile = mode === 'walking' ? 'foot-walking' : 'driving-car'
-  const endpoint = `https://api.openrouteservice.org/v2/directions/${profile}/geojson`
+  const endpoint = `${ORS_DIRECTIONS_BASE}/${profile}/geojson`
   const response = await fetchImpl(endpoint, {
     method: 'POST',
     headers: {
@@ -348,9 +353,7 @@ export async function calculateRouteWithProvider({
   if (valhallaUrl) {
     return fetchValhallaRoute({ resolvedStops, mode, valhallaUrl, fetchImpl })
   }
-  const error = new Error(
-    'Online routing is not configured. Set ORS_API_KEY (OpenRouteService, CC BY 4.0) or VALHALLA_URL on the server.',
-  )
+  const error = new Error(ROUTING_UNAVAILABLE_MESSAGE)
   error.code = 'ROUTING_UNCONFIGURED'
   throw error
 }
@@ -442,6 +445,17 @@ export function createRoutingHandler(options = {}) {
     if (!url.pathname.startsWith('/api/routes/')) {
       if (typeof next === 'function') next()
       return false
+    }
+
+    if (url.pathname === '/api/routes/status') {
+      if (req.method !== 'GET') {
+        sendJson(res, 405, { error: 'Use GET.' })
+        return true
+      }
+      sendJson(res, 200, {
+        available: Boolean(config.orsApiKey || config.valhallaUrl),
+      })
+      return true
     }
 
     const ms = typeof nowMs === 'function' ? nowMs() : Number(nowMs)

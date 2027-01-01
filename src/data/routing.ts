@@ -15,6 +15,34 @@ import type { Site } from './types.ts'
 
 export type RouteMode = 'walking' | 'driving'
 
+export const ROUTING_UNAVAILABLE_MESSAGE =
+  'Walking and driving routes cannot be calculated on this site right now. The straight-line estimate and the map links still work.'
+
+export function visitorRouteErrorMessage(
+  rawMessage: string | undefined,
+  options: { status?: number; code?: string } = {},
+): string {
+  const message = String(rawMessage || '').trim()
+  if (
+    options.code === 'ROUTING_UNCONFIGURED' ||
+    options.status === 503 ||
+    /ORS_API_KEY|VALHALLA_URL|not configured/i.test(message)
+  ) {
+    return ROUTING_UNAVAILABLE_MESSAGE
+  }
+  if (options.status === 401) {
+    return 'Sign in to calculate and save online routes.'
+  }
+  if (
+    options.status === 502 ||
+    /OpenRouteService returned|Valhalla returned|HTTP \d{3}|\[REDACTED\]/i.test(message)
+  ) {
+    return 'The route could not be calculated. Try again, or open the trip in the map links below.'
+  }
+  if (message) return message
+  return 'The route could not be calculated. Try again, or open the trip in the map links below.'
+}
+
 export type CoordinateSource =
   | 'verified-entrance'
   | 'confirmed-location'
@@ -541,17 +569,37 @@ export async function calculateOnlineRoute(options: {
 
   if (!response.ok) {
     let message = `Route calculation failed (HTTP ${response.status}).`
+    let code = ''
     try {
-      const payload = (await response.json()) as { error?: string }
+      const payload = (await response.json()) as { error?: string; code?: string }
       if (payload?.error) message = payload.error
+      if (payload?.code) code = payload.code
     } catch {
       // Ignore parse errors.
     }
-    throw new Error(message)
+    throw new Error(visitorRouteErrorMessage(message, { status: response.status, code }))
   }
 
   const data = (await response.json()) as { route: PlannedRoute }
   return data.route
+}
+
+export async function fetchRoutingAvailability(options: {
+  fetchImpl?: typeof fetch
+} = {}): Promise<boolean> {
+  const fetchImpl = options.fetchImpl ?? fetch
+  try {
+    const response = await fetchImpl('/api/routes/status', {
+      method: 'GET',
+      credentials: 'same-origin',
+      headers: { Accept: 'application/json' },
+    })
+    if (!response.ok) return false
+    const payload = (await response.json()) as { available?: boolean }
+    return payload?.available === true
+  } catch {
+    return false
+  }
 }
 
 export async function fetchSavedRoutes(options: {
