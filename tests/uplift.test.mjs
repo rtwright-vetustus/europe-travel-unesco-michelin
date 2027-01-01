@@ -488,6 +488,41 @@ test('revoke and trip delete remove unindexed share snapshots for the owner only
   assert.equal(opened.statusCode, 200)
   assert.equal(opened.json().trip.name, 'Unindexed A')
 
+  const unindexedStatus = makeRes()
+  await tripsHandler(
+    makeReq({
+      method: 'GET',
+      url: `/api/trips/share?tripId=${encodeURIComponent(tripA.id)}`,
+      headers: { cookie: cookieA },
+    }),
+    unindexedStatus,
+  )
+  assert.equal(unindexedStatus.statusCode, 200)
+  assert.equal(unindexedStatus.json().shared, true)
+
+  const otherOwnerStatus = makeRes()
+  await tripsHandler(
+    makeReq({
+      method: 'GET',
+      url: `/api/trips/share?tripId=${encodeURIComponent(tripA.id)}`,
+      headers: { cookie: cookieB },
+    }),
+    otherOwnerStatus,
+  )
+  assert.equal(otherOwnerStatus.statusCode, 404)
+
+  const bobOwnStatus = makeRes()
+  await tripsHandler(
+    makeReq({
+      method: 'GET',
+      url: `/api/trips/share?tripId=${encodeURIComponent(tripB.id)}`,
+      headers: { cookie: cookieB },
+    }),
+    bobOwnStatus,
+  )
+  assert.equal(bobOwnStatus.statusCode, 200)
+  assert.equal(bobOwnStatus.json().shared, true)
+
   const revoke = makeRes()
   await tripsHandler(
     makeReq({
@@ -510,6 +545,30 @@ test('revoke and trip delete remove unindexed share snapshots for the owner only
   await tripsHandler(makeReq({ method: 'GET', url: `/api/trips/shared?token=${unindexedToken}` }), revoked)
   assert.equal(revoked.statusCode, 404)
   assert.equal(revoked.json().error, 'This share link is unavailable.')
+
+  const statusAfterRevoke = makeRes()
+  await tripsHandler(
+    makeReq({
+      method: 'GET',
+      url: `/api/trips/share?tripId=${encodeURIComponent(tripA.id)}`,
+      headers: { cookie: cookieA },
+    }),
+    statusAfterRevoke,
+  )
+  assert.equal(statusAfterRevoke.statusCode, 200)
+  assert.equal(statusAfterRevoke.json().shared, false)
+
+  const bobStatusAfterAliceRevoke = makeRes()
+  await tripsHandler(
+    makeReq({
+      method: 'GET',
+      url: `/api/trips/share?tripId=${encodeURIComponent(tripB.id)}`,
+      headers: { cookie: cookieB },
+    }),
+    bobStatusAfterAliceRevoke,
+  )
+  assert.equal(bobStatusAfterAliceRevoke.statusCode, 200)
+  assert.equal(bobStatusAfterAliceRevoke.json().shared, true)
 
   const stillOwned = makeRes()
   await tripsHandler(

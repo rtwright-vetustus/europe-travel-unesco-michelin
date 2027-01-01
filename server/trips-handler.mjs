@@ -522,6 +522,20 @@ async function revokeTripShares(store, userId, tripId) {
   return deleted
 }
 
+async function tripHasLiveOwnedShare(store, userId, tripId) {
+  const { tokens } = await findOwnedTripShareTokens(store, userId, tripId)
+  for (const token of tokens) {
+    const snapshot = await store.getJson(shareStorageKey(token))
+    if (!snapshot?.trip) continue
+    const ownerId = typeof snapshot.ownerId === 'string' ? snapshot.ownerId.trim() : ''
+    const snapshotTripId = typeof snapshot.trip?.id === 'string' ? snapshot.trip.id.trim() : ''
+    if (ownerId && ownerId !== userId) continue
+    if (snapshotTripId && snapshotTripId !== tripId) continue
+    return true
+  }
+  return false
+}
+
 async function revokeMissingTripShares(store, userId, previousState, nextState) {
   const remaining = new Set((nextState?.trips || []).map((trip) => trip.id))
   for (const trip of previousState?.trips || []) {
@@ -741,8 +755,7 @@ export function createTripsHandler(options = {}) {
           sendJson(res, 404, { error: 'Trip not found.' })
           return true
         }
-        const index = await readShareIndex(store, auth.userId)
-        sendJson(res, 200, { shared: tokensForTrip(index, tripId).length > 0 })
+        sendJson(res, 200, { shared: await tripHasLiveOwnedShare(store, auth.userId, tripId) })
         return true
       }
 
