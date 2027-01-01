@@ -130,6 +130,7 @@ export function TripPlanner({
 }: Props) {
   const [subtab, setSubtab] = useState<'trips' | 'saved' | 'visited' | 'passport'>('trips')
   const [shareNote, setShareNote] = useState('')
+  const [shareActive, setShareActive] = useState(false)
   const [inviteEmail, setInviteEmail] = useState('')
   const [inviteNote, setInviteNote] = useState('')
   const [creatingTrip, setCreatingTrip] = useState(false)
@@ -268,6 +269,32 @@ export function TripPlanner({
       cancelled = true
     }
   }, [])
+
+  const activeTripId = activeTrip?.id ?? ''
+
+  useEffect(() => {
+    const controller = new AbortController()
+    if (!session.authenticated || !activeTripId) {
+      queueMicrotask(() => {
+        if (!controller.signal.aborted) setShareActive(false)
+      })
+      return () => controller.abort()
+    }
+    void fetch(`/api/trips/share?tripId=${encodeURIComponent(activeTripId)}`, {
+      credentials: 'same-origin',
+      signal: controller.signal,
+    })
+      .then(async (response) => {
+        const body = await response.json().catch(() => ({}))
+        if (!response.ok) throw new Error(body.error || 'Could not check the share link.')
+        setShareActive(Boolean(body.shared))
+      })
+      .catch((error: Error) => {
+        if (error.name === 'AbortError') return
+        setShareActive(false)
+      })
+    return () => controller.abort()
+  }, [session.authenticated, activeTripId])
 
   const visitedList = useMemo(
     () =>
@@ -485,6 +512,7 @@ export function TripPlanner({
                 value={activeTrip?.id ?? ''}
                 onChange={(event) => {
                   const nextId = event.target.value
+                  setShareNote('')
                   onCommit((current) => selectActiveTrip(current, nextId), 'select-trip', 'Switched active trip')
                 }}
               >
@@ -1198,27 +1226,59 @@ export function TripPlanner({
                 <section>
                   <h3>Share this trip</h3>
                   {session.authenticated ? (
-                    <button
-                      type="button"
-                      onClick={() => {
-                        void fetch('/api/trips/share', {
-                          method: 'POST',
-                          credentials: 'same-origin',
-                          headers: { 'Content-Type': 'application/json' },
-                          body: JSON.stringify({ tripId: activeTrip.id }),
-                        })
-                          .then(async (response) => {
-                            const body = await response.json().catch(() => ({}))
-                            if (!response.ok) throw new Error(body.error || 'Could not create a share link.')
-                            const url = `${window.location.origin}${body.url}`
-                            await navigator.clipboard.writeText(url)
-                            setShareNote('Share link copied')
+                    <div className="share-actions">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          void fetch('/api/trips/share', {
+                            method: 'POST',
+                            credentials: 'same-origin',
+                            headers: { 'Content-Type': 'application/json' },
+                            body: JSON.stringify({ tripId: activeTrip.id }),
                           })
-                          .catch((error: Error) => setShareNote(error.message))
-                      }}
-                    >
-                      Create share link
-                    </button>
+                            .then(async (response) => {
+                              const body = await response.json().catch(() => ({}))
+                              if (!response.ok) throw new Error(body.error || 'Could not create a share link.')
+                              const url = `${window.location.origin}${body.url}`
+                              try {
+                                await navigator.clipboard.writeText(url)
+                                setShareNote(`Share link copied: ${url}`)
+                              } catch {
+                                setShareNote(`Share link: ${url}`)
+                              }
+                              setShareActive(true)
+                            })
+                            .catch((error: Error) => setShareNote(error.message))
+                        }}
+                      >
+                        Create share link
+                      </button>
+                      <button
+                        type="button"
+                        className="danger-btn"
+                        disabled={!shareActive}
+                        onClick={() => {
+                          if (!window.confirm('Revoke this share link? Anyone with the link will no longer see the trip.')) {
+                            return
+                          }
+                          void fetch('/api/trips/share/revoke', {
+                            method: 'POST',
+                            credentials: 'same-origin',
+                            headers: { 'Content-Type': 'application/json' },
+                            body: JSON.stringify({ tripId: activeTrip.id }),
+                          })
+                            .then(async (response) => {
+                              const body = await response.json().catch(() => ({}))
+                              if (!response.ok) throw new Error(body.error || 'Could not revoke the share link.')
+                              setShareActive(false)
+                              setShareNote('Share link revoked. The link is now unavailable.')
+                            })
+                            .catch((error: Error) => setShareNote(error.message))
+                        }}
+                      >
+                        Revoke share link
+                      </button>
+                    </div>
                   ) : (
                     <>
                       <p className="meta">{SIGNED_OUT_SHARE_NOTICE}</p>
