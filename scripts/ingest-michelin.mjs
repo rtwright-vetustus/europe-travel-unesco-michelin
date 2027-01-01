@@ -5,13 +5,15 @@
  *   npm run ingest:michelin
  *   npm run ingest:michelin -- --max-credits 200
  *   npm run ingest:michelin -- --refresh   (downloads everything again)
+ *   npm run ingest:michelin -- --skip-venue-geocode
  */
 import { mkdir, readdir, rename, stat, writeFile } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import { createPrivateStoreFromEnv } from '../server/private-storage.mjs'
 import { ATLAS_COUNTRIES, DEFAULT_MAX_CREDITS, countryCode, createPaidCache, fetchCatalogue, normalName } from './michelin-bulk.mjs'
-import { CATALOGUE_KEY, CATALOGUE_VERSION, GUIDE_BASE, HOTEL_BASE } from './michelin-catalogue.mjs'
+import { CATALOGUE_KEY, CATALOGUE_VERSION, GUIDE_BASE, HOTEL_BASE, isCatalogue } from './michelin-catalogue.mjs'
+import { geocodeCatalogueVenues } from './michelin-venue-geocode.mjs'
 import { buildIndex, geocodeCountry, splitByState } from './michelin-geocode.mjs'
 import { runWireAction } from './sources/anakin.mjs'
 import { downloadCountry, loadCountryPlaces } from './sources/geonames.mjs'
@@ -133,7 +135,26 @@ function flag(name) {
   return index >= 0 ? process.argv[index + 1] : undefined
 }
 
+async function writeCatalogue(store, catalogue) {
+  if (store.driver === 'fs') {
+    const path = join(store.baseDir, CATALOGUE_KEY)
+    await mkdir(dirname(path), { recursive: true })
+    await writeFile(path, JSON.stringify(catalogue))
+  } else {
+    await store.putJson(CATALOGUE_KEY, catalogue)
+  }
+}
+
 async function main() {
+  const store = createPrivateStoreFromEnv(process.env, { rootDir: root })
+  if (process.argv.includes('--venue-geocode-only')) {
+    const existing = await store.getJson(CATALOGUE_KEY)
+    if (!isCatalogue(existing)) throw new Error('No private MICHELIN catalogue is loaded.')
+    await geocodeCatalogueVenues(existing, { store, log: console.log })
+    await writeCatalogue(store, existing)
+    return
+  }
+
   const apiKey = process.env.ANAKIN_API_KEY || ''
   const maxCredits = Number(flag('--max-credits') ?? DEFAULT_MAX_CREDITS)
   if (!Number.isInteger(maxCredits) || maxCredits < 0) throw new Error('--max-credits must be a whole number.')
@@ -168,15 +189,10 @@ async function main() {
     log: console.log,
   })
   if (!catalogue.places.length) throw new Error('No places could be mapped. The existing catalogue was kept.')
-
-  const store = createPrivateStoreFromEnv(process.env, { rootDir: root })
-  if (store.driver === 'fs') {
-    const path = join(store.baseDir, CATALOGUE_KEY)
-    await mkdir(dirname(path), { recursive: true })
-    await writeFile(path, JSON.stringify(catalogue))
-  } else {
-    await store.putJson(CATALOGUE_KEY, catalogue)
+  if (!process.argv.includes('--skip-venue-geocode')) {
+    await geocodeCatalogueVenues(catalogue, { store, log: console.log })
   }
+  await writeCatalogue(store, catalogue)
   await writeJson(join(RAW_DIR, 'report.json'), report)
   const { missing, ...summary } = report
   console.log(JSON.stringify(summary, null, 2))

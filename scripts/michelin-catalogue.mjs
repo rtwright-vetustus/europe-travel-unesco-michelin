@@ -25,11 +25,21 @@ export function isCatalogue(value) {
   return Boolean(value && value.version === CATALOGUE_VERSION && Array.isArray(value.places))
 }
 
+function venuePoint(row, latIndex) {
+  const lat = row[latIndex]
+  const lon = row[latIndex + 1]
+  if (!Number.isFinite(lat) || !Number.isFinite(lon)) return { lat: null, lon: null }
+  if (Math.abs(lat) > 90 || Math.abs(lon) > 180) return { lat: null, lon: null }
+  return { lat, lon }
+}
+
 /**
  * Catalogue layout: one entry per town, holding that town's listings as compact rows.
  * place: [city, country, countryCode, lat, lon, guidePath, restaurants[], hotels[]]
- * restaurant: [id, name, distinction, cuisine, price, slug]
- * hotel: [id, name, distinction, path]
+ * restaurant: [id, name, distinction, cuisine, price, slug, lat?, lon?]
+ * hotel: [id, name, distinction, path, lat?, lon?]
+ * Town lat/lon stay on the place row for search. Venue pins use only the optional
+ * listing coordinates. Missing venue coordinates stay null.
  */
 export function queryCatalogue(catalogue, { lat, lon, km: radius }, { restaurants = 150, hotels = 60, tourism = 12, siteId = 'area' } = {}) {
   const span = radius / 111
@@ -44,15 +54,28 @@ export function queryCatalogue(catalogue, { lat, lon, km: radius }, { restaurant
   const food = []
   const stays = []
   for (const { place: [city, country, , , , path, rows, lodging], distance } of near) {
-    for (const [id, name, distinction, cuisine, price, slug] of rows) {
+    for (const row of rows) {
+      const [id, name, distinction, cuisine, price, slug] = row
+      const point = venuePoint(row, 6)
+      const distanceKm = point.lat != null
+        ? Number(km(lat, lon, point.lat, point.lon).toFixed(1))
+        : distance
       food.push({
         id, name, distinction, cuisine, price, city, country,
         url: `${GUIDE_BASE}${path}/restaurant/${slug}`,
-        lat: null, lon: null, distanceKm: distance,
+        lat: point.lat, lon: point.lon, distanceKm,
       })
     }
-    for (const [id, name, distinction, link] of lodging) {
-      stays.push({ id, name, city, country, distinction, url: `${HOTEL_BASE}${link}`, distanceKm: distance })
+    for (const row of lodging) {
+      const [id, name, distinction, link] = row
+      const point = venuePoint(row, 4)
+      const distanceKm = point.lat != null
+        ? Number(km(lat, lon, point.lat, point.lon).toFixed(1))
+        : distance
+      stays.push({
+        id, name, city, country, distinction, url: `${HOTEL_BASE}${link}`,
+        lat: point.lat, lon: point.lon, distanceKm,
+      })
     }
   }
   const order = (a, b) => distinctionRank(a.distinction) - distinctionRank(b.distinction) ||

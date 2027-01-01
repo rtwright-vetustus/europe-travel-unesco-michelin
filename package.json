@@ -17,6 +17,7 @@
     "ingest:gravel": "node scripts/ingest-gravel.mjs",
     "ingest:tracks": "node scripts/ingest-tracks.mjs",
     "ingest:michelin": "node --env-file=.env scripts/ingest-michelin.mjs",
+    "geocode:michelin": "node --env-file=.env scripts/ingest-michelin.mjs --venue-geocode-only",
     "build:roads-navigation": "node scripts/build-roads-navigation.mjs",
     "build": "tsc -b && vite build",
     "lint": "oxlint",

@@ -129,14 +129,24 @@ function NearbyGuide({
   }, [siteId, componentIndex])
 
   useEffect(() => {
-    const pins = (nearby?.restaurants ?? [])
-      .filter((item) => item.lat != null && item.lon != null)
-      .map((item) => ({
-        id: `guide:restaurant:${item.id || item.name}`,
-        name: item.name,
-        lat: item.lat as number,
-        lon: item.lon as number,
-      }))
+    const pins = [
+      ...(nearby?.restaurants ?? [])
+        .filter((item) => item.lat != null && item.lon != null)
+        .map((item) => ({
+          id: `guide:restaurant:${item.id || item.name}`,
+          name: item.name,
+          lat: item.lat as number,
+          lon: item.lon as number,
+        })),
+      ...(nearby?.hotels ?? [])
+        .filter((item) => item.lat != null && item.lon != null)
+        .map((item) => ({
+          id: `guide:hotel:${item.id || item.name}`,
+          name: item.name,
+          lat: item.lat as number,
+          lon: item.lon as number,
+        })),
+    ]
     onGuidePins?.(pins)
     return () => onGuidePins?.([])
   }, [nearby, onGuidePins])
@@ -160,7 +170,7 @@ function NearbyGuide({
           {nearby.radiusKm ? (
             <p className="meta">
               Top listings within {nearby.radiusKm} km
-              {nearby.totals ? ` (${nearby.totals.restaurants} restaurants, ${nearby.totals.hotels} accommodations in range)` : ''}. Distances are approximate, measured to the town centre. Town locations from <a href="https://www.geonames.org" target="_blank" rel="noreferrer">GeoNames</a>.
+              {nearby.totals ? ` (${nearby.totals.restaurants} restaurants, ${nearby.totals.hotels} accommodations in range)` : ''}. Distances use venue coordinates when a listing has them, otherwise the town centre. Town locations from <a href="https://www.geonames.org" target="_blank" rel="noreferrer">GeoNames</a>.
             </p>
           ) : nearby.place?.city ? (
             <p className="meta">
@@ -212,7 +222,9 @@ function NearbyGuide({
                   {item.url ? <a href={item.url}>{item.name}</a> : <span>{item.name}</span>}
                   <p className="meta">
                     {item.distinction ? <span className="guide-badge">{guideBadge(item.distinction)}</span> : null}{' '}
-                    {[placeLabel(item), item.distanceKm != null ? `${item.distanceKm} km` : ''].filter(Boolean).join(' · ')}
+                    {[placeLabel(item), item.distanceKm != null ? `${item.distanceKm} km` : '', item.lat == null ? 'City-level suggestion' : '']
+                      .filter(Boolean)
+                      .join(' · ')}
                   </p>
                   <PlaceActions
                     place={{
@@ -221,7 +233,8 @@ function NearbyGuide({
                       kind: 'Hotel',
                       url: item.url,
                       city: item.city,
-                      locationPrecision: 'city-only',
+                      point: item.lat != null && item.lon != null ? { lat: item.lat, lon: item.lon } : undefined,
+                      locationPrecision: item.lat != null && item.lon != null ? 'confirmed' : 'city-only',
                     }}
                     travelState={travelState}
                     onCommit={onCommit}

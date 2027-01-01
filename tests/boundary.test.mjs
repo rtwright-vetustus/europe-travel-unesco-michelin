@@ -388,6 +388,7 @@ test('michelin API handler and Vercel endpoint allow public live lookups, valida
     loadNearbyMichelinImpl: async ({ apiKey }) => {
       throw new Error(`Anakin error using ${apiKey}`)
     },
+    geocodeVenueImpl: async () => null,
   })
 
   // Public cached lookup returns Guide listings without sign-in.

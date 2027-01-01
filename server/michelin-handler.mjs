@@ -2,6 +2,10 @@ import { readFile } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { CATALOGUE_KEY, isCatalogue, queryCatalogue } from '../scripts/michelin-catalogue.mjs'
+import {
+  attachVenueCoordinates,
+  townsFromCatalogue,
+} from '../scripts/michelin-venue-geocode.mjs'
 import { isCompleteGuideCache, loadNearbyMichelin } from '../scripts/sources/michelin.mjs'
 import {
   readServerEnv,
@@ -73,6 +77,8 @@ export function createMichelinHandler(options = {}) {
     store: providedStore = null,
     readSites = defaultReadSites,
     loadNearbyMichelinImpl = loadNearbyMichelin,
+    geocodeVenueImpl = null,
+    attachVenueCoordinatesImpl = attachVenueCoordinates,
   } = options
 
   const config = readServerEnv(env)
@@ -86,6 +92,17 @@ export function createMichelinHandler(options = {}) {
     config.blobReadWriteToken,
     config.kvRestApiToken,
   ]
+
+  async function withVenueCoordinates(guide, catalogue, origin) {
+    if (!guide) return guide
+    return attachVenueCoordinatesImpl(guide, {
+      store,
+      origin,
+      towns: catalogue ? townsFromCatalogue(catalogue) : null,
+      geocode: false,
+      geocodeVenueImpl,
+    })
+  }
 
   return async function handleMichelinRequest(req, res, next) {
     const url = new URL(req.url || '/', 'http://127.0.0.1')
@@ -119,7 +136,7 @@ export function createMichelinHandler(options = {}) {
       try {
         const catalogue = await readCatalogue()
         if (!catalogue) sendJson(res, 404, { error: 'No MICHELIN catalogue is loaded.', code: 'NO_CATALOGUE' })
-        else sendJson(res, 200, queryCatalogue(catalogue, target))
+        else sendJson(res, 200, await withVenueCoordinates(queryCatalogue(catalogue, target), catalogue, target))
       } catch (error) {
         sendJson(res, 500, { error: sanitizeErrorMessage(error, 'Could not read the MICHELIN catalogue.', secrets) })
       }
@@ -142,11 +159,21 @@ export function createMichelinHandler(options = {}) {
         if (catalogue) {
           const sites = await readSites()
           const byId = new Map((Array.isArray(sites) ? sites : []).map((site) => [String(site.id), site]))
-          sendJson(res, 200, ids.map((id) => byId.has(id) && siteFromCatalogue(catalogue, byId.get(id), null)).filter(Boolean))
+          const guides = []
+          for (const id of ids) {
+            if (!byId.has(id)) continue
+            const site = byId.get(id)
+            const guide = siteFromCatalogue(catalogue, site, null)
+            if (!guide) continue
+            const origin = site.representative || site.components?.[0] || null
+            guides.push(await withVenueCoordinates(guide, catalogue, origin))
+          }
+          sendJson(res, 200, guides)
           return true
         }
         const guides = await Promise.all(ids.map((id) => store.getJson(`michelin/${id}.json`)))
-        sendJson(res, 200, guides.filter((guide) => isCompleteGuideCache(guide)))
+        const complete = guides.filter((guide) => isCompleteGuideCache(guide))
+        sendJson(res, 200, await Promise.all(complete.map((guide) => withVenueCoordinates(guide, null, null))))
       } catch (error) {
         const message = sanitizeErrorMessage(error, 'Could not read the private Guide listings.', secrets)
         sendJson(res, 500, { error: message })
@@ -186,8 +213,9 @@ export function createMichelinHandler(options = {}) {
       }
       const catalogue = await readCatalogue()
       const stored = catalogue && siteFromCatalogue(catalogue, site, componentIndex)
+      const origin = (componentIndex != null ? site.components?.[componentIndex] : null) || site.representative || null
       if (stored) {
-        sendJson(res, 200, stored)
+        sendJson(res, 200, await withVenueCoordinates(stored, catalogue, origin))
         return true
       }
       const result = await loadNearbyMichelinImpl({
@@ -197,7 +225,7 @@ export function createMichelinHandler(options = {}) {
         refresh: url.searchParams.get('refresh') === '1',
         componentIndex,
       })
-      sendJson(res, 200, result)
+      sendJson(res, 200, await withVenueCoordinates(result, catalogue, origin))
       return true
     } catch (error) {
       const message = sanitizeErrorMessage(error, 'Michelin lookup failed.', secrets)

@@ -19,6 +19,8 @@ export type MichelinHotel = {
   country: string
   distinction: string
   url: string
+  lat?: number | null
+  lon?: number | null
   distanceKm?: number | null
 }
 

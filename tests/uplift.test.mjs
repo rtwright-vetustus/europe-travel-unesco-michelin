@@ -287,6 +287,7 @@ test('nearby Guide lookup can target a serial-site component', async () => {
       seen.push(payload.componentIndex)
       return { siteId: '1468', restaurants: [], hotels: [], tourism: [], place: { city: 'Bethlehem', country: 'United States', countryCode: 'us' } }
     },
+    geocodeVenueImpl: async () => null,
   })
   const res = makeRes()
   await handler(makeReq({ url: '/api/michelin/nearby?id=1468&c=1' }), res)
