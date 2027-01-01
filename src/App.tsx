@@ -42,9 +42,11 @@ import { GarageList } from './panels/GarageList'
 import {
   activeDataset,
   countrySuggestionPatch,
+  applyArchaeologyOverlayTransition,
   applyFilters,
   applyParkFilters,
   archaeologyVisible,
+  archaeologyVisitOwnsOverlay,
   garagesVisible,
   parksVisible,
   gravelVisible,
@@ -229,6 +231,9 @@ export default function App() {
   const initialTravel = useMemo(() => restoreTravelFromLocation(window.location.search), [])
   const openedTripFromUrl = useRef(false)
   const [filters, setFilters] = useState<Filters>(() => initialTravel.filters)
+  const archLayerOwnedByVisit = useRef(
+    archaeologyVisitOwnsOverlay(initialTravel.filters.dataset, initialTravel.filters.archLayer),
+  )
   const [baseStyle, setBaseStyle] = useState<BaseStyleId>(initialTravel.style)
   const [gpxDownloadFailed, setGpxDownloadFailed] = useState(() => {
     const params = new URLSearchParams(window.location.search)
@@ -541,6 +546,10 @@ export default function App() {
       setTripsOpen(Boolean(restored.tripId))
       setShareToken(restored.shareToken)
       setFilters(restored.filters)
+      archLayerOwnedByVisit.current = archaeologyVisitOwnsOverlay(
+        restored.filters.dataset,
+        restored.filters.archLayer,
+      )
       setBaseStyle(restored.style)
       setSheet(
         restored.filters.site || restored.filters.park || restored.filters.arch || restored.filters.road || restored.filters.garage || restored.filters.gravel || restored.filters.track
@@ -845,7 +854,15 @@ export default function App() {
     if (patch.q !== undefined || patch.parkQ !== undefined || patch.archQ !== undefined || patch.garageQ !== undefined || patch.roadQ !== undefined || patch.gravelQ !== undefined || patch.trackQ !== undefined) {
       setCollectionId('')
     }
-    setFilters((current) => ({ ...current, ...patch }))
+    const overlay = applyArchaeologyOverlayTransition({
+      currentDataset: filters.dataset,
+      nextDataset: patch.dataset ?? filters.dataset,
+      currentArchLayer: filters.archLayer,
+      patchedArchLayer: patch.archLayer,
+      ownedByVisit: archLayerOwnedByVisit.current,
+    })
+    archLayerOwnedByVisit.current = overlay.ownedByVisit
+    setFilters((current) => ({ ...current, ...patch, archLayer: overlay.archLayer }))
   }
 
   function selectSite(id: string) {
@@ -921,7 +938,7 @@ export default function App() {
 
   function selectArchaeology(id: string) {
     returnTo.current = document.activeElement as HTMLElement
-    update({ arch: id, site: '', park: '', road: '', garage: '', gravel: '', track: '', dataset: 'archaeology' })
+    update({ arch: id, site: '', park: '', road: '', garage: '', gravel: '', track: '', dataset: 'archaeology', archLayer: true })
     setSheet('detail')
   }
 
@@ -1451,6 +1468,7 @@ export default function App() {
                 garage: '',
                 gravel: '',
                 track: '',
+                archLayer: true,
                 ...(filters.dataset === 'roads' ? { roadLayer: false } : {}),
                 ...(filters.dataset === 'garages' ? { garageLayer: false } : {}),
                 ...(filters.dataset === 'gravel' ? { gravelLayer: false } : {}),
