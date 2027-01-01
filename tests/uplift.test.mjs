@@ -419,6 +419,139 @@ test('share snapshots omit notes, scores, and rankings, and revoke or trip delet
   assert.equal(await store.getJson(`shares/${secondToken}.json`), null)
 })
 
+test('revoke and trip delete remove unindexed share snapshots for the owner only', async () => {
+  const store = createMemoryPrivateStore()
+  const env = {
+    PRIVATE_SESSION_SECRET: 'unindexed-secret-123',
+    INVITE_CODES: 'INV-A, INV-B',
+  }
+  const authHandler = createAuthHandler({ env, store })
+  const tripsHandler = createTripsHandler({ env, store })
+
+  const regA = makeRes()
+  await authHandler(
+    makeReq({ method: 'POST', url: '/api/auth/register', body: { email: 'alice-unindexed@example.com', password: 'password-alice', inviteCode: 'INV-A' } }),
+    regA,
+  )
+  const cookieA = cookiePair(regA.getHeader('set-cookie'))
+  const userA = regA.json().user.id
+
+  const regB = makeRes()
+  await authHandler(
+    makeReq({ method: 'POST', url: '/api/auth/register', body: { email: 'bob-unindexed@example.com', password: 'password-bob', inviteCode: 'INV-B' } }),
+    regB,
+  )
+  const cookieB = cookiePair(regB.getHeader('set-cookie'))
+  const userB = regB.json().user.id
+
+  let stateA = createTrip(createEmptyPersonalState(), 'Unindexed A').state
+  const saveA = makeRes()
+  await tripsHandler(
+    makeReq({ method: 'PUT', url: '/api/trips/state', headers: { cookie: cookieA }, body: { baseRevision: 0, state: stateA } }),
+    saveA,
+  )
+  assert.equal(saveA.statusCode, 200)
+  const tripA = saveA.json().state.trips[0]
+
+  let stateB = createTrip(createEmptyPersonalState(), 'Unindexed B').state
+  const saveB = makeRes()
+  await tripsHandler(
+    makeReq({ method: 'PUT', url: '/api/trips/state', headers: { cookie: cookieB }, body: { baseRevision: 0, state: stateB } }),
+    saveB,
+  )
+  assert.equal(saveB.statusCode, 200)
+  const tripB = saveB.json().state.trips[0]
+
+  const unindexedToken = 'unindexedShareToken01'
+  await store.putJson(`shares/${unindexedToken}.json`, {
+    token: unindexedToken,
+    ownerId: userA,
+    createdAt: '2026-01-01T00:00:00.000Z',
+    trip: { ...tripA, notes: 'legacy notes' },
+  })
+  const otherToken = 'otherOwnerShareToken1'
+  await store.putJson(`shares/${otherToken}.json`, {
+    token: otherToken,
+    ownerId: userB,
+    createdAt: '2026-01-01T00:00:00.000Z',
+    trip: tripB,
+  })
+  const missingOwnerToken = 'missingOwnerShareTok1'
+  await store.putJson(`shares/${missingOwnerToken}.json`, {
+    token: missingOwnerToken,
+    createdAt: '2026-01-01T00:00:00.000Z',
+    trip: tripA,
+  })
+
+  const opened = makeRes()
+  await tripsHandler(makeReq({ method: 'GET', url: `/api/trips/shared?token=${unindexedToken}` }), opened)
+  assert.equal(opened.statusCode, 200)
+  assert.equal(opened.json().trip.name, 'Unindexed A')
+
+  const revoke = makeRes()
+  await tripsHandler(
+    makeReq({
+      method: 'POST',
+      url: '/api/trips/share/revoke',
+      headers: { cookie: cookieA },
+      body: { tripId: tripA.id },
+    }),
+    revoke,
+  )
+  assert.equal(revoke.statusCode, 200)
+  assert.equal(revoke.json().ok, true)
+  assert.equal('trip' in revoke.json(), false)
+  assert.equal('snapshot' in revoke.json(), false)
+  assert.equal(await store.getJson(`shares/${unindexedToken}.json`), null)
+  assert.equal((await store.getJson(`shares/${otherToken}.json`))?.ownerId, userB)
+  assert.equal((await store.getJson(`shares/${missingOwnerToken}.json`))?.trip?.id, tripA.id)
+
+  const revoked = makeRes()
+  await tripsHandler(makeReq({ method: 'GET', url: `/api/trips/shared?token=${unindexedToken}` }), revoked)
+  assert.equal(revoked.statusCode, 404)
+  assert.equal(revoked.json().error, 'This share link is unavailable.')
+
+  const stillOwned = makeRes()
+  await tripsHandler(
+    makeReq({ method: 'GET', url: '/api/trips/state', headers: { cookie: cookieA } }),
+    stillOwned,
+  )
+  assert.equal(stillOwned.json().state.trips.some((trip) => trip.id === tripA.id), true)
+
+  const deleteToken = 'unindexedDeleteToken01'
+  await store.putJson(`shares/${deleteToken}.json`, {
+    token: deleteToken,
+    ownerId: userA,
+    createdAt: '2026-01-01T00:00:00.000Z',
+    trip: tripA,
+  })
+  const liveDelete = makeRes()
+  await tripsHandler(makeReq({ method: 'GET', url: `/api/trips/shared?token=${deleteToken}` }), liveDelete)
+  assert.equal(liveDelete.statusCode, 200)
+
+  const current = stillOwned.json().state
+  const deleted = makeRes()
+  await tripsHandler(
+    makeReq({
+      method: 'PUT',
+      url: '/api/trips/state',
+      headers: { cookie: cookieA },
+      body: {
+        baseRevision: current.revision,
+        state: { ...current, trips: [], activeTripId: '' },
+      },
+    }),
+    deleted,
+  )
+  assert.equal(deleted.statusCode, 200)
+  assert.equal(await store.getJson(`shares/${deleteToken}.json`), null)
+  assert.equal((await store.getJson(`shares/${otherToken}.json`))?.ownerId, userB)
+  const afterDelete = makeRes()
+  await tripsHandler(makeReq({ method: 'GET', url: `/api/trips/shared?token=${deleteToken}` }), afterDelete)
+  assert.equal(afterDelete.statusCode, 404)
+  assert.equal(afterDelete.json().error, 'This share link is unavailable.')
+})
+
 test('saved-place differences appear in guest-to-account conflicts', () => {
   const local = createEmptyPersonalState()
   local.savedPlaces = [{ key: 'site:3', name: 'Aachen Cathedral', kind: 'UNESCO', url: '', notes: '', savedAt: '', updatedAt: '' }]

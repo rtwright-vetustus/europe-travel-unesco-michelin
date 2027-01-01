@@ -470,21 +470,56 @@ async function rememberShareToken(store, userId, tripId, token) {
   }
 }
 
-async function deleteShareSnapshots(store, tokens) {
-  for (const token of tokens) {
-    if (isShareToken(token)) await store.delete(shareStorageKey(token))
+function tokenFromShareKey(key) {
+  const normalized = String(key || '')
+  if (!normalized.startsWith('shares/') || !normalized.endsWith('.json')) return ''
+  const token = normalized.slice('shares/'.length, -'.json'.length)
+  return isShareToken(token) ? token : ''
+}
+
+async function listShareSnapshotKeys(store) {
+  if (typeof store.list !== 'function') return []
+  const keys = await store.list('shares/')
+  return Array.isArray(keys) ? keys.map(String) : []
+}
+
+async function findOwnedTripShareTokens(store, userId, tripId) {
+  const index = await readShareIndex(store, userId)
+  const tokens = new Set(tokensForTrip(index, tripId))
+  for (const key of await listShareSnapshotKeys(store)) {
+    const token = tokenFromShareKey(key)
+    if (!token) continue
+    const snapshot = await store.getJson(shareStorageKey(token))
+    const ownerId = typeof snapshot?.ownerId === 'string' ? snapshot.ownerId.trim() : ''
+    const snapshotTripId = typeof snapshot?.trip?.id === 'string' ? snapshot.trip.id.trim() : ''
+    if (!ownerId || !snapshotTripId) continue
+    if (ownerId !== userId || snapshotTripId !== tripId) continue
+    tokens.add(token)
   }
+  return { index, tokens: [...tokens] }
+}
+
+async function deleteOwnedShareSnapshots(store, userId, tokens) {
+  let deleted = 0
+  for (const token of tokens) {
+    if (!isShareToken(token)) continue
+    const snapshot = await store.getJson(shareStorageKey(token))
+    const ownerId = typeof snapshot?.ownerId === 'string' ? snapshot.ownerId.trim() : ''
+    if (ownerId && ownerId !== userId) continue
+    await store.delete(shareStorageKey(token))
+    deleted += 1
+  }
+  return deleted
 }
 
 async function revokeTripShares(store, userId, tripId) {
-  const index = await readShareIndex(store, userId)
-  const tokens = tokensForTrip(index, tripId)
-  await deleteShareSnapshots(store, tokens)
+  const { index, tokens } = await findOwnedTripShareTokens(store, userId, tripId)
+  const deleted = await deleteOwnedShareSnapshots(store, userId, tokens)
   if (Object.prototype.hasOwnProperty.call(index.trips, tripId)) {
     delete index.trips[tripId]
     await store.putJson(shareIndexKey(userId), index)
   }
-  return tokens.length
+  return deleted
 }
 
 async function revokeMissingTripShares(store, userId, previousState, nextState) {
