@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Icon } from '../Icon'
 import {
   ARCHAEOLOGY_ERA_LABELS,
@@ -41,6 +41,8 @@ export function SearchFilters({
   onPickSuggestion,
 }: Props) {
   const [expanded, setExpanded] = useState(false)
+  const [suggestionsOpen, setSuggestionsOpen] = useState(true)
+  const searchRowRef = useRef<HTMLDivElement>(null)
   const parks = dataset === 'parks'
   const archaeology = dataset === 'archaeology'
   const roads = dataset === 'roads'
@@ -61,6 +63,19 @@ export function SearchFilters({
               ? filters.trackCountry
               : filters.country
   const query = parks ? filters.parkQ : archaeology ? filters.archQ : roads ? filters.roadQ : garages ? filters.garageQ : gravel ? filters.gravelQ : tracks ? filters.trackQ : filters.q
+  const showSuggestions = suggestionsOpen && query.trim().length >= 1 && suggestions.length > 0
+
+  useEffect(() => {
+    if (!showSuggestions) return
+    const closeIfOutside = (event: PointerEvent) => {
+      if (!searchRowRef.current?.contains(event.target as Node)) {
+        setSuggestionsOpen(false)
+      }
+    }
+    document.addEventListener('pointerdown', closeIfOutside)
+    return () => document.removeEventListener('pointerdown', closeIfOutside)
+  }, [showSuggestions])
+
   const count = parks
     ? Number(Boolean(country))
     : archaeology
@@ -86,11 +101,14 @@ export function SearchFilters({
 
   return (
     <form className="filters" onSubmit={(event) => event.preventDefault()}>
-      <div className="search-row">
+      <div className="search-row" ref={searchRowRef}>
         <label className="search">
           <Icon name="search" />
           <input
             type="search"
+            aria-autocomplete="list"
+            aria-expanded={showSuggestions}
+            aria-controls="search-suggestions"
             aria-label={
               parks
                 ? 'Search parks'
@@ -118,7 +136,22 @@ export function SearchFilters({
                       : 'Name or country'
             }
             value={query}
-            onChange={(event) =>
+            onFocus={() => setSuggestionsOpen(true)}
+            onPointerDown={() => setSuggestionsOpen(true)}
+            onKeyDown={(event) => {
+              if (event.key === 'Escape') {
+                event.preventDefault()
+                event.stopPropagation()
+                setSuggestionsOpen(false)
+                return
+              }
+              if (event.key === 'Enter') {
+                event.preventDefault()
+                setSuggestionsOpen(false)
+              }
+            }}
+            onChange={(event) => {
+              setSuggestionsOpen(true)
               onChange(
                 parks
                   ? { parkQ: event.target.value }
@@ -134,17 +167,20 @@ export function SearchFilters({
                         ? { trackQ: event.target.value }
                         : { q: event.target.value },
               )
-            }
+            }}
           />
         </label>
-        {query.trim().length >= 1 && suggestions.length > 0 ? (
-          <ul className="search-suggest" role="listbox" aria-label="Search suggestions">
+        {showSuggestions ? (
+          <ul className="search-suggest" id="search-suggestions" role="listbox" aria-label="Search suggestions">
             {suggestions.map((hit) => (
               <li key={`${hit.type}:${hit.id}`}>
                 <button
                   type="button"
                   role="option"
-                  onClick={() => onPickSuggestion?.(hit)}
+                  onClick={() => {
+                    setSuggestionsOpen(false)
+                    onPickSuggestion?.(hit)
+                  }}
                 >
                   <span className="search-suggest-type">{hit.type}</span>
                   <strong>{hit.label}</strong>

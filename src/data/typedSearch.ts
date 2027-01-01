@@ -53,7 +53,12 @@ export function typedSearch(
         buckets['UNESCO site'].push({ type: 'UNESCO site', id: site.id, label: site.name, detail: site.states.join(', ') })
       }
       site.components.forEach((component, index) => {
-        if (buckets.component.length < perType && component.name && normal(component.name).includes(q)) {
+        if (
+          buckets.component.length < perType
+          && component.name
+          && normal(component.name).includes(q)
+          && normal(component.name) !== normal(site.name)
+        ) {
           buckets.component.push({
             type: 'component',
             id: `${site.id}:c${index}`,
@@ -133,20 +138,57 @@ export function typedSearch(
     }
   }
 
-  const order: SearchHit['type'][] = roadsOnly
-    ? ['road', 'country']
-    : ['UNESCO site', 'component', 'park', 'archaeology', 'garage', 'Gravel', 'track', 'country']
+  const order = suggestionOrder(dataset)
   const hits: SearchHit[] = []
+  const seenSiteRows = new Set<string>()
   let added = true
   while (hits.length < limit && added) {
     added = false
     for (const type of order) {
       const next = buckets[type].shift()
       if (!next) continue
+      if (isDuplicateSiteRow(next, seenSiteRows)) {
+        added = true
+        continue
+      }
       hits.push(next)
       added = true
       if (hits.length >= limit) break
     }
   }
   return hits
+}
+
+function suggestionOrder(dataset?: Dataset): SearchHit['type'][] {
+  if (dataset === 'roads') return ['road', 'country']
+  const fallback: SearchHit['type'][] = [
+    'UNESCO site',
+    'component',
+    'park',
+    'archaeology',
+    'garage',
+    'Gravel',
+    'track',
+    'country',
+  ]
+  const primary: Partial<Record<Dataset, SearchHit['type'][]>> = {
+    sites: ['UNESCO site', 'component'],
+    parks: ['park'],
+    archaeology: ['archaeology'],
+    garages: ['garage'],
+    gravel: ['Gravel'],
+    tracks: ['track'],
+  }
+  const first = dataset ? primary[dataset] ?? [] : []
+  if (!first.length) return fallback
+  return [...first, ...fallback.filter((type) => !first.includes(type))]
+}
+
+function isDuplicateSiteRow(hit: SearchHit, seenSiteRows: Set<string>) {
+  if (hit.type !== 'UNESCO site' && hit.type !== 'component') return false
+  const siteId = hit.type === 'component' ? hit.id.split(':c')[0] : hit.id
+  const key = `${siteId}:${normal(hit.label)}`
+  if (seenSiteRows.has(key)) return true
+  seenSiteRows.add(key)
+  return false
 }
