@@ -580,6 +580,48 @@ export function computeTrackFraming(track: Pick<Track, 'lat' | 'lon' | 'mapped'>
   }
 }
 
+/** Readable collection overview. A single listed point must not fitBounds to zoom 18. */
+export const LISTED_SITES_MAX_ZOOM = 13
+const LISTED_SITES_SINGLE_RADIUS_KM = 6.5
+
+export type ListedSitesFraming = {
+  bounds: LngLatBoundsBox
+  maxZoom: number
+}
+
+/**
+ * Frame the sites listed by a curated collection. One site, or several sites
+ * that share a zero-area extent, opens on a landscape-scale box so the river
+ * and nearby land stay visible. A spread of sites keeps the min/max fit, still
+ * capped so a tight cluster cannot zoom to street level.
+ */
+export function computeListedSitesFraming(
+  points: readonly Point[],
+): ListedSitesFraming | null {
+  const mapped = points.filter(
+    (point) => Number.isFinite(point.lat) && Number.isFinite(point.lon),
+  )
+  if (!mapped.length) return null
+
+  if (mapped.length === 1) {
+    return {
+      bounds: boundsAroundPoint(mapped[0], LISTED_SITES_SINGLE_RADIUS_KM),
+      maxZoom: LISTED_SITES_MAX_ZOOM,
+    }
+  }
+
+  const bounds = boundsFromPoints(mapped)
+  if (!bounds) return null
+  if (!isNonDegenerateBounds(bounds)) {
+    return {
+      bounds: boundsAroundPoint(mapped[0], LISTED_SITES_SINGLE_RADIUS_KM),
+      maxZoom: LISTED_SITES_MAX_ZOOM,
+    }
+  }
+
+  return { bounds, maxZoom: LISTED_SITES_MAX_ZOOM }
+}
+
 /**
  * Computes MapLibre fitBounds padding that accounts for map controls,
  * legends, mobile bottom sheets, side-panel overlays, and compact landscape viewports.

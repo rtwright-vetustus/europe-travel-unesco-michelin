@@ -34,6 +34,7 @@ import {
   computeParkFraming,
   computeGravelFraming,
   computeRoadFraming,
+  computeListedSitesFraming,
   computeSiteFraming,
   computeTrackFraming,
   type VerifiedGeometryInput,
@@ -1703,16 +1704,19 @@ export function HeritageMap({
       const mapped = fitSitesRef.current.filter((site) => site.representative)
       if (fitToListedSites && mapped.length) {
         fittedViewRef.current = view
-        const lons = mapped.map((site) => site.representative!.lon)
-        const lats = mapped.map((site) => site.representative!.lat)
-        map.fitBounds(
-          [
-            [Math.min(...lons), Math.min(...lats)],
-            [Math.max(...lons), Math.max(...lats)],
-          ],
-          { padding, duration: 0 },
+        const target = computeListedSitesFraming(
+          mapped.map((site) => site.representative!),
         )
-        return
+        if (target) {
+          map.fitBounds(
+            [
+              [target.bounds.west, target.bounds.south],
+              [target.bounds.east, target.bounds.north],
+            ],
+            { padding, maxZoom: target.maxZoom, duration: 0 },
+          )
+          return
+        }
       }
 
       if (frameFilteredGarages && fitMappedGarages()) return

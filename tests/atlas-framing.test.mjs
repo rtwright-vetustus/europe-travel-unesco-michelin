@@ -6,10 +6,12 @@ import {
   boundsAroundPoint,
   boundsFromCoordinates,
   computeMapPadding,
+  computeListedSitesFraming,
   computeParkFraming,
   computeSiteFraming,
   estimateZoomForBounds,
   inferPlaceScale,
+  LISTED_SITES_MAX_ZOOM,
 } from '../src/map/framing.ts'
 import { resolveFullscreenMode } from '../src/map/fullscreen.ts'
 import {
@@ -197,6 +199,47 @@ test('place-specific fallback scales appropriately by monument, estate, landscap
   assert.ok(spanKm(acropolis) < spanKm(versailles))
   assert.ok(spanKm(versailles) < spanKm(loire))
   assert.ok(spanKm(loire) < spanKm(yosemite))
+})
+
+test('a one-site collection such as Loire weekend stays at a readable zoom', () => {
+  const loire = findSite(/Loire Valley/i)
+  const target = computeListedSitesFraming([loire.representative])
+  assert.ok(target)
+  assert.equal(target.maxZoom, LISTED_SITES_MAX_ZOOM)
+  assert.ok(target.maxZoom < 18, 'collection framing must not open at zoom 18')
+
+  const widthKm = distance(
+    { lat: loire.representative.lat, lon: target.bounds.west },
+    { lat: loire.representative.lat, lon: target.bounds.east },
+  )
+  const heightKm = distance(
+    { lat: target.bounds.south, lon: loire.representative.lon },
+    { lat: target.bounds.north, lon: loire.representative.lon },
+  )
+  assert.ok(widthKm > 10, `Expected nearby land in view, got width ${widthKm.toFixed(2)} km`)
+  assert.ok(heightKm > 10, `Expected the river corridor in view, got height ${heightKm.toFixed(2)} km`)
+
+  const desktopPadding = computeMapPadding({ width: 960, height: 760, isMobile: false, hasPanel: true })
+  const desktopZoom = estimateZoomForBounds(target.bounds, { width: 960, height: 760 }, desktopPadding, target.maxZoom)
+  assert.ok(desktopZoom <= LISTED_SITES_MAX_ZOOM, `Expected desktop collection zoom <= ${LISTED_SITES_MAX_ZOOM}, got ${desktopZoom.toFixed(2)}`)
+  assert.ok(desktopZoom < 16, `Expected desktop collection zoom well below 18, got ${desktopZoom.toFixed(2)}`)
+})
+
+test('a multi-site collection keeps every listed point inside the framed bounds', () => {
+  const rome = findSite(/Historic Centre of Rome/i)
+  const este = findSite(/Villa d'Este/i)
+  const adriana = findSite(/Villa Adriana/i)
+  const target = computeListedSitesFraming([
+    rome.representative,
+    este.representative,
+    adriana.representative,
+  ])
+  assert.ok(target)
+  assert.equal(target.maxZoom, LISTED_SITES_MAX_ZOOM)
+  for (const site of [rome, este, adriana]) {
+    assert.ok(site.representative.lon >= target.bounds.west && site.representative.lon <= target.bounds.east)
+    assert.ok(site.representative.lat >= target.bounds.south && site.representative.lat <= target.bounds.north)
+  }
 })
 
 test('park framing fits polygons/OSM outlines up to zoom 14 and falls back to representative point', () => {
