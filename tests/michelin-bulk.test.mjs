@@ -114,6 +114,26 @@ function call(handler, url, headers = {}) {
   })
 }
 
+test('catalogue returns venue coordinates and never copies the town centre onto a listing', async () => {
+  const { catalogue } = await sample()
+  const salamanca = catalogue.places.find((place) => place[0] === 'Salamanca')
+  salamanca[6][0].push(40.9607, -5.6643)
+  const result = queryCatalogue(catalogue, { lat: 40.96, lon: -5.66, km: 100 })
+  const pinned = result.restaurants.find((item) => item.id === '1')
+  const unpinned = result.restaurants.find((item) => item.id === '3')
+  assert.equal(pinned.lat, 40.9607)
+  assert.equal(pinned.lon, -5.6643)
+  assert.notEqual(pinned.lat, salamanca[3])
+  assert.equal(unpinned.lat, null)
+  assert.equal(unpinned.lon, null)
+  assert.equal(result.hotels[0].lat, null)
+  const area = { lat: 40.96, lon: -5.66, km: 100, name: 'Salamanca' }
+  const split = splitListingsByPrecision(guideListings([result], area))
+  assert.equal(split.confirmed.length, 1)
+  assert.equal(split.confirmed[0].name, 'R1')
+  assert.ok(split.cityOnly.some((item) => item.name === 'R3'))
+})
+
 test('catalogue answers site lookups without spending credits and serves area search without sign-in', async () => {
   const { catalogue } = await sample()
   const handler = createMichelinHandler({
@@ -121,6 +141,7 @@ test('catalogue answers site lookups without spending credits and serves area se
     store: createMemoryPrivateStore({ [CATALOGUE_KEY]: catalogue }),
     readSites: async () => [{ id: '381', representative: { lat: 40.96, lon: -5.66 }, components: [] }],
     loadNearbyMichelinImpl: async () => assert.fail('live lookup should not run'),
+    geocodeVenueImpl: async () => null,
   })
   const site = await call(handler, '/api/michelin/nearby?id=381&refresh=1')
   assert.equal(site.body.restaurants[0].city, 'Salamanca')

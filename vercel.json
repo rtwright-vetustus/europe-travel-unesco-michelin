@@ -2,7 +2,8 @@
   "$schema": "https://openapi.vercel.sh/vercel.json",
   "functions": {
     "api/michelin/[route].mjs": {
-      "includeFiles": "public/data/sites.core.json"
+      "includeFiles": "public/data/sites.core.json",
+      "maxDuration": 30
     }
   },
   "headers": [

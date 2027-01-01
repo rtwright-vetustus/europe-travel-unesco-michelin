@@ -257,9 +257,10 @@ export function guideListings(guides: NearbyMichelin[], area: Area) {
       .map((item) => ({ ...item, kind: 'Tourism' as const }))
     for (const item of [...restaurants, ...hotels, ...tourism]) {
       const { kind } = item
-      const restaurant = kind === 'Restaurant'
       const city = item.city || guide.place?.city
-      const point = restaurant && 'lat' in item && item.lat != null && item.lon != null ? { lat: item.lat, lon: item.lon } : undefined
+      const point = (kind === 'Restaurant' || kind === 'Hotel') && 'lat' in item && item.lat != null && item.lon != null
+        ? { lat: item.lat, lon: item.lon }
+        : undefined
       const km = point && distance(area, point)
       if (km != null && km > area.km) continue
       if (!point && !city) continue
@@ -273,8 +274,8 @@ export function guideListings(guides: NearbyMichelin[], area: Area) {
         distinction,
         'category' in item ? item.category : '',
         townKm != null && 'excerpt' in item ? item.excerpt : '',
-        restaurant && 'cuisine' in item ? item.cuisine : '',
-        restaurant && 'price' in item ? item.price : '',
+        kind === 'Restaurant' && 'cuisine' in item ? item.cuisine : '',
+        kind === 'Restaurant' && 'price' in item ? item.price : '',
       ].filter(Boolean).join(' · ')
       const coordinatePrecision: CoordinatePrecision = point ? 'confirmed' : 'city-only'
       unique.set(key, {
