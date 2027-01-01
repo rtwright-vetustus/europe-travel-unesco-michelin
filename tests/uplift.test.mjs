@@ -328,6 +328,36 @@ test('component save marks the parent UNESCO site family', () => {
   assert.equal(siteFamilyMarked(new Set(['site:3']), '1468'), false)
 })
 
+test('typed search drops duplicate Aachen site rows and puts the current dataset first', () => {
+  const sites = loadSites()
+  const aachen = typedSearch('Aachen', sites, [], [])
+  const cathedralRows = aachen.filter((hit) => hit.label === 'Aachen Cathedral')
+  assert.equal(cathedralRows.length, 1)
+  assert.equal(cathedralRows[0].type, 'UNESCO site')
+  assert.equal(cathedralRows[0].id, '3')
+
+  const garages = JSON.parse(readFileSync(new URL('../public/data/garages.core.json', import.meta.url), 'utf8'))
+  const tracks = JSON.parse(readFileSync(new URL('../public/data/tracks.core.json', import.meta.url), 'utf8'))
+  const silverstone = typedSearch('Silverstone', sites, [], [], garages, 12, undefined, [], 'tracks', [], tracks)
+  assert.equal(silverstone[0]?.type, 'track')
+  assert.equal(silverstone[0]?.id, 'silverstone')
+  assert.equal(silverstone.some((hit) => hit.type === 'garage'), true)
+
+  const parks = [{ id: 'osm-rel-1', name: 'Aachen Park', nameEnglish: 'Aachen Park', countries: ['Germany'] }]
+  const parkHits = typedSearch('Aachen', sites, parks, [], [], 12, undefined, [], 'parks')
+  assert.equal(parkHits[0]?.type, 'park')
+})
+
+test('search suggestions close on Enter, Escape, and an outside tap without clearing the query', () => {
+  const source = readFileSync(new URL('../src/panels/SearchFilters.tsx', import.meta.url), 'utf8')
+  assert.match(source, /event\.key === 'Escape'/)
+  assert.match(source, /event\.preventDefault\(\)/)
+  assert.match(source, /setSuggestionsOpen\(false\)/)
+  assert.match(source, /pointerdown/)
+  assert.match(source, /event\.key === 'Enter'/)
+  assert.doesNotMatch(source, /Escape[\s\S]{0,180}q: ''/)
+})
+
 test('typed search keeps park and archaeology rows when many UNESCO names match', () => {
   const sites = loadSites()
   const hits = typedSearch(
