@@ -440,6 +440,115 @@ function shareStorageKey(token) {
   return `shares/${token}.json`
 }
 
+function shareIndexKey(userId) {
+  return userStorageKey(userId, 'share-index.json')
+}
+
+function isShareToken(token) {
+  return /^[A-Za-z0-9_-]{16,80}$/.test(String(token || ''))
+}
+
+function tokensForTrip(index, tripId) {
+  const raw = index?.trips?.[tripId]
+  if (Array.isArray(raw)) return raw.map(String).filter((token) => isShareToken(token))
+  if (typeof raw === 'string' && isShareToken(raw)) return [raw]
+  return []
+}
+
+async function readShareIndex(store, userId) {
+  const current = await store.getJson(shareIndexKey(userId))
+  const trips = current?.trips && typeof current.trips === 'object' && !Array.isArray(current.trips) ? current.trips : {}
+  return { trips: { ...trips } }
+}
+
+async function rememberShareToken(store, userId, tripId, token) {
+  const index = await readShareIndex(store, userId)
+  const existing = tokensForTrip(index, tripId)
+  if (!existing.includes(token)) {
+    index.trips[tripId] = [...existing, token]
+    await store.putJson(shareIndexKey(userId), index)
+  }
+}
+
+function tokenFromShareKey(key) {
+  const normalized = String(key || '')
+  if (!normalized.startsWith('shares/') || !normalized.endsWith('.json')) return ''
+  const token = normalized.slice('shares/'.length, -'.json'.length)
+  return isShareToken(token) ? token : ''
+}
+
+async function listShareSnapshotKeys(store) {
+  if (typeof store.list !== 'function') return []
+  const keys = await store.list('shares/')
+  return Array.isArray(keys) ? keys.map(String) : []
+}
+
+async function findOwnedTripShareTokens(store, userId, tripId) {
+  const index = await readShareIndex(store, userId)
+  const tokens = new Set(tokensForTrip(index, tripId))
+  for (const key of await listShareSnapshotKeys(store)) {
+    const token = tokenFromShareKey(key)
+    if (!token) continue
+    const snapshot = await store.getJson(shareStorageKey(token))
+    const ownerId = typeof snapshot?.ownerId === 'string' ? snapshot.ownerId.trim() : ''
+    const snapshotTripId = typeof snapshot?.trip?.id === 'string' ? snapshot.trip.id.trim() : ''
+    if (!ownerId || !snapshotTripId) continue
+    if (ownerId !== userId || snapshotTripId !== tripId) continue
+    tokens.add(token)
+  }
+  return { index, tokens: [...tokens] }
+}
+
+async function deleteOwnedShareSnapshots(store, userId, tokens) {
+  let deleted = 0
+  for (const token of tokens) {
+    if (!isShareToken(token)) continue
+    const snapshot = await store.getJson(shareStorageKey(token))
+    const ownerId = typeof snapshot?.ownerId === 'string' ? snapshot.ownerId.trim() : ''
+    if (ownerId && ownerId !== userId) continue
+    await store.delete(shareStorageKey(token))
+    deleted += 1
+  }
+  return deleted
+}
+
+async function revokeTripShares(store, userId, tripId) {
+  const { index, tokens } = await findOwnedTripShareTokens(store, userId, tripId)
+  const deleted = await deleteOwnedShareSnapshots(store, userId, tokens)
+  if (Object.prototype.hasOwnProperty.call(index.trips, tripId)) {
+    delete index.trips[tripId]
+    await store.putJson(shareIndexKey(userId), index)
+  }
+  return deleted
+}
+
+async function tripHasLiveOwnedShare(store, userId, tripId) {
+  const { tokens } = await findOwnedTripShareTokens(store, userId, tripId)
+  for (const token of tokens) {
+    const snapshot = await store.getJson(shareStorageKey(token))
+    if (!snapshot?.trip) continue
+    const ownerId = typeof snapshot.ownerId === 'string' ? snapshot.ownerId.trim() : ''
+    const snapshotTripId = typeof snapshot.trip?.id === 'string' ? snapshot.trip.id.trim() : ''
+    if (ownerId && ownerId !== userId) continue
+    if (snapshotTripId && snapshotTripId !== tripId) continue
+    return true
+  }
+  return false
+}
+
+async function revokeMissingTripShares(store, userId, previousState, nextState) {
+  const remaining = new Set((nextState?.trips || []).map((trip) => trip.id))
+  for (const trip of previousState?.trips || []) {
+    if (trip?.id && !remaining.has(trip.id)) {
+      await revokeTripShares(store, userId, trip.id)
+    }
+  }
+}
+
+function ownerStillHasTrip(ownerState, tripId) {
+  return Array.isArray(ownerState?.trips) && ownerState.trips.some((trip) => trip?.id === tripId)
+}
+
 function sharedTripKey(tripId) {
   return `shared-trips/${tripId}.json`
 }
@@ -461,7 +570,9 @@ function snapshotTrip(trip, nowIso) {
   const clean = sanitizeTrip(trip, nowIso)
   if (!clean) return null
   return {
-    ...clean,
+    id: clean.id,
+    name: clean.name,
+    notes: '',
     stops: clean.stops.map((stop) => ({
       id: stop.id,
       key: stop.key,
@@ -471,11 +582,15 @@ function snapshotTrip(trip, nowIso) {
       ...(stop.city ? { city: stop.city } : {}),
       ...(stop.point ? { point: stop.point } : {}),
       locationPrecision: stop.locationPrecision,
-      notes: stop.notes,
+      notes: '',
       revision: stop.revision,
       addedAt: stop.addedAt,
       updatedAt: stop.updatedAt,
     })),
+    days: clean.days,
+    revision: clean.revision,
+    createdAt: clean.createdAt,
+    updatedAt: clean.updatedAt,
   }
 }
 
@@ -534,6 +649,16 @@ export function createTripsHandler(options = {}) {
         if (!snapshot?.trip) {
           sendJson(res, 404, { error: 'This share link is unavailable.' })
           return true
+        }
+        const ownerId = typeof snapshot.ownerId === 'string' ? snapshot.ownerId : ''
+        const tripId = typeof snapshot.trip?.id === 'string' ? snapshot.trip.id : ''
+        if (ownerId && tripId) {
+          const ownerStored = await store.getJson(userStorageKey(ownerId, 'trips.json'))
+          if (!ownerStillHasTrip(ownerStored, tripId)) {
+            await store.delete(shareStorageKey(token))
+            sendJson(res, 404, { error: 'This share link is unavailable.' })
+            return true
+          }
         }
         sendJson(res, 200, {
           trip: snapshotTrip(snapshot.trip, snapshot.createdAt || resolveNowIso()),
@@ -608,10 +733,55 @@ export function createTripsHandler(options = {}) {
           trip: snapshotTrip(trip, resolveNowIso()),
         }
         await store.putJson(shareStorageKey(token), snapshot)
+        await rememberShareToken(store, auth.userId, trip.id, token)
         sendJson(res, 200, {
           token,
           url: `/?share=${token}`,
         })
+        return true
+      }
+
+      if (url.pathname === '/api/trips/share' && req.method === 'GET') {
+        const tripId = String(url.searchParams.get('tripId') || '').trim()
+        if (!tripId) {
+          sendJson(res, 400, { error: 'A trip id is required.' })
+          return true
+        }
+        const stored = await store.getJson(storageKey)
+        const state = stored
+          ? sanitizeTravelState(stored, { revision: stored.revision, nowIso: stored.updatedAt || resolveNowIso() })
+          : createEmptyTravelState(resolveNowIso())
+        if (!state.trips.some((item) => item.id === tripId)) {
+          sendJson(res, 404, { error: 'Trip not found.' })
+          return true
+        }
+        sendJson(res, 200, { shared: await tripHasLiveOwnedShare(store, auth.userId, tripId) })
+        return true
+      }
+
+      if (url.pathname === '/api/trips/share/revoke' && req.method === 'POST') {
+        let revokeBody
+        try {
+          revokeBody = await readJsonBody(req, { maxBytes: 64 * 1024 })
+        } catch (error) {
+          sendJson(res, error.status || 400, { error: error.message || 'Invalid JSON body.' })
+          return true
+        }
+        const tripId = String(revokeBody?.tripId || '').trim()
+        if (!tripId) {
+          sendJson(res, 400, { error: 'A trip id is required.' })
+          return true
+        }
+        const stored = await store.getJson(storageKey)
+        const state = stored
+          ? sanitizeTravelState(stored, { revision: stored.revision, nowIso: stored.updatedAt || resolveNowIso() })
+          : createEmptyTravelState(resolveNowIso())
+        if (!state.trips.some((item) => item.id === tripId)) {
+          sendJson(res, 404, { error: 'Trip not found.' })
+          return true
+        }
+        const revoked = await revokeTripShares(store, auth.userId, tripId)
+        sendJson(res, 200, { ok: true, revoked: revoked > 0 })
         return true
       }
 
@@ -799,7 +969,12 @@ export function createTripsHandler(options = {}) {
         (url.pathname === '/api/trips/sync' && req.method === 'POST')
 
       if (!isWriteRoute) {
-        if (url.pathname === '/api/trips/state' || url.pathname === '/api/trips/sync') {
+        if (
+          url.pathname === '/api/trips/state' ||
+          url.pathname === '/api/trips/sync' ||
+          url.pathname === '/api/trips/share' ||
+          url.pathname === '/api/trips/share/revoke'
+        ) {
           sendJson(res, 405, { error: 'Unsupported HTTP method.' })
         } else {
           sendJson(res, 404, { error: 'Unknown trips route.' })
@@ -842,6 +1017,7 @@ export function createTripsHandler(options = {}) {
         if (strategy === 'merge-both') {
           const merged = mergeTravelStates(candidateState, serverState, nowIso)
           await store.putJson(storageKey, merged)
+          await revokeMissingTripShares(store, auth.userId, serverState, merged)
           sendJson(res, 200, {
             ok: true,
             merged: true,
@@ -865,6 +1041,7 @@ export function createTripsHandler(options = {}) {
       const nextRevision = serverState.revision + 1
       const persisted = sanitizeTravelState(candidateState, { revision: nextRevision, nowIso })
       await store.putJson(storageKey, persisted)
+      await revokeMissingTripShares(store, auth.userId, serverState, persisted)
       for (const trip of persisted.trips) {
         if (Array.isArray(trip.members) && trip.members.length > 1) {
           const existing = await store.getJson(sharedTripKey(trip.id))

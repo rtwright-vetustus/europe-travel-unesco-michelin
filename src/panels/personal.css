@@ -84,6 +84,16 @@
   background: var(--accent);
 }
 
+.share-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.share-actions button {
+  min-height: 44px;
+}
+
 .account-form .danger-btn,
 .trip-panel .danger-btn {
   border: 1px solid var(--danger);

@@ -1,4 +1,4 @@
-import { rm } from 'node:fs/promises'
+import { readdir, rm } from 'node:fs/promises'
 import { join, resolve, sep } from 'node:path'
 import { fileExists, readJson, writeJson } from '../scripts/sources/http.mjs'
 import { readServerEnv } from './boundary.mjs'
@@ -21,6 +21,45 @@ export function normalizeStorageKey(key) {
     throw new Error(`Invalid storage key: ${key}`)
   }
   return segments.join('/')
+}
+
+export function normalizeListPrefix(prefix) {
+  const cleaned = String(prefix || '')
+    .replaceAll('\\', '/')
+    .replace(/^\/+/, '')
+    .replace(/\/+$/, '')
+    .trim()
+  if (!cleaned) return ''
+  return normalizeStorageKey(cleaned)
+}
+
+function keyMatchesPrefix(key, prefix) {
+  if (!prefix) return true
+  return key === prefix || key.startsWith(`${prefix}/`)
+}
+
+async function collectFsKeys(dir, relativePrefix, into) {
+  let entries
+  try {
+    entries = await readdir(dir, { withFileTypes: true })
+  } catch (error) {
+    if (error && error.code === 'ENOENT') return
+    throw error
+  }
+  for (const entry of entries) {
+    const rel = relativePrefix ? `${relativePrefix}/${entry.name}` : entry.name
+    const full = join(dir, entry.name)
+    if (entry.isDirectory()) {
+      await collectFsKeys(full, rel, into)
+      continue
+    }
+    if (!entry.isFile()) continue
+    try {
+      into.add(normalizeStorageKey(rel))
+    } catch {
+      // Skip names that cannot be storage keys.
+    }
+  }
 }
 
 function safeResolve(baseDir, key) {
@@ -69,6 +108,26 @@ export function createFsPrivateStore({ baseDir, fallbackDirs = [] }) {
       const path = safeResolve(primaryDir, normalized)
       await rm(path, { force: true })
     },
+    async list(keyPrefix = '') {
+      const logicalPrefix = normalizeListPrefix(keyPrefix)
+      const keys = new Set()
+      for (const dir of [primaryDir, ...fallbacks]) {
+        if (!logicalPrefix) {
+          await collectFsKeys(dir, '', keys)
+          continue
+        }
+        const start = safeResolve(dir, logicalPrefix)
+        if (!(await fileExists(start))) continue
+        try {
+          await readdir(start)
+          await collectFsKeys(start, logicalPrefix, keys)
+        } catch (error) {
+          if (error && error.code === 'ENOTDIR') keys.add(logicalPrefix)
+          else throw error
+        }
+      }
+      return [...keys].filter((key) => keyMatchesPrefix(key, logicalPrefix)).sort()
+    },
   }
 }
 
@@ -95,6 +154,10 @@ export function createMemoryPrivateStore(initial = {}) {
     },
     keys() {
       return [...entries.keys()]
+    },
+    async list(keyPrefix = '') {
+      const logicalPrefix = normalizeListPrefix(keyPrefix)
+      return [...entries.keys()].filter((key) => keyMatchesPrefix(key, logicalPrefix)).sort()
     },
   }
 }
@@ -150,19 +213,34 @@ export function createVercelBlobPrivateStore({
     return `https://${resolvedStoreId}.private.blob.vercel-storage.com/${pathname}`
   }
 
-  async function findBlobUrl(pathname) {
-    const url = new URL(apiBase)
-    url.searchParams.set('prefix', pathname)
-    url.searchParams.set('limit', '10')
-    const response = await fetchImpl(url.toString(), {
-      method: 'GET',
-      headers: controlHeaders(),
-    })
-    if (!response.ok) {
-      await blobFailure(response, 'list')
+  async function listBlobPages(prefix) {
+    const blobs = []
+    let cursor = ''
+    let hasMore = true
+    while (hasMore) {
+      const url = new URL(apiBase)
+      url.searchParams.set('prefix', prefix)
+      url.searchParams.set('limit', '1000')
+      if (cursor) url.searchParams.set('cursor', cursor)
+      const response = await fetchImpl(url.toString(), {
+        method: 'GET',
+        headers: controlHeaders(),
+      })
+      if (!response.ok) {
+        await blobFailure(response, 'list')
+      }
+      const body = await response.json()
+      blobs.push(...(Array.isArray(body.blobs) ? body.blobs : []))
+      hasMore = Boolean(body.hasMore)
+      cursor = typeof body.cursor === 'string' ? body.cursor : ''
+      if (hasMore && !cursor) break
     }
-    const body = await response.json()
-    const match = (body.blobs || []).find((blob) => blob.pathname === pathname)
+    return blobs
+  }
+
+  async function findBlobUrl(pathname) {
+    const blobs = await listBlobPages(pathname)
+    const match = blobs.find((blob) => blob.pathname === pathname)
     return match?.url || null
   }
 
@@ -222,6 +300,23 @@ export function createVercelBlobPrivateStore({
         await blobFailure(response, 'delete')
       }
     },
+    async list(keyPrefix = '') {
+      const logicalPrefix = normalizeListPrefix(keyPrefix)
+      const blobPrefix = logicalPrefix ? `${cleanPrefix}/${logicalPrefix}` : cleanPrefix
+      const blobs = await listBlobPages(blobPrefix)
+      const keys = new Set()
+      for (const blob of blobs) {
+        const pathname = String(blob?.pathname || '')
+        if (!pathname.startsWith(`${cleanPrefix}/`)) continue
+        try {
+          const key = normalizeStorageKey(pathname.slice(cleanPrefix.length + 1))
+          if (keyMatchesPrefix(key, logicalPrefix)) keys.add(key)
+        } catch {
+          // Skip blob pathnames that are not storage keys.
+        }
+      }
+      return [...keys].sort()
+    },
   }
 }
 
@@ -275,6 +370,29 @@ export function createVercelKvPrivateStore({
     async delete(key) {
       await command(['DEL', kvKey(key)])
     },
+    async list(keyPrefix = '') {
+      const logicalPrefix = normalizeListPrefix(keyPrefix)
+      const match = logicalPrefix ? `${prefix}:${logicalPrefix}*` : `${prefix}:*`
+      const keys = new Set()
+      let cursor = '0'
+      do {
+        const result = await command(['SCAN', cursor, 'MATCH', match, 'COUNT', '100'])
+        const nextCursor = Array.isArray(result) ? String(result[0] ?? '0') : '0'
+        const batch = Array.isArray(result?.[1]) ? result[1] : []
+        for (const raw of batch) {
+          const full = String(raw || '')
+          if (!full.startsWith(`${prefix}:`)) continue
+          try {
+            const key = normalizeStorageKey(full.slice(prefix.length + 1))
+            if (keyMatchesPrefix(key, logicalPrefix)) keys.add(key)
+          } catch {
+            // Skip KV keys that are not storage keys.
+          }
+        }
+        cursor = nextCursor
+      } while (cursor !== '0')
+      return [...keys].sort()
+    },
   }
 }
 
@@ -290,6 +408,7 @@ export function createUnconfiguredPrivateStore(reason) {
     putJson: fail,
     has: fail,
     delete: fail,
+    list: fail,
   }
 }
 

@@ -265,9 +265,11 @@ test('private storage adapters validate keys, isolate filesystem paths, and supp
         return new Response(JSON.stringify({ url: `https://blob.internal/${pathname}` }), { status: 200 })
       }
       if (init.method === 'GET' && url.includes('prefix=')) {
-        const prefix = new URL(url).searchParams.get('prefix')
-        const blobs = blobData.has(prefix) ? [{ pathname: prefix, url: `https://blob.internal/${prefix}` }] : []
-        return new Response(JSON.stringify({ blobs }), { status: 200 })
+        const prefix = new URL(url).searchParams.get('prefix') || ''
+        const blobs = [...blobData.keys()]
+          .filter((pathname) => pathname.startsWith(prefix))
+          .map((pathname) => ({ pathname, url: `https://blob.internal/${pathname}` }))
+        return new Response(JSON.stringify({ blobs, hasMore: false }), { status: 200 })
       }
       if (init.method === 'GET' && url.startsWith('https://blob.internal/')) {
         const parsed = new URL(url)
@@ -281,6 +283,7 @@ test('private storage adapters validate keys, isolate filesystem paths, and supp
   await blobStore.putJson('michelin/600.json', { siteId: '600' })
   assert.deepEqual(await blobStore.getJson('michelin/600.json'), { siteId: '600' })
   assert.ok(blobCalls.every((call) => call.init.headers.Authorization === 'Bearer blob-secret'))
+  assert.deepEqual(await blobStore.list('michelin/'), ['michelin/600.json'])
 
   // Vercel KV adapter uses REST API commands.
   const kvMap = new Map()
@@ -289,7 +292,8 @@ test('private storage adapters validate keys, isolate filesystem paths, and supp
     token: 'kv-secret',
     fetchImpl: async (_url, init) => {
       assert.equal(init.headers.Authorization, 'Bearer kv-secret')
-      const [cmd, key, val] = JSON.parse(init.body)
+      const args = JSON.parse(init.body)
+      const [cmd, key, val] = args
       if (cmd === 'SET') {
         kvMap.set(key, val)
         return new Response(JSON.stringify({ result: 'OK' }), { status: 200 })
@@ -300,12 +304,85 @@ test('private storage adapters validate keys, isolate filesystem paths, and supp
       if (cmd === 'EXISTS') {
         return new Response(JSON.stringify({ result: kvMap.has(key) ? 1 : 0 }), { status: 200 })
       }
+      if (cmd === 'SCAN') {
+        const matchIndex = args.indexOf('MATCH')
+        const pattern = matchIndex >= 0 ? String(args[matchIndex + 1] || '*') : '*'
+        const prefix = pattern.replaceAll('*', '')
+        const keys = [...kvMap.keys()].filter((item) => item.startsWith(prefix) || prefix === '')
+        return new Response(JSON.stringify({ result: ['0', keys] }), { status: 200 })
+      }
       return new Response(JSON.stringify({ result: 1 }), { status: 200 })
     },
   })
   await kvStore.putJson('parks/report.json', { parkCount: 12 })
   assert.equal(await kvStore.has('parks/report.json'), true)
   assert.deepEqual(await kvStore.getJson('parks/report.json'), { parkCount: 12 })
+  assert.deepEqual(await kvStore.list('parks/'), ['parks/report.json'])
+
+  const memoryStore = createMemoryPrivateStore({
+    'shares/aaa.json': { ownerId: 'u1' },
+    'users/u1/trips.json': { trips: [] },
+  })
+  assert.deepEqual(await memoryStore.list('shares/'), ['shares/aaa.json'])
+
+  const listDir = await mkdtemp(join(tmpdir(), 'wtg-store-list-'))
+  try {
+    const fsStore = createFsPrivateStore({ baseDir: listDir })
+    await fsStore.putJson('shares/bbb.json', { ownerId: 'u1' })
+    await fsStore.putJson('users/u1/trips.json', { trips: [] })
+    assert.deepEqual(await fsStore.list('shares/'), ['shares/bbb.json'])
+  } finally {
+    await rm(listDir, { recursive: true, force: true })
+  }
+
+  await assert.rejects(() => unconfiguredVercel.list('shares/'), /Private storage is not configured/)
+})
+
+test('blob and KV prefix lists follow pagination until the prefix is exhausted', async () => {
+  const blobPages = []
+  const blobStore = createVercelBlobPrivateStore({
+    token: 'blob-secret',
+    fetchImpl: async (url) => {
+      const parsed = new URL(url)
+      blobPages.push(parsed.searchParams.get('cursor') || '')
+      if (!parsed.searchParams.get('cursor')) {
+        return new Response(
+          JSON.stringify({
+            blobs: [{ pathname: 'wtg-private/shares/page-one.json', url: 'https://blob.internal/one' }],
+            hasMore: true,
+            cursor: 'page-2',
+          }),
+          { status: 200 },
+        )
+      }
+      return new Response(
+        JSON.stringify({
+          blobs: [{ pathname: 'wtg-private/shares/page-two.json', url: 'https://blob.internal/two' }],
+          hasMore: false,
+        }),
+        { status: 200 },
+      )
+    },
+  })
+  assert.deepEqual(await blobStore.list('shares/'), ['shares/page-one.json', 'shares/page-two.json'])
+  assert.deepEqual(blobPages, ['', 'page-2'])
+
+  const kvCursors = []
+  const kvStore = createVercelKvPrivateStore({
+    url: 'https://kv.example.test',
+    token: 'kv-secret',
+    fetchImpl: async (_url, init) => {
+      const [cmd, cursor] = JSON.parse(init.body)
+      assert.equal(cmd, 'SCAN')
+      kvCursors.push(String(cursor))
+      if (String(cursor) === '0') {
+        return new Response(JSON.stringify({ result: ['17', ['wtg:private:shares/page-one.json']] }), { status: 200 })
+      }
+      return new Response(JSON.stringify({ result: ['0', ['wtg:private:shares/page-two.json']] }), { status: 200 })
+    },
+  })
+  assert.deepEqual(await kvStore.list('shares/'), ['shares/page-one.json', 'shares/page-two.json'])
+  assert.deepEqual(kvCursors, ['0', '17'])
 })
 
 test('parks API handler and Vercel endpoint serve park data without sign-in, keep private headers, validation, and secret redaction', async () => {
