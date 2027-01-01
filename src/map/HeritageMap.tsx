@@ -219,6 +219,18 @@ function dropUnloadedStyle(map: MapLibreMap) {
   if (!map.getStyle()) map.setStyle(null, { transformStyle: undefined })
 }
 
+/**
+ * style.load fires when the style JSON is ready. isStyleLoaded() stays false
+ * until tiles, glyphs, and sprites finish, so overlays must not wait for that.
+ */
+function styleReadyForOverlays(map: Pick<MapLibreMap, 'getStyle'>): boolean {
+  try {
+    return Boolean(map.getStyle())
+  } catch {
+    return false
+  }
+}
+
 export function HeritageMap({
   sites,
   fitSites,
@@ -792,10 +804,11 @@ export function HeritageMap({
     map.touchZoomRotate.disableRotation()
     map.keyboard.disableRotation()
     mapRef.current = map
+    ;(map.getContainer() as HTMLDivElement & { heritageMap?: MapLibreMap }).heritageMap = map
     map.getContainer().querySelector('.maplibregl-ctrl-attrib')?.classList.remove('maplibregl-compact-show')
 
     const syncStyleOverlays = () => {
-      if (!map.isStyleLoaded()) return
+      if (!styleReadyForOverlays(map)) return
       map.setProjection({ type: 'mercator' })
       registerMapSymbols(map)
       mountOverlays(map)
@@ -808,7 +821,12 @@ export function HeritageMap({
       })
     }
 
+    const restoreMissingOverlays = () => {
+      if (!map.getSource('sites')) syncStyleOverlays()
+    }
+
     map.on('style.load', syncStyleOverlays)
+    map.on('idle', restoreMissingOverlays)
 
     // Retry transient tile failures per tile. Show the outage notice only after retries run out.
     const isTerrain3D = (sourceId: string) =>
@@ -1253,8 +1271,11 @@ export function HeritageMap({
 
     return () => {
       map.off('style.load', syncStyleOverlays)
+      map.off('idle', restoreMissingOverlays)
       recovery.reset()
       tileRecoveryRef.current = null
+      const container = map.getContainer() as HTMLDivElement & { heritageMap?: MapLibreMap }
+      if (container.heritageMap === map) delete container.heritageMap
       map.remove()
       mapRef.current = null
     }
@@ -1316,8 +1337,10 @@ export function HeritageMap({
 
     if (map.getSource('sites')) sync()
     else map.once('load', sync)
+    map.on('style.load', sync)
     return () => {
       map.off('load', sync)
+      map.off('style.load', sync)
     }
   }, [
     sites,
