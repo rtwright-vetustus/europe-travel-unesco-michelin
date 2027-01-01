@@ -83,6 +83,24 @@ export const ATLAS_PALETTE = {
   halo: '#f7f4e8',
 } as const
 
+export const STREET_MAP_FALLBACK_BACKGROUND = ATLAS_PALETTE.paper
+
+/** Empty style used when the OpenFreeMap style document cannot load. */
+export function streetMapFallbackStyle(): StyleSpecification {
+  return {
+    version: 8,
+    name: 'Street map unavailable',
+    sources: {},
+    layers: [
+      {
+        id: 'background',
+        type: 'background',
+        paint: { 'background-color': STREET_MAP_FALLBACK_BACKGROUND },
+      },
+    ],
+  }
+}
+
 export const HISTORICAL_PALETTE = {
   paper: '#f2ead9',
   water: '#c8d6d9',

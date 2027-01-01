@@ -6,8 +6,10 @@ const MAX_TRACKED_TILES = 500
 
 const SATELLITE_SOURCE_ID = 'satellite-imagery'
 const MAPTERHORN_HILLSHADE_SOURCE_ID = 'mapterhorn-hillshade'
-const STYLE_KEY = '@style'
+export const STYLE_RETRY_ID = '@style'
+const STYLE_KEY = STYLE_RETRY_ID
 export const SPRITE_RETRY_ID = '@sprite'
+export const TILE_RECOVERY_PROBE_MS = 3000
 
 export function tileErrorMessage(error: unknown): string {
   if (error instanceof Error) return error.message
@@ -70,7 +72,7 @@ export function shouldCountTileFailure(input: {
 }
 
 export function tileUnavailableNotice(styleLabel: string): string {
-  return `${styleLabel} map tiles are temporarily unavailable. Heritage markers and boundaries remain active — switch styles or retry later.`
+  return `${styleLabel} street map is temporarily unavailable.`
 }
 
 export type TileCoord = { z: number; x: number; y: number }
@@ -120,14 +122,17 @@ export function createTileRecovery(options: TileRecoveryOptions) {
   }
 
   const giveUp = (key: string, entry: Entry) => {
-    entry.due = null
     if (options.onGiveUp?.(entry.sourceId)) {
       for (const [other, value] of entries) if (value.sourceId === entry.sourceId) entries.delete(other)
       entries.delete(key)
+      entry.due = null
     } else {
       entry.failed = true
+      // Keep probing so the banner can clear when tiles recover without a zoom.
+      entry.due = now() + TILE_RECOVERY_PROBE_MS
     }
     syncNotice()
+    schedule()
   }
 
   const stopTimer = () => {
@@ -148,6 +153,13 @@ export function createTileRecovery(options: TileRecoveryOptions) {
     for (const [key, entry] of entries) {
       // Batch tiles that are due soon with the current one.
       if (entry.due === null || entry.due > now() + 100) continue
+      if (entry.failed) {
+        entry.due = now() + TILE_RECOVERY_PROBE_MS
+        const batch = batches.get(entry.sourceId) ?? []
+        batch.push([key, entry])
+        batches.set(entry.sourceId, batch)
+        continue
+      }
       entry.due = null
       entry.attempts += 1
       const batch = batches.get(entry.sourceId) ?? []
@@ -159,13 +171,14 @@ export function createTileRecovery(options: TileRecoveryOptions) {
         options.retryStyle()
         continue
       }
+      const probing = batch.every(([, entry]) => entry.failed)
       const tiles = batch.flatMap(([, entry]) => (entry.tile ? [entry.tile] : []))
       if (tiles.length > 0 && !options.retry(sourceId, tiles)) {
-        for (const [key] of batch) entries.delete(key)
+        if (!probing) for (const [key] of batch) entries.delete(key)
         continue
       }
       for (const [key, entry] of batch) {
-        if (!entry.tile && !options.retry(sourceId, null)) giveUp(key, entry)
+        if (!entry.tile && !options.retry(sourceId, null) && !entry.failed) giveUp(key, entry)
       }
     }
     schedule()
@@ -207,16 +220,19 @@ export function createTileRecovery(options: TileRecoveryOptions) {
       if (permanent.size > 0) permanent.clear()
       if (entries.size === 0) return
       entries.delete(entryKey(sourceId, tile))
-      if (noticeVisible) {
-        // The source works again. Forget tiles it gave up on earlier.
-        for (const [key, entry] of entries) {
-          if (entry.sourceId === sourceId && entry.failed) entries.delete(key)
-        }
-        syncNotice()
+      // The source works again. Forget tiles it gave up on earlier, even if
+      // the notice has not been shown yet.
+      for (const [key, entry] of entries) {
+        if (entry.sourceId === sourceId && entry.failed) entries.delete(key)
       }
+      syncNotice()
+      schedule()
     },
     succeedStyle() {
-      if (entries.delete(STYLE_KEY)) syncNotice()
+      if (entries.delete(STYLE_KEY)) {
+        syncNotice()
+        schedule()
+      }
     },
     reset() {
       stopTimer()

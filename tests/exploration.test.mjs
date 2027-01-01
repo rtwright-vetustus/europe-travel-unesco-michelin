@@ -17,6 +17,7 @@ import {
   getBaseStyle,
   listBaseStyles,
   resolveSatelliteConfig,
+  streetMapFallbackStyle,
 } from '../src/map/styles.ts'
 import {
   isAbortedTileError,
@@ -234,7 +235,11 @@ test('tile failure notice ignores aborted requests and waits for repeated basema
     ),
     true,
   )
-  assert.match(tileUnavailableNotice('Historical'), /Historical map tiles are temporarily unavailable/)
+  assert.match(tileUnavailableNotice('Historical'), /Historical street map is temporarily unavailable/)
+  assert.doesNotMatch(tileUnavailableNotice('Historical'), /remain active|switch styles/)
+  const fallback = streetMapFallbackStyle()
+  assert.equal(fallback.layers[0]?.type, 'background')
+  assert.deepEqual(fallback.sources, {})
 })
 
 test('Optional 3D terrain and 3D buildings capability detection and reliable 2D fallback', () => {

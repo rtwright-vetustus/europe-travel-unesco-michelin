@@ -71,10 +71,12 @@ import {
 import {
   DEFAULT_BASE_STYLE,
   getBaseStyle,
+  streetMapFallbackStyle,
   type BaseStyleId,
 } from './styles'
 import {
   SPRITE_RETRY_ID,
+  STYLE_RETRY_ID,
   createTileRecovery,
   isAbortedTileError,
   isBasemapTileSource,
@@ -455,6 +457,7 @@ export function HeritageMap({
   const prevRegionFitKeyRef = useRef(regionFitKey)
   const prevAreaSigRef = useRef(areaSignature(area))
   const currentStyleRef = useRef<BaseStyleId>(baseStyle)
+  const streetMapFallbackRef = useRef(false)
   const tileRecoveryRef = useRef<ReturnType<typeof createTileRecovery> | null>(null)
   const currentOfflineStyleKeyRef = useRef<string>(
     offlineStyleResult ? `${offlineStyleResult.mode}:${offlineStyleResult.effectiveStyleId}` : 'online',
@@ -825,6 +828,17 @@ export function HeritageMap({
       if (!map.getSource('sites')) syncStyleOverlays()
     }
 
+    const applyStreetMapFallback = () => {
+      if (currentOfflineStyleKeyRef.current !== 'online') return
+      if (streetMapFallbackRef.current && map.getStyle()) {
+        syncStyleOverlays()
+        return
+      }
+      streetMapFallbackRef.current = true
+      dropUnloadedStyle(map)
+      map.setStyle(streetMapFallbackStyle())
+    }
+
     map.on('style.load', syncStyleOverlays)
     map.on('idle', restoreMissingOverlays)
 
@@ -871,6 +885,10 @@ export function HeritageMap({
       onGiveUp: (sourceId) => {
         // Missing sprite icons do not make the map unusable.
         if (sourceId === SPRITE_RETRY_ID) return true
+        if (sourceId === STYLE_RETRY_ID) {
+          applyStreetMapFallback()
+          return false
+        }
         if (sourceId !== MAPTERHORN_TERRAIN_SOURCE_ID) return false
         if (isTerrain3D(sourceId)) {
           on3DRuntimeFallbackRef.current?.(
@@ -890,6 +908,7 @@ export function HeritageMap({
       const styleId = currentStyleRef.current
       if (isStyleLoadFailure(sourceId, event.error, getBaseStyle(styleId).styleUrl)) {
         recovery.failStyle(event.error)
+        applyStreetMapFallback()
         return
       }
       if (isSpriteLoadFailure(sourceId, event.error)) {
@@ -908,7 +927,16 @@ export function HeritageMap({
       }
     })
 
-    map.on('style.load', () => recovery.succeedStyle())
+    map.on('style.load', () => {
+      const sources = map.getStyle()?.sources ?? {}
+      if (!('openmaptiles' in sources)) {
+        streetMapFallbackRef.current = true
+        syncStyleOverlays()
+        return
+      }
+      streetMapFallbackRef.current = false
+      recovery.succeedStyle()
+    })
 
     map.on('sourcedata', (event) => {
       const sourceId = String(event.sourceId ?? '')
@@ -1297,6 +1325,7 @@ export function HeritageMap({
     currentStyleRef.current = baseStyle
     currentOfflineStyleKeyRef.current = nextOfflineKey
     cameraHoldRef.current = true
+    streetMapFallbackRef.current = false
     tileRecoveryRef.current?.reset()
     dropUnloadedStyle(map)
     setProviderNotice('')
