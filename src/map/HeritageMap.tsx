@@ -30,7 +30,6 @@ import {
   computeMappedGaragesFraming,
   computeMapPadding,
   shouldFrameMappedGaragesOnListChange,
-  shouldReframeFilteredGaragesOnResize,
   computeParkFraming,
   computeGravelFraming,
   computeRoadFraming,
@@ -1865,18 +1864,11 @@ export function HeritageMap({
     }
 
     const onResize = () => {
+      // Peek, Half, Full, and Hide list only change the map box. Keep the
+      // current centre and zoom, including after Full shrinks the map to a strip.
       map.resize()
       const container = map.getContainer()
       setContainerSize({ width: container.clientWidth, height: container.clientHeight })
-      if (cameraHoldRef.current || pickRef.current || measuringRef.current) return
-      fitCurrentView(
-        0,
-        shouldReframeFilteredGaragesOnResize({
-          activeDataset,
-          selectedGarageId,
-          garageListFiltered,
-        }),
-      )
     }
 
     let width = map.getContainer().clientWidth

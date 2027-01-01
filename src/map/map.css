@@ -391,6 +391,52 @@
   .with-panel .measure-toolbar {
     bottom: 8px;
   }
+
+  /* Full list leaves a 120 px map strip. Keep zoom on the right, in a row,
+     clear of the map tools. Keep the scale bar tappable when compact
+     attribution opens: park that bar above the scale and clear of zoom. */
+  .workspace.sheet-full .map-wrap .maplibregl-ctrl-bottom-right {
+    display: flex;
+    flex-direction: row;
+    justify-content: flex-end;
+    align-items: flex-end;
+    inset: 0;
+    width: auto;
+  }
+
+  .workspace.sheet-full .map-wrap .maplibregl-ctrl-bottom-right .maplibregl-ctrl {
+    float: none;
+    clear: none;
+  }
+
+  .workspace.sheet-full .map-wrap .maplibregl-ctrl-group {
+    display: flex;
+    flex-direction: row;
+  }
+
+  .workspace.sheet-full .map-wrap .maplibregl-ctrl-group button + button {
+    border-top: 0;
+    border-left: 1px solid #ddd;
+  }
+
+  .workspace.sheet-full .map-wrap .maplibregl-ctrl-attrib {
+    position: absolute;
+    left: 8px;
+    right: auto;
+    bottom: 54px;
+    margin: 0;
+  }
+
+  .workspace.sheet-full .map-wrap .maplibregl-ctrl-attrib.maplibregl-compact-show {
+    right: 116px;
+    bottom: 36px;
+    width: auto;
+    max-width: none;
+    max-height: 24px;
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+  }
 }
 
 @keyframes atlas-fade-in {
