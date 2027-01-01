@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { Icon } from '../Icon'
 import type { SessionState } from '../data/auth'
 import type { ArchaeologySite } from '../data/archaeologyTypes'
@@ -10,10 +10,13 @@ import {
   buildExternalStopLinks,
   CityConfirmationRequiredError,
   computeStraightLineSummary,
+  fetchRoutingAvailability,
   findUnconfirmedStops,
   formatRouteDistance,
   formatRouteDuration,
   isRouteStale,
+  ROUTING_UNAVAILABLE_MESSAGE,
+  visitorRouteErrorMessage,
   lookupConfirmedEntrance,
   resolveStopRoutingPoint,
   type ConfirmedEntranceProvider,
@@ -130,6 +133,7 @@ export function TripPlanner({
   const [routingBusy, setRoutingBusy] = useState(false)
   const [routeError, setRouteError] = useState('')
   const [routeMessage, setRouteMessage] = useState('')
+  const [routingAvailable, setRoutingAvailable] = useState<boolean | null>(null)
   const [cityConfirmId, setCityConfirmId] = useState<string | null>(null)
   const [confirmLat, setConfirmLat] = useState('')
   const [confirmLon, setConfirmLon] = useState('')
@@ -240,6 +244,16 @@ export function TripPlanner({
     return [...siteHits, ...parkHits, ...archaeologyHits, ...garageHits]
   }, [placeQuery, sites, parks, archaeology, garages])
 
+  useEffect(() => {
+    let cancelled = false
+    void fetchRoutingAvailability().then((available) => {
+      if (!cancelled) setRoutingAvailable(available)
+    })
+    return () => {
+      cancelled = true
+    }
+  }, [])
+
   const visitedList = useMemo(
     () =>
       Object.values(travelState.visitedPlaces).sort((a, b) =>
@@ -285,6 +299,10 @@ export function TripPlanner({
     if (!activeTrip) return
     setRouteError('')
     setRouteMessage('')
+    if (routingAvailable !== true) {
+      setRouteError(ROUTING_UNAVAILABLE_MESSAGE)
+      return
+    }
     if (!session.authenticated) {
       setRouteError('Sign in to calculate and save online routes.')
       return
@@ -305,7 +323,9 @@ export function TripPlanner({
           `Confirm city-only stops before routing: ${err.unconfirmedStops.map((s) => s.name).join(', ')}.`,
         )
       } else {
-        setRouteError(err instanceof Error ? err.message : 'Route calculation failed.')
+        setRouteError(
+          visitorRouteErrorMessage(err instanceof Error ? err.message : 'Route calculation failed.'),
+        )
       }
     } finally {
       setRoutingBusy(false)
@@ -953,16 +973,31 @@ export function TripPlanner({
                       </div>
                     )}
 
+                    {routingAvailable === false && (
+                      <div className="personal-alert warning" role="status">
+                        {ROUTING_UNAVAILABLE_MESSAGE}
+                      </div>
+                    )}
+
                     <button
                       type="button"
                       className="primary"
-                      disabled={routingBusy || unconfirmedStops.length > 0 || !online}
+                      disabled={
+                        routingBusy ||
+                        unconfirmedStops.length > 0 ||
+                        !online ||
+                        routingAvailable !== true
+                      }
                       onClick={handleRunRoute}
                     >
                       <Icon name="route" size={17} />
                       {routingBusy
                         ? 'Calculating route…'
-                        : `Calculate ${routeMode} route (online)`}
+                        : routingAvailable === false
+                          ? 'Walking and driving routes unavailable'
+                          : routingAvailable !== true
+                            ? 'Checking route availability…'
+                            : `Calculate ${routeMode} route (online)`}
                     </button>
 
                     {routeError && (
