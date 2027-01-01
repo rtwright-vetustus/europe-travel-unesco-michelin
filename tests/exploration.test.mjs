@@ -29,6 +29,7 @@ import {
   apply3DViewState,
   detect3DCapability,
   resolveEffective3DState,
+  WEBGL_MAP_FALLBACK_MESSAGE,
 } from '../src/map/terrain3d.ts'
 import {
   createBoundaryProvider,
@@ -242,7 +243,7 @@ test('tile failure notice ignores aborted requests and waits for repeated basema
   assert.deepEqual(fallback.sources, {})
 })
 
-test('Optional 3D terrain and 3D buildings capability detection and reliable 2D fallback', () => {
+test('Optional 3D terrain and 3D buildings capability detection and reliable 2D fallback', async () => {
   // Capable desktop browser
   const capable = detect3DCapability({
     prefersReducedMotion: false,
@@ -268,7 +269,15 @@ test('Optional 3D terrain and 3D buildings capability detection and reliable 2D 
   // Missing WebGL disables 3D cleanly
   const noWebgl = detect3DCapability({ prefersReducedMotion: false, hasWebGL: false })
   assert.equal(noWebgl.supported, false)
-  assert.match(noWebgl.reason, /WebGL/i)
+  assert.equal(noWebgl.reason, WEBGL_MAP_FALLBACK_MESSAGE)
+  assert.match(noWebgl.reason, /map needs WebGL/i)
+
+  const heritageMapSource = await readFile(new URL('../src/map/HeritageMap.tsx', import.meta.url), 'utf8')
+  const webglGuardAt = heritageMapSource.indexOf('probeBrowserWebGL()')
+  const mapConstructAt = heritageMapSource.indexOf('new MapLibreMap')
+  assert.ok(webglGuardAt >= 0, 'HeritageMap probes WebGL before map construction')
+  assert.ok(mapConstructAt > webglGuardAt, 'HeritageMap constructs MapLibre only after the WebGL probe')
+  assert.match(heritageMapSource, /WEBGL_MAP_FALLBACK_MESSAGE/)
 
   // Slower / low-memory phone falls back to 2D
   const slowPhone = detect3DCapability({

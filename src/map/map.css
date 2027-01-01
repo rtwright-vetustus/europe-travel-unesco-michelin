@@ -471,6 +471,30 @@
   cursor: not-allowed;
 }
 
+.map-webgl-fallback {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 24px;
+  background: #d7e6ea;
+  color: var(--ink);
+  text-align: center;
+}
+
+.map-webgl-fallback p {
+  max-width: 28rem;
+  margin: 0;
+  padding: 16px 18px;
+  background: var(--paper);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow);
+  font: 600 15px/1.45 var(--font-ui);
+}
+
 .map-provider-notice {
   position: absolute;
   left: 50%;

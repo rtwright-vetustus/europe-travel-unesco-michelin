@@ -92,7 +92,9 @@ import { registerMapSymbols } from './symbolIcons'
 import { summarizeCluster } from './symbols'
 import {
   MAPTERHORN_TERRAIN_SOURCE_ID,
+  WEBGL_MAP_FALLBACK_MESSAGE,
   apply3DViewState,
+  probeBrowserWebGL,
   type Effective3DState,
 } from './terrain3d'
 
@@ -306,6 +308,7 @@ export function HeritageMap({
 }: Props) {
   const containerRef = useRef<HTMLDivElement | null>(null)
   const mapRef = useRef<MapLibreMap | null>(null)
+  const [webglUnavailable, setWebglUnavailable] = useState(() => !probeBrowserWebGL())
   const [providerNotice, setProviderNotice] = useState('')
   const [dismissedOfflineNotice, setDismissedOfflineNotice] = useState<string | null>(null)
   const effectiveProviderNotice =
@@ -775,30 +778,37 @@ export function HeritageMap({
   // Initialize MapLibre instance once
   useEffect(() => {
     if (!containerRef.current || mapRef.current) return
+    if (!probeBrowserWebGL()) return
     const initialStyle = getBaseStyle(currentStyleRef.current)
     const initialOffline = initialOfflineStyleRef.current
 
-    const map = new MapLibreMap({
-      container: containerRef.current,
-      style: initialOffline ? initialOffline.style : initialStyle.styleUrl,
-      ...(initialOffline
-        ? {}
-        : {
-            transformStyle: (prev, next) =>
-              getBaseStyle(currentStyleRef.current).transformStyle(prev, next),
-          }),
-      fadeDuration: 0,
-      center: [10, 50],
-      zoom: 3.4,
-      minZoom: -1.25,
-      maxZoom: 18,
-      maxPitch: 0,
-      pitchWithRotate: false,
-      dragRotate: false,
-      renderWorldCopies: false,
-      attributionControl: { compact: true },
-      canvasContextAttributes: { antialias: true },
-    })
+    let map: MapLibreMap
+    try {
+      map = new MapLibreMap({
+        container: containerRef.current,
+        style: initialOffline ? initialOffline.style : initialStyle.styleUrl,
+        ...(initialOffline
+          ? {}
+          : {
+              transformStyle: (prev, next) =>
+                getBaseStyle(currentStyleRef.current).transformStyle(prev, next),
+            }),
+        fadeDuration: 0,
+        center: [10, 50],
+        zoom: 3.4,
+        minZoom: -1.25,
+        maxZoom: 18,
+        maxPitch: 0,
+        pitchWithRotate: false,
+        dragRotate: false,
+        renderWorldCopies: false,
+        attributionControl: { compact: true },
+        canvasContextAttributes: { antialias: true },
+      })
+    } catch {
+      setWebglUnavailable(true)
+      return
+    }
 
     map.addControl(new ScaleControl({ maxWidth: 112, unit: 'metric' }), 'bottom-left')
     map.addControl(
@@ -1923,7 +1933,13 @@ export function HeritageMap({
         aria-label="Atlas map of heritage sites, archaeological sites, national parks, driving roads, garages, gravel routes, and race circuits"
       />
 
-      {effectiveProviderNotice && !onPick && (
+      {webglUnavailable && (
+        <div className="map-webgl-fallback" role="status" aria-live="polite">
+          <p>{WEBGL_MAP_FALLBACK_MESSAGE}</p>
+        </div>
+      )}
+
+      {effectiveProviderNotice && !onPick && !webglUnavailable && (
         <div className="map-provider-notice" role="status" aria-live="polite">
           <Icon name="warning" size={17} />
           <span>{effectiveProviderNotice}</span>
@@ -1942,7 +1958,7 @@ export function HeritageMap({
         </div>
       )}
 
-      {!onPick && (
+      {!onPick && !webglUnavailable && (
         <div className="map-atlas-tools" role="toolbar" aria-label="Map tools">
           <button
             type="button"
