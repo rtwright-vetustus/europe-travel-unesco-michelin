@@ -391,6 +391,24 @@
   .with-panel .measure-toolbar {
     bottom: 8px;
   }
+
+  /* Full list leaves a 120 px map strip. Lay zoom in a row so the map tools
+     at the top-right do not cover a zoom button. */
+  .workspace.sheet-full .map-wrap .maplibregl-ctrl-bottom-right {
+    display: flex;
+    flex-direction: row;
+    align-items: flex-end;
+  }
+
+  .workspace.sheet-full .map-wrap .maplibregl-ctrl-group {
+    display: flex;
+    flex-direction: row;
+  }
+
+  .workspace.sheet-full .map-wrap .maplibregl-ctrl-group button + button {
+    border-top: 0;
+    border-left: 1px solid #ddd;
+  }
 }
 
 @keyframes atlas-fade-in {
