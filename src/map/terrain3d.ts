@@ -129,7 +129,8 @@ export function resolveEffective3DState(
     return {
       terrain: false,
       buildings: false,
-      fallbackActive: Boolean(requested.terrain || requested.buildings),
+      // Keep the reason visible after the requested 3D flags are turned off.
+      fallbackActive: true,
       reason: '2D fallback active: elevation or 3D rendering encountered a runtime error.',
     }
   }
