@@ -39,6 +39,8 @@ import {
 } from '../src/offline/pmtilesProtocol.ts'
 import {
   buildOfflineProtomapsStyle,
+  OFFLINE_NO_AREA_DOWNLOADED,
+  OFFLINE_STREET_MAP_NOT_STORED,
   PROTOMAPS_BASEMAP_LAYERS,
   PROTOMAPS_BASEMAP_SCHEMA_VERSION,
   validateProtomapsOfflineStyle,
@@ -47,10 +49,12 @@ import {
   checkRegionPackUpdate,
   downloadRegionPack,
   estimateRegionPackSize,
+  fetchRemotePackCatalog,
   hydrateOfflineBoot,
   InsufficientStorageError,
   ONLINE_ONLY_NOTICES,
   removeRegionPack,
+  resolveBoundFetch,
 } from '../src/offline/regionPacks.ts'
 import {
   buildRequiredAttributions,
@@ -771,6 +775,10 @@ test('Cold-start offline boot hydration, pack updates, and one-click removal', a
   assert.equal(hydrated.userSavedRoutes[0].attribution.license, 'CC BY 4.0')
   assert.equal(hydrated.onlineOnlyNotices.newRouting, ONLINE_ONLY_NOTICES.newRouting)
   assert.equal(hydrated.onlineOnlyNotices.liveListings, ONLINE_ONLY_NOTICES.liveListings)
+  assert.equal(hydrated.styleResult.mode, 'local-data-fallback')
+  assert.equal(hydrated.styleResult.fallbackNotice, OFFLINE_STREET_MAP_NOT_STORED)
+  assert.equal(/VITE_OFFLINE_PACKS_URL/.test(hydrated.styleResult.fallbackNotice || ''), false)
+  assert.equal(/pack active/i.test(hydrated.styleResult.fallbackNotice || ''), false)
 
   // Pack update detection: unchanged datasets -> up to date
   const noUpdate = checkRegionPackUpdate(pack, datasets, null)
@@ -936,6 +944,121 @@ test('Two-account isolation on sign-out and anonymous access blocked on private 
   )
   assert.equal(publicMichelin.statusCode, 200)
   assert.equal(publicMichelin.getHeader('cache-control'), 'private, no-store, max-age=0')
+})
+
+test('Offline data-pack notices tell visitors the street map is not stored and never name an environment variable', () => {
+  const downloaded = buildOfflineProtomapsStyle({
+    styleId: 'atlas',
+    pmtilesUrl: null,
+    regionPolygon: {
+      type: 'FeatureCollection',
+      features: [{ type: 'Feature', properties: { name: 'Paris' }, geometry: { type: 'Polygon', coordinates: [] } }],
+    },
+  })
+  assert.equal(downloaded.mode, 'local-data-fallback')
+  assert.equal(downloaded.fallbackNotice, OFFLINE_STREET_MAP_NOT_STORED)
+  assert.match(downloaded.fallbackNotice || '', /street map is not stored/i)
+  assert.equal(/VITE_OFFLINE_PACKS_URL/.test(downloaded.fallbackNotice || ''), false)
+  assert.equal(/pack active/i.test(downloaded.fallbackNotice || ''), false)
+
+  const noneDownloaded = buildOfflineProtomapsStyle({
+    styleId: 'atlas',
+    pmtilesUrl: null,
+    regionPolygon: null,
+  })
+  assert.equal(noneDownloaded.fallbackNotice, OFFLINE_NO_AREA_DOWNLOADED)
+  assert.match(noneDownloaded.fallbackNotice || '', /street map is not stored/i)
+  assert.equal(/VITE_OFFLINE_PACKS_URL/.test(noneDownloaded.fallbackNotice || ''), false)
+  assert.equal(/pack active/i.test(noneDownloaded.fallbackNotice || ''), false)
+
+  const satellite = buildOfflineProtomapsStyle({
+    styleId: 'satellite',
+    pmtilesUrl: null,
+    regionPolygon: {
+      type: 'FeatureCollection',
+      features: [{ type: 'Feature', properties: {}, geometry: { type: 'Polygon', coordinates: [] } }],
+    },
+  })
+  assert.match(satellite.fallbackNotice || '', /street map is not stored/i)
+  assert.equal(/VITE_OFFLINE_PACKS_URL/.test(satellite.fallbackNotice || ''), false)
+})
+
+test('Default pack fetch is bound so catalog and archive downloads do not throw Illegal invocation', async () => {
+  const originalFetch = globalThis.fetch
+  const receiverChecks = []
+  function trackingFetch(input, init) {
+    if (this !== globalThis) {
+      throw new TypeError('Illegal invocation')
+    }
+    receiverChecks.push(String(input))
+    return originalFetch.call(globalThis, input, init)
+  }
+  globalThis.fetch = trackingFetch
+
+  try {
+    const bound = resolveBoundFetch()
+    assert.notEqual(bound, trackingFetch)
+    assert.throws(() => trackingFetch('https://example.invalid/packs/catalog.json'), /Illegal invocation/)
+
+    const catalog = {
+      schemaVersion: 1,
+      generatedAt: '2027-01-01T00:00:00.000Z',
+      packs: [
+        {
+          id: 'ile-de-france-v1',
+          name: 'Île-de-France',
+          version: '2027.01.01',
+          hash: 'sha256-idf-v1',
+          bounds: [1.5, 48.3, 3.2, 49.4],
+          maxZoom: 14,
+          sizeBytes: 32,
+          pmtilesUrl: 'https://cdn.example.com/packs/ile-de-france.pmtiles',
+          protomapsSchemaVersion: '4',
+          license: 'ODbL 1.0',
+          updatedAt: '2027-01-01T00:00:00.000Z',
+        },
+      ],
+    }
+
+    const loaded = await fetchRemotePackCatalog({
+      catalogUrl: 'data:application/json,' + encodeURIComponent(JSON.stringify(catalog)),
+    })
+    assert.equal(loaded?.packs[0]?.id, 'ile-de-france-v1')
+    assert.ok(receiverChecks.length >= 1)
+
+    const datasets = await loadRealClearedDatasets()
+    const archiveBytes = createMinimalPmtilesV3Archive({
+      bounds: [1.6, 48.4, 3.1, 49.3],
+      minZoom: 0,
+      maxZoom: 14,
+      tiles: [{ z: 10, x: 518, y: 352, data: new Uint8Array([1, 2, 3, 4]) }],
+    })
+    globalThis.fetch = function archiveFetch(input) {
+      if (this !== globalThis) {
+        throw new TypeError('Illegal invocation')
+      }
+      receiverChecks.push(String(input))
+      return Promise.resolve(
+        new Response(archiveBytes, {
+          status: 200,
+          headers: { 'content-length': String(archiveBytes.byteLength) },
+        }),
+      )
+    }
+
+    const storage = createMemoryPackStorage({ quotaBytes: 50 * 1024 * 1024 })
+    const { pack } = await downloadRegionPack({
+      area: { name: 'Paris', lat: 48.8566, lon: 2.3522, km: 50 },
+      datasets,
+      storage,
+      catalog,
+      headroomBytes: 1024,
+    })
+    assert.equal(pack.archiveMode, 'protomaps-pmtiles')
+    assert.ok(receiverChecks.some((url) => url.includes('ile-de-france.pmtiles')))
+  } finally {
+    globalThis.fetch = originalFetch
+  }
 })
 
 test('build-region-pack.mjs generates cleared regional manifests outside public/ and refuses writing into public/ or dist/', async () => {
