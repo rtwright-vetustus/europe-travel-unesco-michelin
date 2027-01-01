@@ -1240,7 +1240,8 @@ export function mountOverlays(map: MapLibreMap): void {
         ['case', ['==', ['get', 'selected'], 1], 1.1, 0.88],
       ],
       'icon-allow-overlap': true,
-      'icon-ignore-placement': false,
+      // Keep the marker visible, but do not reserve collision space that hides city names.
+      'icon-ignore-placement': true,
       'symbol-sort-key': ['case', ['==', ['get', 'selected'], 1], 100, 10],
     },
   })
@@ -1263,6 +1264,7 @@ export function mountOverlays(map: MapLibreMap): void {
         ['case', ['==', ['get', 'selected'], 1], 1.24, 1.05],
       ],
       'icon-allow-overlap': true,
+      'icon-ignore-placement': true,
       'symbol-sort-key': ['case', ['==', ['get', 'selected'], 1], 100, 10],
     },
   })
