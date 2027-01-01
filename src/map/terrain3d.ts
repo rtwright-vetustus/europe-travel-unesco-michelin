@@ -32,7 +32,7 @@ export type Effective3DState = {
   reason: string | null
 }
 
-function probeBrowserWebGL(): boolean {
+export function probeBrowserWebGL(): boolean {
   if (typeof document === 'undefined') return false
   try {
     const canvas = document.createElement('canvas')
@@ -45,6 +45,10 @@ function probeBrowserWebGL(): boolean {
     return false
   }
 }
+
+/** Prepared visitor copy when MapLibre cannot start because WebGL is missing. */
+export const WEBGL_MAP_FALLBACK_MESSAGE =
+  '2D fallback active: the map needs WebGL, which is unavailable on this browser.'
 
 export function readBrowser3DEnvironment(): Capability3DEnvironment {
   if (typeof window === 'undefined') {
@@ -86,7 +90,7 @@ export function detect3DCapability(env: Capability3DEnvironment = readBrowser3DE
       webgl: false,
       reducedMotion,
       constrainedDevice,
-      reason: '2D fallback active: WebGL is unavailable on this browser.',
+      reason: WEBGL_MAP_FALLBACK_MESSAGE,
     }
   }
   if (reducedMotion) {
