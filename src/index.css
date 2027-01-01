@@ -589,9 +589,15 @@ dialog p { margin-top: 16px; color: var(--muted); font-size: 15px; }
     grid-column: 1;
     height: 44px;
     min-width: 0;
+    overflow: hidden;
   }
   .brand img { width: 28px; height: 28px; }
-  .brand h1 { font-size: clamp(17px, 5vw, 21px); }
+  .brand h1 {
+    font-size: clamp(17px, 5vw, 21px);
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
   .actions {
     grid-row: 1;
     grid-column: 2;
@@ -616,9 +622,15 @@ dialog p { margin-top: 16px; color: var(--muted); font-size: 15px; }
   .brand { height: 48px; }
   .brand h1 { display: none; }
   .regions { grid-column: 2; grid-row: 1; gap: 4px; }
-  .workspace.with-panel { grid-template-rows: 100%; grid-template-columns: clamp(320px,55%,400px) 1fr; }
-  .with-panel .panel { grid-row: 1; }
-  .with-panel .map-wrap { grid-column: 2; }
+  .workspace.with-panel,
+  .workspace.with-panel.sheet-peek,
+  .workspace.with-panel.sheet-half,
+  .workspace.with-panel.sheet-full {
+    grid-template-rows: minmax(0, 1fr);
+    grid-template-columns: clamp(320px,55%,400px) 1fr;
+  }
+  .with-panel .panel { grid-row: 1; grid-column: 1; }
+  .with-panel .map-wrap { grid-row: 1; grid-column: 2; }
   .map-wrap { --zoom-gap: 0px; }
   .legend { bottom: 90px; max-width: calc(100% - 164px); }
   .with-panel .mobile-tools { width: auto; flex-wrap: nowrap; bottom: 34px; }
