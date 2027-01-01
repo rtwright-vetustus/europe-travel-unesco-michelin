@@ -77,6 +77,13 @@ export const INTERACTIVE_LAYERS = [
   ...TRACK_HIT_LAYERS,
 ] as const
 
+/**
+ * Entrance and local-access markers appear once a covered site is framed.
+ * Versailles opens near zoom 13.2 on desktop and 12.0 on a phone, so 11.8
+ * keeps those listed markers on the map. The Europe overview stays near zoom 3.
+ */
+export const LOCAL_FEATURE_POINT_MINZOOM = 11.8
+
 function roadFeatureId(feature: { properties: Record<string, unknown> | null }): string {
   return String(feature.properties?.id ?? feature.properties?.roadId ?? '')
 }
@@ -1106,7 +1113,7 @@ export function mountOverlays(map: MapLibreMap): void {
     id: 'local-feature-points',
     type: 'circle',
     source: 'local-features',
-    minzoom: 13.5,
+    minzoom: LOCAL_FEATURE_POINT_MINZOOM,
     filter: ['!=', ['get', 'kind'], 'accessible-path'],
     paint: {
       'circle-color': [

@@ -31,6 +31,11 @@ import {
   summarizeCluster,
   symbolIconId,
 } from '../src/map/symbols.ts'
+import { LOCAL_FEATURE_POINT_MINZOOM } from '../src/map/overlays.ts'
+import {
+  createBoundaryProvider,
+  normalizeBoundaryRecords,
+} from '../src/data/boundaries.ts'
 
 const sites = JSON.parse(
   fs.readFileSync(new URL('../public/data/sites.core.json', import.meta.url), 'utf8'),
@@ -78,6 +83,35 @@ test('selecting Palace and Park of Versailles frames the estate itself rather th
   const mobileSheetPadding = computeMapPadding({ width: 390, height: 240, isMobile: true, hasPanel: true })
   const mobileZoom = estimateZoomForBounds(target.bounds, { width: 390, height: 240 }, mobileSheetPadding, target.maxZoom)
   assert.ok(mobileZoom >= 10.5, `Expected mobile estate zoom >= 10.5, got ${mobileZoom.toFixed(2)}`)
+})
+
+test('Versailles framed zoom shows listed entrance markers on desktop and phone', () => {
+  const versailles = findSite(/Palace and Park of Versailles/i)
+  const boundaryDataset = JSON.parse(
+    fs.readFileSync(new URL('../public/data/heritage-boundaries.json', import.meta.url), 'utf8'),
+  )
+  const provider = createBoundaryProvider(normalizeBoundaryRecords(boundaryDataset.records))
+  const target = computeSiteFraming(versailles, { verifiedGeometries: provider, view: 'europe' })
+  assert.ok(target)
+
+  const desktopPadding = computeMapPadding({ width: 979, height: 824, isMobile: false, hasPanel: true })
+  const desktopZoom = estimateZoomForBounds(target.bounds, { width: 979, height: 824 }, desktopPadding, target.maxZoom)
+  assert.ok(
+    desktopZoom >= LOCAL_FEATURE_POINT_MINZOOM,
+    `Expected desktop Versailles zoom ${desktopZoom.toFixed(2)} to reach entrance minzoom ${LOCAL_FEATURE_POINT_MINZOOM}`,
+  )
+
+  const phonePadding = computeMapPadding({ width: 390, height: 392, isMobile: true, hasPanel: true })
+  const phoneZoom = estimateZoomForBounds(target.bounds, { width: 390, height: 392 }, phonePadding, target.maxZoom)
+  assert.ok(
+    phoneZoom >= LOCAL_FEATURE_POINT_MINZOOM,
+    `Expected phone Versailles zoom ${phoneZoom.toFixed(2)} to reach entrance minzoom ${LOCAL_FEATURE_POINT_MINZOOM}`,
+  )
+
+  assert.ok(
+    LOCAL_FEATURE_POINT_MINZOOM > 6,
+    'Europe overview stays below the entrance marker zoom',
+  )
 })
 
 test('destination framing prioritizes verified property geometry, then component bounds, then place-specific fallback', () => {
