@@ -4,7 +4,6 @@ import { fileURLToPath } from 'node:url'
 import { CATALOGUE_KEY, isCatalogue, queryCatalogue } from '../scripts/michelin-catalogue.mjs'
 import {
   attachVenueCoordinates,
-  geocodeVenue,
   townsFromCatalogue,
 } from '../scripts/michelin-venue-geocode.mjs'
 import { isCompleteGuideCache, loadNearbyMichelin } from '../scripts/sources/michelin.mjs'
@@ -78,7 +77,7 @@ export function createMichelinHandler(options = {}) {
     store: providedStore = null,
     readSites = defaultReadSites,
     loadNearbyMichelinImpl = loadNearbyMichelin,
-    geocodeVenueImpl = geocodeVenue,
+    geocodeVenueImpl = null,
     attachVenueCoordinatesImpl = attachVenueCoordinates,
   } = options
 
@@ -100,6 +99,7 @@ export function createMichelinHandler(options = {}) {
       store,
       origin,
       towns: catalogue ? townsFromCatalogue(catalogue) : null,
+      geocode: false,
       geocodeVenueImpl,
     })
   }

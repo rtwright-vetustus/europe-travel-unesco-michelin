@@ -209,6 +209,7 @@ export async function attachVenueCoordinates(guide, {
   geocodeVenueImpl = geocodeVenue,
   fetchImpl = fetch,
   concurrency = 6,
+  geocode = false,
 } = {}) {
   if (!guide || typeof guide !== 'object') return guide
   const cache = await readVenueCache(store)
@@ -232,6 +233,10 @@ export async function attachVenueCoordinates(guide, {
       applyPoint(item, cached, origin)
       return
     }
+    if (!geocode) {
+      applyPoint(item, null, origin)
+      return
+    }
     const town = townFor(item, towns)
     const found = await geocodeVenueImpl(item, { town, fetchImpl, kind })
     const point = finitePoint(found?.lat, found?.lon)
@@ -247,7 +252,7 @@ export async function attachVenueCoordinates(guide, {
   const town = restaurants[0] ? townFor(restaurants[0], towns) : hotels[0] ? townFor(hotels[0], towns) : null
   unpinStackedTownCentres(restaurants, town)
   unpinStackedTownCentres(hotels, town)
-  if (dirty) await writeVenueCache(store, cache)
+  if (geocode && dirty) await writeVenueCache(store, cache)
   return guide
 }
 
