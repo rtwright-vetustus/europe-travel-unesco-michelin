@@ -277,6 +277,12 @@ export function sliceClearedRegionalData(area: Area, datasets: RegionalSourceDat
   }
 }
 
+/** Bind the platform fetch so catalog and archive downloads keep the Window/global receiver. */
+export function resolveBoundFetch(fetchImpl?: typeof fetch): typeof fetch {
+  if (fetchImpl) return fetchImpl
+  return fetch.bind(globalThis) as typeof fetch
+}
+
 export function readOfflinePacksCatalogUrl(env?: Record<string, string | undefined>): string {
   if (env) {
     return String(env.VITE_OFFLINE_PACKS_URL ?? '').trim()
@@ -299,7 +305,7 @@ export async function fetchRemotePackCatalog(options: {
 } = {}): Promise<RemotePackCatalog | null> {
   const catalogUrl = options.catalogUrl ?? readOfflinePacksCatalogUrl(options.env)
   if (!catalogUrl || !isClearedPublicAssetUrl(catalogUrl, options.env)) return null
-  const fetchImpl = options.fetchImpl ?? fetch
+  const fetchImpl = resolveBoundFetch(options.fetchImpl)
   try {
     const response = await fetchImpl(catalogUrl, {
       method: 'GET',
@@ -539,7 +545,7 @@ export async function downloadRegionPack(options: {
   onBeforeCommit?: (stageId: string) => void | Promise<void>
 }): Promise<{ pack: PublicRegionPack; userSnapshot: UserRegionSnapshot | null }> {
   const { area, datasets, storage, signal, onProgress } = options
-  const fetchImpl = options.fetchImpl ?? fetch
+  const fetchImpl = resolveBoundFetch(options.fetchImpl)
   const packId = makeRegionPackId(area)
   const stageId = `stage-${packId}-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 7)}`
 

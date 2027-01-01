@@ -471,6 +471,28 @@ export type OfflineStyleBuildResult = {
 
 export const OFFLINE_GLYPHS_URL = 'https://tiles.openfreemap.org/fonts/{fontstack}/{range}.pbf'
 
+export const OFFLINE_STREET_MAP_NOT_STORED =
+  'The street map is not stored. Saved sites and markers remain available offline.'
+
+export const OFFLINE_NO_AREA_DOWNLOADED =
+  'You are offline. The street map is not stored. Download an area while online to keep its sites and markers on this device.'
+
+function hasDownloadedRegion(
+  regionPolygon: OfflineStyleOptions['regionPolygon'],
+): boolean {
+  return Boolean(regionPolygon && Array.isArray(regionPolygon.features) && regionPolygon.features.length > 0)
+}
+
+function offlineDataPackNotice(
+  regionPolygon: OfflineStyleOptions['regionPolygon'],
+  satelliteNotice: string | null,
+): string {
+  const streetMapNotice = hasDownloadedRegion(regionPolygon)
+    ? OFFLINE_STREET_MAP_NOT_STORED
+    : OFFLINE_NO_AREA_DOWNLOADED
+  return satelliteNotice ? `${satelliteNotice} ${streetMapNotice}` : streetMapNotice
+}
+
 /**
  * Builds a validated offline MapLibre StyleSpecification conforming to the
  * Protomaps Basemaps v4 layer schema.
@@ -602,9 +624,7 @@ export function buildOfflineProtomapsStyle(options: OfflineStyleOptions): Offlin
       style: fallbackStyle,
       effectiveStyleId,
       mode: 'local-data-fallback',
-      fallbackNotice:
-        fallbackNotice ??
-        'Offline regional heritage pack active (configure VITE_OFFLINE_PACKS_URL with a Protomaps PMTiles mirror for full offline street tiles).',
+      fallbackNotice: offlineDataPackNotice(options.regionPolygon, fallbackNotice),
       validation,
     }
   }
