@@ -44,6 +44,11 @@ import {
   type TripStop,
 } from '../data/trips'
 import type { Site } from '../data/types'
+import {
+  MISSING_LOCAL_TRIP_NOTICE,
+  requestedTripIsMissing,
+  SIGNED_OUT_SHARE_NOTICE,
+} from '../data/travelUrl'
 import type { SyncBannerState } from '../data/usePersonalTravel'
 import { DaySuggestions } from './DaySuggestions'
 import { PassportPanel } from './PassportPanel'
@@ -52,6 +57,8 @@ import './personal.css'
 
 type Props = {
   session: SessionState
+  sessionLoading?: boolean
+  requestedTripId?: string
   online: boolean
   travelState: PersonalTravelState
   savedRoutes: SavedRoute[]
@@ -93,6 +100,8 @@ function todayIsoDate() {
 
 export function TripPlanner({
   session,
+  sessionLoading = false,
+  requestedTripId = '',
   online,
   travelState,
   savedRoutes,
@@ -138,6 +147,12 @@ export function TripPlanner({
   const [confirmLat, setConfirmLat] = useState('')
   const [confirmLon, setConfirmLon] = useState('')
   const [importStatus, setImportStatus] = useState('')
+
+  const missingRequestedTrip = requestedTripIsMissing(
+    requestedTripId,
+    travelState.trips,
+    sessionLoading,
+  )
 
   const activeTrip =
     travelState.trips.find((trip) => trip.id === travelState.activeTripId) ??
@@ -459,6 +474,11 @@ export function TripPlanner({
 
         {subtab === 'trips' && (
           <>
+            {missingRequestedTrip ? (
+              <p className="empty" role="status">
+                {MISSING_LOCAL_TRIP_NOTICE}
+              </p>
+            ) : null}
             <div className="trip-selector-row">
               <select
                 aria-label="Active trip"
@@ -1147,7 +1167,7 @@ export function TripPlanner({
                   </div>
                 )}
               </>
-            ) : (
+            ) : missingRequestedTrip ? null : (
               <p className="meta">
                 Create a trip or search above to add UNESCO sites and national parks to your itinerary.
               </p>
@@ -1200,17 +1220,12 @@ export function TripPlanner({
                       Create share link
                     </button>
                   ) : (
-                    <button
-                      type="button"
-                      onClick={() => {
-                        void navigator.clipboard.writeText(window.location.href).then(
-                          () => setShareNote('Atlas link copied'),
-                          () => setShareNote('Copy the address bar to share this trip'),
-                        )
-                      }}
-                    >
-                      Copy atlas link
-                    </button>
+                    <>
+                      <p className="meta">{SIGNED_OUT_SHARE_NOTICE}</p>
+                      <button type="button" onClick={onOpenAccount}>
+                        Sign in to share
+                      </button>
+                    </>
                   )}
                   {shareNote ? <p className="meta" role="status">{shareNote}</p> : null}
                 </section>

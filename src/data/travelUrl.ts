@@ -72,3 +72,18 @@ export function searchFromTravelUrl(state: TravelUrlState): string {
 export function restoreTravelFromLocation(search: string): TravelUrlState {
   return travelUrlFromSearch(search)
 }
+
+export const SIGNED_OUT_SHARE_NOTICE =
+  'This trip stays in this browser. Sign in to create a share link.'
+
+export const MISSING_LOCAL_TRIP_NOTICE =
+  'This trip is not in this browser. A trip created while signed out stays in the browser that made it. Sign in to share a trip with a link.'
+
+export function requestedTripIsMissing(
+  requestedTripId: string,
+  trips: { id: string }[],
+  sessionLoading: boolean,
+): boolean {
+  if (!requestedTripId || sessionLoading) return false
+  return !trips.some((trip) => trip.id === requestedTripId)
+}
