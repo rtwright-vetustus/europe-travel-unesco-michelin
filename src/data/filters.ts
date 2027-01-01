@@ -341,6 +341,57 @@ export function archaeologyVisible(filters: Filters) {
   return filters.archLayer
 }
 
+export function archaeologyVisitOwnsOverlay(dataset: Dataset, archLayer: boolean) {
+  return dataset === 'archaeology' && archLayer
+}
+
+export function applyArchaeologyOverlayTransition(input: {
+  currentDataset: Dataset
+  nextDataset: Dataset
+  currentArchLayer: boolean
+  patchedArchLayer: boolean | undefined
+  ownedByVisit: boolean
+}): { archLayer: boolean; ownedByVisit: boolean } {
+  const entering = input.currentDataset !== 'archaeology' && input.nextDataset === 'archaeology'
+  const leaving = input.currentDataset === 'archaeology' && input.nextDataset !== 'archaeology'
+
+  if (entering) {
+    return {
+      archLayer: true,
+      ownedByVisit: !input.currentArchLayer,
+    }
+  }
+
+  if (leaving) {
+    return {
+      archLayer: input.ownedByVisit ? false : input.currentArchLayer,
+      ownedByVisit: false,
+    }
+  }
+
+  if (input.patchedArchLayer === undefined) {
+    return {
+      archLayer: input.currentArchLayer,
+      ownedByVisit: input.ownedByVisit,
+    }
+  }
+
+  if (input.nextDataset === 'archaeology') {
+    if (!input.patchedArchLayer) {
+      return { archLayer: false, ownedByVisit: false }
+    }
+    if (!input.currentArchLayer) {
+      return { archLayer: true, ownedByVisit: false }
+    }
+    return { archLayer: true, ownedByVisit: input.ownedByVisit }
+  }
+
+  return {
+    archLayer: input.patchedArchLayer,
+    ownedByVisit: false,
+  }
+}
+
 export function roadsVisible(filters: Filters) {
   return filters.view !== 'north-america' && filters.roadLayer
 }

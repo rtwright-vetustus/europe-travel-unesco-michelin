@@ -15,7 +15,9 @@ import { DEFAULT_ARCHAEOLOGY_FILTERS } from '../src/data/archaeologyTypes.ts'
 import {
   DEFAULT_FILTERS,
   activeDataset,
+  applyArchaeologyOverlayTransition,
   archaeologyVisible,
+  archaeologyVisitOwnsOverlay,
   filtersFromSearch,
   parksVisible,
   searchFromFilters,
@@ -452,6 +454,67 @@ test('URL state and dataset rules keep archLayer default off and allow archaeolo
   assert.equal(archaeologyByHand.dataset, 'sites')
   assert.equal(archaeologyByHand.archLayer, true)
   assert.equal(archaeologyVisible(archaeologyByHand), true)
+  assert.equal(archaeologyVisitOwnsOverlay('archaeology', true), true)
+  assert.equal(archaeologyVisitOwnsOverlay('sites', true), false)
+
+  const tabTurnsOn = applyArchaeologyOverlayTransition({
+    currentDataset: 'sites',
+    nextDataset: 'archaeology',
+    currentArchLayer: false,
+    patchedArchLayer: true,
+    ownedByVisit: false,
+  })
+  assert.deepEqual(tabTurnsOn, { archLayer: true, ownedByVisit: true })
+  assert.deepEqual(
+    applyArchaeologyOverlayTransition({
+      currentDataset: 'archaeology',
+      nextDataset: 'sites',
+      currentArchLayer: true,
+      patchedArchLayer: undefined,
+      ownedByVisit: true,
+    }),
+    { archLayer: false, ownedByVisit: false },
+  )
+
+  const handStaysOn = applyArchaeologyOverlayTransition({
+    currentDataset: 'sites',
+    nextDataset: 'archaeology',
+    currentArchLayer: true,
+    patchedArchLayer: true,
+    ownedByVisit: false,
+  })
+  assert.deepEqual(handStaysOn, { archLayer: true, ownedByVisit: false })
+  assert.deepEqual(
+    applyArchaeologyOverlayTransition({
+      currentDataset: 'archaeology',
+      nextDataset: 'sites',
+      currentArchLayer: true,
+      patchedArchLayer: undefined,
+      ownedByVisit: false,
+    }),
+    { archLayer: true, ownedByVisit: false },
+  )
+
+  assert.deepEqual(
+    applyArchaeologyOverlayTransition({
+      currentDataset: 'archaeology',
+      nextDataset: 'archaeology',
+      currentArchLayer: true,
+      patchedArchLayer: false,
+      ownedByVisit: true,
+    }),
+    { archLayer: false, ownedByVisit: false },
+  )
+  assert.deepEqual(
+    applyArchaeologyOverlayTransition({
+      currentDataset: 'archaeology',
+      nextDataset: 'parks',
+      currentArchLayer: false,
+      patchedArchLayer: undefined,
+      ownedByVisit: false,
+    }),
+    { archLayer: false, ownedByVisit: false },
+  )
 
   // North America hides parks but allows archaeology
   const naParks = filtersFromSearch('?view=north-america&dataset=parks&park=101')
