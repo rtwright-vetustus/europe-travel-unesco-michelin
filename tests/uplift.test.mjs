@@ -23,7 +23,7 @@ import {
   reorderStopInDay,
   savePlace,
 } from '../src/data/trips.ts'
-import { DEFAULT_FILTERS } from '../src/data/filters.ts'
+import { DEFAULT_FILTERS, sitesForView, uniqueCountries } from '../src/data/filters.ts'
 
 function loadSites() {
   const raw = JSON.parse(readFileSync(new URL('../public/data/sites.core.json', import.meta.url), 'utf8'))
@@ -466,4 +466,14 @@ test('reordering a stop inside a day keeps day order and trip order aligned', ()
   )
   const planner = readFileSync(new URL('../src/panels/TripPlanner.tsx', import.meta.url), 'utf8')
   assert.match(planner, /reorderStopInDay/)
+})
+
+test('passport lists every country that has a total', () => {
+  const passport = readFileSync(new URL('../src/panels/PassportPanel.tsx', import.meta.url), 'utf8')
+  assert.match(passport, /byCountry/)
+  assert.doesNotMatch(passport, /slice\(0,\s*24\)/)
+  const countries = uniqueCountries(sitesForView(loadSites(), 'europe'))
+  assert.ok(countries.length > 24)
+  assert.ok(countries.includes('Spain'))
+  assert.ok(countries.includes('Malta'))
 })

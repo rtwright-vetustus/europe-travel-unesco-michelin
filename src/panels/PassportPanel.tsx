@@ -50,7 +50,6 @@ export function PassportPanel({ sites, travelState, onClose }: Props) {
       <ul className="place-list">
         {[...byCountry.entries()]
           .sort((a, b) => a[0].localeCompare(b[0]))
-          .slice(0, 24)
           .map(([country, row]) => (
             <li key={country}>
               {country}: {row.visited} / {row.total}
