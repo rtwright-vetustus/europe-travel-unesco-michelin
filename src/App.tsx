@@ -1347,6 +1347,8 @@ export default function App() {
           ) : tripsOpen ? (
             <TripPlanner
               session={personal.session}
+              sessionLoading={personal.sessionLoading}
+              requestedTripId={initialTravel.tripId}
               online={personal.online}
               travelState={personal.travelState}
               savedRoutes={personal.savedRoutes}

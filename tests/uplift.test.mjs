@@ -9,7 +9,13 @@ import { guideListings } from '../src/data/area.ts'
 import { sortByDistance, siteDistanceKm } from '../src/data/distanceSort.ts'
 import { componentsForView } from '../src/data/geography.ts'
 import { originalComponentIndex, componentPlaceKey, siteFamilyMarked } from '../src/data/placeKeys.ts'
-import { restoreTravelFromLocation, searchFromTravelUrl } from '../src/data/travelUrl.ts'
+import {
+  MISSING_LOCAL_TRIP_NOTICE,
+  requestedTripIsMissing,
+  restoreTravelFromLocation,
+  searchFromTravelUrl,
+  SIGNED_OUT_SHARE_NOTICE,
+} from '../src/data/travelUrl.ts'
 import { typedSearch } from '../src/data/typedSearch.ts'
 import {
   addStopToTrip,
@@ -157,6 +163,23 @@ test('URL round-trip keeps area, planner, and owner trip state', () => {
     restoreTravelFromLocation('?planning=1&areaLat=40.97&areaLon=-5.66&areaKm=2&style=terrain').style,
     'terrain',
   )
+})
+
+test('signed-out share stays in this browser and a missing trip id is explained', () => {
+  assert.match(SIGNED_OUT_SHARE_NOTICE, /stays in this browser/)
+  assert.match(SIGNED_OUT_SHARE_NOTICE, /Sign in to create a share link/)
+  assert.match(MISSING_LOCAL_TRIP_NOTICE, /not in this browser/)
+  assert.equal(requestedTripIsMissing('trip_local', [], false), true)
+  assert.equal(requestedTripIsMissing('trip_local', [{ id: 'trip_local' }], false), false)
+  assert.equal(requestedTripIsMissing('trip_local', [], true), false)
+  assert.equal(requestedTripIsMissing('', [], false), false)
+
+  const planner = readFileSync(new URL('../src/panels/TripPlanner.tsx', import.meta.url), 'utf8')
+  assert.equal(planner.includes('Copy atlas link'), false)
+  assert.equal(planner.includes('window.location.href'), false)
+  assert.match(planner, /SIGNED_OUT_SHARE_NOTICE/)
+  assert.match(planner, /MISSING_LOCAL_TRIP_NOTICE/)
+  assert.match(planner, /Create share link/)
 })
 
 test('typed search component ids use the unprojected index', () => {
