@@ -585,7 +585,8 @@ function Overview({
     )}
     <div className="categories" role="group" aria-label="Area overview">
       {sections.map(([label, icon], i) => <button key={label} aria-pressed={tab === label} onClick={() => setTab(label)}>
-        <span><Icon name={icon} size={17} />{counts[i]}</span>{label}
+        <span><Icon name={icon} size={17} />{counts[i]}</span>
+        <span className="category-label">{label}</span>
       </button>)}
     </div>
     {tab === 'UNESCO' && <>

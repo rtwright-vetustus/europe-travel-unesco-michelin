@@ -88,19 +88,24 @@
 .radii span { margin: 0 6px; font-size: 13px; color: var(--muted); }
 .categories { gap: 0; border-bottom: 1px solid var(--line); flex-wrap: wrap; }
 .categories button {
-  flex: 1 1 4.4rem;
-  min-width: 4.4rem;
+  flex: 1 1 auto;
+  min-width: max-content;
   flex-direction: column;
   gap: 4px;
   min-height: 68px;
-  padding: 0 6px;
+  padding: 8px 8px 6px;
   border-radius: 0;
   font-size: 12px;
   color: var(--muted);
   border-bottom: 3px solid transparent;
+  white-space: nowrap;
+  overflow-wrap: normal;
+  word-break: normal;
+  hyphens: none;
 }
 .categories button[aria-pressed="true"] { border-color: var(--navy); color: var(--navy); }
 .categories span { display: flex; align-items: center; gap: 4px; font-size: 15px; font-weight: 700; }
+.categories .category-label { display: block; font-size: 12px; font-weight: 600; white-space: nowrap; }
 .stop-row {
   display: flex;
   align-items: center;
