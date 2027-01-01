@@ -1977,7 +1977,7 @@ export default function App() {
                 capability3D={capability3D}
                 effective3D={
                   runtime3DFallback
-                    ? { ...effective3D, reason: runtime3DFallback }
+                    ? { ...effective3D, fallbackActive: true, reason: runtime3DFallback }
                     : effective3D
                 }
               />

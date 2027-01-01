@@ -314,6 +314,15 @@ test('Optional 3D terrain and 3D buildings capability detection and reliable 2D 
   assert.equal(runtimeFallback.buildings, false)
   assert.equal(runtimeFallback.fallbackActive, true)
   assert.ok(runtimeFallback.reason)
+  const runtimeFallbackAfterOff = resolveEffective3DState(
+    { terrain: false, buildings: false },
+    capable,
+    true,
+  )
+  assert.equal(runtimeFallbackAfterOff.terrain, false)
+  assert.equal(runtimeFallbackAfterOff.buildings, false)
+  assert.equal(runtimeFallbackAfterOff.fallbackActive, true)
+  assert.ok(runtimeFallbackAfterOff.reason)
 
   // apply3DViewState mounts DEM source lazily, toggles 3D buildings, and resets cleanly to 2D
   const sources = new Map()
