@@ -1,6 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {
+  TILE_RECOVERY_PROBE_MS,
   TILE_RETRY_DELAYS_MS,
   createTileRecovery,
   isSpriteLoadFailure,
@@ -141,4 +142,45 @@ test('permanent tile errors need to repeat before the notice shows', () => {
   assert.deepEqual(calls.notice, [])
   recovery.fail('openmaptiles', at(3), ajax(403))
   assert.deepEqual(calls.notice, [true])
+})
+
+test('a recovered source clears failed tiles even before the notice is shown', () => {
+  const { recovery, calls, advance } = setup()
+  recovery.fail('openmaptiles', at(1), ajax(503))
+  advance(TILE_RETRY_DELAYS_MS[0])
+  recovery.succeed('openmaptiles', at(1))
+  assert.deepEqual(calls.notice, [])
+  advance(10000)
+  assert.equal(calls.retry.length, 1)
+})
+
+test('the notice clears when a probe retry succeeds without a zoom', () => {
+  const { recovery, calls, advance } = setup()
+  for (const delay of TILE_RETRY_DELAYS_MS) {
+    recovery.fail('openmaptiles', at(1), ajax(503))
+    advance(delay)
+  }
+  recovery.fail('openmaptiles', at(1), ajax(503))
+  assert.deepEqual(calls.notice, [true])
+  const retriesAfterGiveUp = calls.retry.length
+  advance(TILE_RECOVERY_PROBE_MS)
+  assert.equal(calls.retry.length, retriesAfterGiveUp + 1)
+  recovery.succeed('openmaptiles', at(1))
+  assert.deepEqual(calls.notice, [true, false])
+})
+
+test('a failed style keeps probing until the style document loads', () => {
+  const styleUrl = 'https://tiles.openfreemap.org/styles/liberty'
+  const { recovery, calls, advance } = setup()
+  for (const delay of TILE_RETRY_DELAYS_MS) {
+    recovery.failStyle(ajax(503, styleUrl))
+    advance(delay)
+  }
+  recovery.failStyle(ajax(503, styleUrl))
+  assert.deepEqual(calls.notice, [true])
+  const styleRetries = calls.style
+  advance(TILE_RECOVERY_PROBE_MS)
+  assert.equal(calls.style, styleRetries + 1)
+  recovery.succeedStyle()
+  assert.deepEqual(calls.notice, [true, false])
 })
