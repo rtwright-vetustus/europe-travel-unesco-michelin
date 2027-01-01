@@ -370,6 +370,15 @@ test('cross-stage offline packs & SW cold-start: Protomaps v4 style validates an
   assert.match(swSource, /url\.pathname\.startsWith\('\/api\/'\)/)
 })
 
+test('Area guide tab labels stay on whole words', () => {
+  const css = readFileSync(new URL('../src/panels/area.css', import.meta.url), 'utf8')
+  const planner = readFileSync(new URL('../src/panels/AreaPlanner.tsx', import.meta.url), 'utf8')
+  assert.match(css, /\.categories button \{[\s\S]*white-space:\s*nowrap/)
+  assert.match(css, /\.categories button \{[\s\S]*overflow-wrap:\s*normal/)
+  assert.match(css, /\.categories button \{[\s\S]*min-width:\s*max-content/)
+  assert.match(planner, /className="category-label"/)
+})
+
 test('Area guide saves land on the active trip', async () => {
   const { addStopToTrip, createEmptyPersonalState, createTrip } = await import('../src/data/trips.ts')
   let state = createTrip(createEmptyPersonalState(), 'Loire weekend').state
