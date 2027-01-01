@@ -16,8 +16,111 @@ export type StorageLike = Pick<Storage, 'getItem' | 'setItem' | 'removeItem' | '
 
 export const ACTIVE_USER_STORAGE_KEY = 'wright.travel.activeUser.v1'
 export const USER_STORAGE_PREFIX = 'wright.travel.user.'
+export const AUTH_BROADCAST_CHANNEL = 'wright.travel.auth.v1'
+export const AUTH_BROADCAST_STORAGE_KEY = 'wright.travel.authBroadcast.v1'
+
+export type AuthBroadcastEvent = {
+  type: 'sign-out'
+  userId: string | null
+}
 
 const signOutCleanupCallbacks = new Set<(userId: string) => void | Promise<void>>()
+const authBroadcastListeners = new Set<(event: AuthBroadcastEvent) => void>()
+let authBroadcastChannel: BroadcastChannel | null = null
+let authBroadcastStorageBound = false
+
+function isAuthBroadcastEvent(value: unknown): value is AuthBroadcastEvent {
+  if (!value || typeof value !== 'object') return false
+  const event = value as Partial<AuthBroadcastEvent>
+  return event.type === 'sign-out' && (event.userId === null || typeof event.userId === 'string')
+}
+
+function notifyAuthBroadcastListeners(event: AuthBroadcastEvent): void {
+  for (const listener of authBroadcastListeners) {
+    try {
+      listener(event)
+    } catch {
+      // Ignore a single tab listener so the remaining tabs still clear.
+    }
+  }
+}
+
+function ensureAuthBroadcastChannel(): BroadcastChannel | null {
+  if (authBroadcastChannel) return authBroadcastChannel
+  if (typeof BroadcastChannel === 'undefined') return null
+  try {
+    authBroadcastChannel = new BroadcastChannel(AUTH_BROADCAST_CHANNEL)
+    authBroadcastChannel.addEventListener('message', (message: MessageEvent) => {
+      if (isAuthBroadcastEvent(message.data)) notifyAuthBroadcastListeners(message.data)
+    })
+    return authBroadcastChannel
+  } catch {
+    authBroadcastChannel = null
+    return null
+  }
+}
+
+function ensureAuthBroadcastStorageListener(): void {
+  if (authBroadcastStorageBound) return
+  if (typeof window === 'undefined' || typeof window.addEventListener !== 'function') return
+  authBroadcastStorageBound = true
+  window.addEventListener('storage', (event: StorageEvent) => {
+    if (event.key === AUTH_BROADCAST_STORAGE_KEY && event.newValue) {
+      try {
+        const parsed = JSON.parse(event.newValue) as unknown
+        if (isAuthBroadcastEvent(parsed)) notifyAuthBroadcastListeners(parsed)
+      } catch {
+        // Ignore a corrupt broadcast payload.
+      }
+      return
+    }
+    if (event.key === ACTIVE_USER_STORAGE_KEY && event.newValue == null) {
+      notifyAuthBroadcastListeners({ type: 'sign-out', userId: event.oldValue })
+    }
+  })
+}
+
+/**
+ * Tells every other open tab that this browser signed out.
+ * The sending tab does not receive its own BroadcastChannel message.
+ */
+export function broadcastSignOut(userId: string | null = null): void {
+  const event: AuthBroadcastEvent = { type: 'sign-out', userId }
+  try {
+    const channel = ensureAuthBroadcastChannel()
+    channel?.postMessage(event)
+    if (channel && authBroadcastListeners.size === 0) {
+      channel.close()
+      authBroadcastChannel = null
+    }
+  } catch {
+    // Fall through to the storage ping when BroadcastChannel is unavailable.
+  }
+  const storage = getBrowserStorage()
+  if (!storage) return
+  try {
+    storage.setItem(
+      AUTH_BROADCAST_STORAGE_KEY,
+      JSON.stringify({ ...event, nonce: `${Date.now()}-${Math.random()}` }),
+    )
+    storage.removeItem(AUTH_BROADCAST_STORAGE_KEY)
+  } catch {
+    // Ignore quota or private-mode storage failures; BroadcastChannel may still have delivered.
+  }
+}
+
+export function subscribeAuthBroadcast(listener: (event: AuthBroadcastEvent) => void): () => void {
+  ensureAuthBroadcastChannel()
+  ensureAuthBroadcastStorageListener()
+  authBroadcastListeners.add(listener)
+  return () => {
+    authBroadcastListeners.delete(listener)
+    if (authBroadcastListeners.size === 0 && authBroadcastChannel) {
+      authBroadcastChannel.close()
+      authBroadcastChannel = null
+    }
+  }
+}
 
 export function getBrowserStorage(): StorageLike | null {
   try {
@@ -234,8 +337,7 @@ export async function signOut(
   } catch {
     // Always purge local user cache on sign-out even if network is offline.
   }
-  if (activeUserId) {
-    return clearUserLocalData(activeUserId, storage)
-  }
-  return []
+  const removed = activeUserId ? await clearUserLocalData(activeUserId, storage) : []
+  broadcastSignOut(activeUserId || null)
+  return removed
 }
