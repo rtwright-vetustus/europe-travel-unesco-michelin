@@ -5,6 +5,7 @@ import {
   registerWithInvite,
   signIn as signInRequest,
   signOut as signOutRequest,
+  subscribeAuthBroadcast,
   type AuthUser,
   type SessionState,
 } from './auth'
@@ -119,6 +120,7 @@ export function usePersonalTravel(options: {
     onAuthChangeRef.current = options.onAuthChange
   }, [options.onAuthChange])
   const userIdRef = useRef<string | null>(null)
+  const authEpochRef = useRef(0)
   const companionRevisionsRef = useRef(new Map<string, number>())
 
   const runSyncForUser = useCallback(async (userId: string) => {
@@ -267,13 +269,14 @@ export function usePersonalTravel(options: {
   // Initial session check
   useEffect(() => {
     let active = true
+    const epoch = authEpochRef.current
     fetchSession()
       .then((nextSession) => {
-        if (!active) return
+        if (!active || epoch !== authEpochRef.current) return
         applySessionResult(nextSession)
       })
       .catch(() => {
-        if (!active) return
+        if (!active || epoch !== authEpochRef.current) return
         restoreOfflineSession()
       })
       .finally(() => {
@@ -288,9 +291,16 @@ export function usePersonalTravel(options: {
   useEffect(() => {
     const handleOnline = () => {
       setOnline(true)
+      const epoch = authEpochRef.current
       fetchSession()
-        .then((nextSession) => applySessionResult(nextSession))
-        .catch(() => restoreOfflineSession())
+        .then((nextSession) => {
+          if (epoch !== authEpochRef.current) return
+          applySessionResult(nextSession)
+        })
+        .catch(() => {
+          if (epoch !== authEpochRef.current) return
+          restoreOfflineSession()
+        })
     }
     const handleOffline = () => {
       setOnline(false)
@@ -404,10 +414,9 @@ export function usePersonalTravel(options: {
     [runSyncForUser],
   )
 
-  const handleSignOut = useCallback(async () => {
-    const previousUserId = userIdRef.current
+  const applySignedOutLocally = useCallback((message: string) => {
+    authEpochRef.current += 1
     userIdRef.current = null
-    await signOutRequest({ userId: previousUserId })
     setSession((current) => ({ ...current, authenticated: false, user: null }))
     setTravelState(loadInitialGuestState())
     setSavedRoutes([])
@@ -415,11 +424,26 @@ export function usePersonalTravel(options: {
     setSyncConflict(null)
     setSyncBanner({
       state: 'idle',
-      message: 'Signed out. Account cache cleared from this device.',
+      message,
       pendingCount: 0,
     })
     onAuthChangeRef.current?.(null)
   }, [])
+
+  const handleSignOut = useCallback(async () => {
+    const previousUserId = userIdRef.current
+    userIdRef.current = null
+    await signOutRequest({ userId: previousUserId })
+    applySignedOutLocally('Signed out. Account cache cleared from this device.')
+  }, [applySignedOutLocally])
+
+  // Other tabs keep React state after this tab signs out unless they hear the broadcast.
+  useEffect(() => {
+    return subscribeAuthBroadcast((event) => {
+      if (event.type !== 'sign-out') return
+      applySignedOutLocally('Signed out in another tab. Account cache cleared from this device.')
+    })
+  }, [applySignedOutLocally])
 
   const handleSyncNow = useCallback(async () => {
     if (!userIdRef.current) return
